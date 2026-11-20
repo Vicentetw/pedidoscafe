@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-11-20 — falla 8, parte 2A: mesas que se cierran solas (rama `wip/mesas-autocierre`, sin publicar)
+- Sin consumo e inactiva 60 min → se libera (`ABANDONED`). Saldada e inactiva 30 min → `CLOSED`, nunca con cocina pendiente ni pago de MP en curso.
+- Con saldo nunca se cierra sola: a las 3 h sin movimiento queda "Cuenta colgada" en Mesas y Conciliación, con botón "Sigue ocupada"; un QR nuevo recibe `SESSION_STALE` ("Llamá al mozo") en vez de entrar a la cuenta vieja.
+- Hora de cierre del día (4, hora de la sucursal; null = sin cierre). Todo configurable por sucursal en Configuración → "Mesas: cierre automático".
+- Job `jobs/tableHousekeeping.js` cada 5 min. Ruta `POST /api/tables/sessions/:id/reactivate`. Sin migraciones.
+- Test nuevo `tables-housekeeping.test.js` (tenant 998915, 6 tests). Suite 322/322, también con pool de 1 conexión. Frontend compila.
+- Herramienta: `backend/scripts/test-local.sh` (MySQL descartable + Firebase simulado; aborta si la base no es la descartable).
+
 ## 2026-11-10 — app Android apunta a producción (publicado)
 - `environment.mobile.ts`: `backendUrl` pasa de la IP local `http://172.155.0.252:3001` a `https://pedidoscafe.onrender.com`.
 - Requiere en Render `CORS_ORIGINS` con `https://localhost` (origen del WebView de Capacitor). Pendiente del dueño.

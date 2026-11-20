@@ -1,10 +1,10 @@
 # Handoff para el próximo agente
 
-Última actualización: 2026-11-10 · falla 8 parte 1 publicada.
+Última actualización: 2026-11-20 · falla 8 parte 2A probada (rama `wip/mesas-autocierre`, falta mergear con permiso).
 
 ## Estado
 - Producción arriba: backend `https://pedidoscafe.onrender.com`, frontend `restiapedidos.web.app`. El dueño aún no lo usa con clientes reales.
-- Suite backend: 315 tests (59 archivos), 315/315 con Firebase simulado.
+- Suite backend: 322 tests, 322/322 con `backend/scripts/test-local.sh` (también con `DB_CONNECTION_LIMIT=1`).
 - Falla 2 y `docs/` publicados en `main`.
 - Auditoría completa de solo lectura hecha el 2026-11-03; hallazgos en `KNOWN_ISSUES.md`.
 
@@ -24,15 +24,15 @@
 Dueño: "todo con avisos y configurable sin romper nada". Todo por sucursal vía `settings` (con default si no hay fila).
 
 **2A — Mesas** (job periódico + regla al escanear QR):
-1. Sin consumo (ningún pedido confirmado, saldo 0) e inactiva `tables.idle_release_minutes` (60) → `ABANDONED`, mesa libre.
+1. Sin consumo (ningún pedido confirmado, saldo 0) e inactiva `tables.auto_release_minutes` (60) → `ABANDONED`, mesa libre.
 2. Pagada (saldo 0 con pedidos) e inactiva `tables.paid_autoclose_minutes` (30) → `CLOSED`.
 3. Con saldo: NUNCA se cierra sola. Inactiva `tables.stale_hours` (3) → "mesa colgada": se ve en Mesas y en Conciliación; un QR nuevo NO entra a esa sesión ("pendiente de cierre, llamá al mozo").
 4. `tables.day_close_hour` (4): a esa hora se aplican 1 y 2 sin esperar inactividad; las con saldo quedan marcadas.
 Bug encontrado y NO corregido: el próximo cliente que escanea una mesa abierta entra a la sesión vieja (lo resuelve 2A.3).
 
 
-### Estado de 2A al 2026-11-10 (rama `wip/mesas-autocierre`, NO está en `main`)
-Código hecho, **tests escritos pero todavía sin correr** (Docker Desktop no arrancaba). Próximo paso: `bash backend/scripts/test-local.sh test/tables-housekeeping.test.js`, después la suite completa, corregir lo que falle, y recién ahí mergear a `main` con permiso del dueño.
+### Estado de 2A al 2026-11-20 (rama `wip/mesas-autocierre`, NO está en `main`)
+Código hecho y **probado**: `tables-housekeeping.test.js` 6/6; suite completa 322/322, también con `DB_CONNECTION_LIMIT=1`. Frontend compila. Próximo paso: mergear a `main` sólo con permiso del dueño, deploy del frontend a Firebase y después 2B.
 - Backend: `tables/tables.housekeeping.js` (reglas puras + política por sucursal con `settingsRepo.getAll`), `tables.repository.js` (`listHousekeepingCandidates`, `housekeepingFacts`, `sessionIdleMinutes`, `idle_minutes` en `listOpenSessions`), `tables.service.js` (`autoFinishSession`, `runHousekeeping`, `reactivateSession`, `listStaleSessions`, `stale`/`idleMinutes` en mesas abiertas, `SESSION_STALE` en `startSession`), `jobs/tableHousekeeping.js` (cada 5 min, arrancado en `server.js`), ruta `POST /api/tables/sessions/:id/reactivate`, `staleSessions` en Conciliación, claves nuevas en `settings.routes.js`.
 - Actividad = `GREATEST(table_sessions.last_activity_at, MAX(orders.updated_at))`, en minutos calculados en SQL (inmune a zona horaria). Hora de cierre en la zona de `branches.timezone`.
 - Frontend: tarjeta "Mesas: cierre automático" en Configuración; marca "Cuenta colgada" + ayuda + botón "Sigue ocupada" en Mesas (staff y admin); línea en Conciliación. Compila.
@@ -45,8 +45,19 @@ Código hecho, **tests escritos pero todavía sin correr** (Docker Desktop no ar
 2. Hora de cierre del local: el backend rechaza tokens con `auth_time` anterior al último cierre (no se saltea desde el front).
 3. Aviso 1 min antes con botón "Sigo acá".
 
+## Revisión UX del comensal (2026-11-20, sin implementar)
+Pantalla del comensal (`client/table-session.ts`, `client/order-panel.ts`), en orden de impacto:
+1. El menú queda al fondo, debajo de "Invitá", personas y modo. Poner el menú primero.
+2. Al tocar "+" no hay respuesta visible (el carrito está arriba) y el error sale al final. Barra de carrito fija abajo, cantidad +/−.
+3. No muestra descripción, etiquetas, tiempo de preparación ni modificadores (el backend los manda en el menú público).
+4. "Revisar y confirmar" y "Ya pedimos todo — avisar a cocina" se contradicen. Un solo "Enviar a cocina".
+5. **Bug:** el estado del pedido no se actualiza solo. `openStream` (core/table-session.ts) sólo escucha `participant_joined`, `order_mode_changed` y `session_closed`.
+6. Falta "Llamar al mozo", "Pedir la cuenta" y pagar en efectivo/tarjeta; la propina (`tips.mode`) no aparece.
+7. Precios "ARS 1000.00" (formato es-AR), ids "#a3F9k", `confirm()` nativo.
+Recomendación dada al dueño: 1, 2, 4, 5 y 7 primero (sólo frontend), después imágenes.
+
 ## Agenda de funciones nuevas (pedidas 2026-11-06, después del plan)
-1. **Imágenes de productos.** La DB ya tiene `products.image_url` y el backend lo acepta, pero no hay subida ni se muestra en ninguna pantalla. No guardar imágenes en MySQL (límite 10 MB) ni en disco de Render (se borra). Propuesta: Firebase Storage.
+1. **Imágenes de productos.** La DB ya tiene `products.image_url` y el backend lo acepta, pero no hay subida ni se muestra en ninguna pantalla. No guardar imágenes en MySQL (límite 10 MB) ni en disco de Render (se borra). Propuesta: Firebase Storage, con subida autorizada por el backend (permiso de catálogo vive en MySQL, no en Firebase) a `tenants/{id}/products/`. Verificar si el bucket `restiapedidos.firebasestorage.app` exige plan Blaze. Tampoco hay campo de foto ni descripción en `admin/catalog-page.ts`.
 2. **Imágenes livianas automáticas.** Achicar en el navegador antes de subir (WebP, ~800 px y miniatura ~300 px, ~50-100 KB), carga diferida (`loading="lazy"`) y tamaño fijo en la grilla. Así la web y la app no se ponen pesadas.
 3. **Carrusel "Ofertas del día"** arriba del menú del comensal.
 4. **Promociones visibles** para el comensal. El módulo `promotions` ya existe (admin + aplicación por el staff); falta mostrarlas en el menú.

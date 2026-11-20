@@ -34,6 +34,8 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - Comensal puede quitar a otros, agregar participantes sin límite y tomar otra identidad con "soy yo".
 - Quitar a alguien no lo veta (puede re-escanear el QR); SSE ya abierta no se corta; `session_closed` no llega al comensal.
 - Firma del webhook opcional (mitigado por la re-consulta a MP).
+- Comensal: el estado del pedido (Preparando/Listo) no se actualiza solo; la SSE del comensal no escucha eventos de pedidos. Resto de la revisión UX en `AGENT_HANDOFF.md`.
+- Mesas (2A, rama `wip/mesas-autocierre`): resuelto que el próximo cliente entre a una cuenta vieja con saldo; una mesa abierta SIN saldo y con actividad reciente sigue aceptando a quien escanee (contrato de mesa compartida).
 
 ## Vistos durante la falla 4 (no corregidos)
 - No hay pantalla para cobrar pedidos de mostrador (`POST /payments/orders/:id/charge` existe, ninguna UI lo llama).
