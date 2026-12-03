@@ -1,0 +1,86 @@
+// Alta y edición de personal: nadie puede dar más permisos de los que tiene.
+// Bug (2026-12-03, encontrado antes de hacer la pantalla de Usuarios):
+// `validateRoles` aceptaba CUALQUIER rol de sistema. Un "Administrador
+// general" (staff:manage, sin payments:manage_mp_credentials) podía
+// asignarse "Dueño" o dar "Superadmin de plataforma"; y cualquiera podía
+// sacarse sus propios roles y quedar afuera.
+require('../src/config');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const db = require('../src/db');
+const { resetTenant } = require('./helpers/db');
+const usersSvc = require('../src/modules/platform/users.service');
+
+const T = 998955;
+const ids = {};
+const roleId = async (code) => (await db.query('SELECT id FROM roles WHERE tenant_id IS NULL AND code = ?', [code]))[0][0].id;
+const permsOf = async (code) => new Set((await db.query(
+  'SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.tenant_id IS NULL AND r.code = ?', [code]
+))[0].map((r) => r.permission));
+// req mínimo como lo deja appUserMiddleware.
+const reqAs = async (userId, roleCode) => ({ appUser: { id: userId, tenantId: T, isSuperadmin: false, permissions: await permsOf(roleCode) } });
+const rolesOf = async (userId) => (await db.query(
+  'SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.app_user_id = ? ORDER BY r.code', [userId]
+))[0].map((r) => r.code);
+
+async function cleanup() {
+  await db.query('DELETE FROM user_roles WHERE app_user_id IN (SELECT id FROM app_users WHERE tenant_id = ?)', [T]);
+  await db.query('DELETE FROM user_permissions WHERE app_user_id IN (SELECT id FROM app_users WHERE tenant_id = ?)', [T]);
+  await db.query('DELETE FROM app_users WHERE tenant_id = ?', [T]);
+  await resetTenant(T);
+}
+
+before(async () => {
+  await cleanup();
+  await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Personal', 'personal-escalada-test']);
+  for (const [key, role] of [['owner', 'owner'], ['admin', 'admin_general'], ['mozo', 'mozo']]) {
+    const [u] = await db.query(
+      "INSERT INTO app_users (firebase_uid, email, tenant_id, status) VALUES (?, ?, ?, 'active')",
+      [`esc-${key}`, `${key}@escalada.test`, T]
+    );
+    ids[key] = u.insertId;
+    await db.query('INSERT INTO user_roles (app_user_id, role_id, branch_id) VALUES (?, ?, NULL)', [u.insertId, await roleId(role)]);
+  }
+});
+
+after(async () => {
+  await cleanup();
+  await db.end().catch(() => {});
+});
+
+const forbidden = (e) => { assert.equal(e.status, 403); return true; };
+
+test('un administrador general no puede dar el rol Dueño (tiene permisos que él no tiene)', async () => {
+  const req = await reqAs(ids.admin, 'admin_general');
+  await assert.rejects(
+    async () => usersSvc.updateUser(T, ids.mozo, { roles: [{ roleId: await roleId('owner') }] }, req),
+    forbidden
+  );
+  assert.deepEqual(await rolesOf(ids.mozo), ['mozo'], 'no cambió nada');
+});
+
+test('el rol de superadmin de plataforma no se asigna desde una empresa, ni siquiera el dueño', async () => {
+  const req = await reqAs(ids.owner, 'owner');
+  await assert.rejects(
+    async () => usersSvc.updateUser(T, ids.mozo, { roles: [{ roleId: await roleId('platform_superadmin') }] }, req),
+    forbidden
+  );
+});
+
+test('nadie se cambia sus propios roles ni se da de baja a sí mismo', async () => {
+  const req = await reqAs(ids.admin, 'admin_general');
+  await assert.rejects(async () => usersSvc.updateUser(T, ids.admin, { roles: [{ roleId: await roleId('owner') }] }, req), forbidden);
+  await assert.rejects(async () => usersSvc.updateUser(T, ids.admin, { status: 'disabled' }, req), forbidden);
+  assert.deepEqual(await rolesOf(ids.admin), ['admin_general']);
+});
+
+test('se sigue pudiendo lo normal: el dueño cambia el rol de un mozo y el admin general da roles menores', async () => {
+  const owner = await reqAs(ids.owner, 'owner');
+  await usersSvc.updateUser(T, ids.mozo, { roles: [{ roleId: await roleId('cajero') }] }, owner);
+  assert.deepEqual(await rolesOf(ids.mozo), ['cajero']);
+  const admin = await reqAs(ids.admin, 'admin_general');
+  await usersSvc.updateUser(T, ids.mozo, { roles: [{ roleId: await roleId('mozo') }], displayName: 'Juan' }, admin);
+  assert.deepEqual(await rolesOf(ids.mozo), ['mozo']);
+  // Editar el nombre propio sí se puede.
+  await usersSvc.updateUser(T, ids.admin, { displayName: 'Admin' }, admin);
+});
