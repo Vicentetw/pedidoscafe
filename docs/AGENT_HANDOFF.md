@@ -1,6 +1,6 @@
 # Handoff para el próximo agente
 
-Última actualización: 2026-11-20 · falla 8 parte 2A probada (rama `wip/mesas-autocierre`, falta mergear con permiso).
+Última actualización: 2026-12-03 · mapa completo en `SYSTEM_MAP.md` y tutorial de despliegue en `DEPLOY.md` (rama `docs/mapa-y-deploy`). Antes: 2026-11-20 · falla 8 parte 2A probada (rama `wip/mesas-autocierre`, falta mergear con permiso).
 
 ## Estado
 - Producción arriba: backend `https://pedidoscafe.onrender.com`, frontend `restiapedidos.web.app`. El dueño aún no lo usa con clientes reales.
@@ -31,8 +31,8 @@ Dueño: "todo con avisos y configurable sin romper nada". Todo por sucursal vía
 Bug encontrado y NO corregido: el próximo cliente que escanea una mesa abierta entra a la sesión vieja (lo resuelve 2A.3).
 
 
-### Estado de 2A al 2026-11-20 (rama `wip/mesas-autocierre`, NO está en `main`)
-Código hecho y **probado**: `tables-housekeeping.test.js` 6/6; suite completa 322/322, también con `DB_CONNECTION_LIMIT=1`. Frontend compila. Próximo paso: mergear a `main` sólo con permiso del dueño, deploy del frontend a Firebase y después 2B.
+### Estado de 2A: publicada en `main` (b885faf) el 2026-11-20
+Probada: 6/6 y suite 322/322 (también con `DB_CONNECTION_LIMIT=1`). Backend en Render. **Frontend sin subir a Firebase**: la CLI estaba logueada con `tupctw@gmail.com`, sin acceso a `restiapedidos`; el dueño tiene que hacer `firebase login:add` con la cuenta del proyecto o subirlo él (`DEPLOY.md` §6). Pendiente de decisión del dueño: imágenes del menú (¿plan Blaze de Firebase?) o 2B primero.
 - Backend: `tables/tables.housekeeping.js` (reglas puras + política por sucursal con `settingsRepo.getAll`), `tables.repository.js` (`listHousekeepingCandidates`, `housekeepingFacts`, `sessionIdleMinutes`, `idle_minutes` en `listOpenSessions`), `tables.service.js` (`autoFinishSession`, `runHousekeeping`, `reactivateSession`, `listStaleSessions`, `stale`/`idleMinutes` en mesas abiertas, `SESSION_STALE` en `startSession`), `jobs/tableHousekeeping.js` (cada 5 min, arrancado en `server.js`), ruta `POST /api/tables/sessions/:id/reactivate`, `staleSessions` en Conciliación, claves nuevas en `settings.routes.js`.
 - Actividad = `GREATEST(table_sessions.last_activity_at, MAX(orders.updated_at))`, en minutos calculados en SQL (inmune a zona horaria). Hora de cierre en la zona de `branches.timezone`.
 - Frontend: tarjeta "Mesas: cierre automático" en Configuración; marca "Cuenta colgada" + ayuda + botón "Sigue ocupada" en Mesas (staff y admin); línea en Conciliación. Compila.

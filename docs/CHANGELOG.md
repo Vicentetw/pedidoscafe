@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-03 — mapa del sistema y tutorial de despliegue (rama `docs/mapa-y-deploy`, sólo documentación)
+- Nuevo `docs/SYSTEM_MAP.md`: mapa completo verificado contra el código (infraestructura y límites, identidades, ciclo de request, todos los endpoints con permiso, tablas, flujos de mesa/pedido/pago/stock/cierre automático, pantallas → endpoints, permisos, settings con su consumidor, variables de entorno, SSE, outbox, jobs, tests) y regla de mantenimiento (§14).
+- `DEPLOY.md` reescrito como tutorial para mantener o replicar: Firebase → Clever → Render → primer superadmin → frontend → CORS → MercadoPago → APK, checklist, actualizaciones, rollback, problemas frecuentes, secretos. Las migraciones se corren con variables en la línea de comando, sin editar el `.env`.
+- `CLAUDE.md`: leer `SYSTEM_MAP.md` primero y mantenerlo. `PROJECT_MAP.md` apunta al mapa nuevo.
+- Hallazgos anotados en KNOWN_ISSUES: alta de personal sin pantalla, settings que nadie lee, TTL del comensal 2 h en `render.yaml` contra 6 h en el código.
+
 ## 2026-11-20 — falla 8, parte 2A: mesas que se cierran solas (rama `wip/mesas-autocierre`, sin publicar)
 - Sin consumo e inactiva 60 min → se libera (`ABANDONED`). Saldada e inactiva 30 min → `CLOSED`, nunca con cocina pendiente ni pago de MP en curso.
 - Con saldo nunca se cierra sola: a las 3 h sin movimiento queda "Cuenta colgada" en Mesas y Conciliación, con botón "Sigue ocupada"; un QR nuevo recibe `SESSION_STALE` ("Llamá al mozo") en vez de entrar a la cuenta vieja.

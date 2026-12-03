@@ -1,5 +1,7 @@
 # Mapa del proyecto
 
+> Resumen corto. El mapa completo y vigente es `SYSTEM_MAP.md`; el despliegue, `../DEPLOY.md`.
+
 Monorepo (~17.800 líneas propias). SaaS multiempresa para cafés/restaurantes.
 
 | Carpeta | Qué hay |

@@ -1,305 +1,293 @@
-# Deploy a producción — paso a paso
+# Poner el sistema en línea (y replicarlo desde cero)
 
-Tres piezas, cada una en un proveedor distinto:
+Este tutorial sirve para dos cosas:
+- **mantener la instalación actual**: base en Clever Cloud, backend en Render y frontend en Firebase;
+- **armar una instalación nueva desde cero**, con cuentas propias.
 
-| Pieza | Proveedor | Qué es |
-|---|---|---|
-| Base de datos MySQL | **Clever Cloud** | tus datos reales |
-| Backend (API Express) | **Render** | el `backend/` de este repo |
-| Frontend (Angular) | **Firebase Hosting** | el `frontend/` de este repo |
+Revisado contra el código el 2026-12-03. El mapa técnico completo está en [docs/SYSTEM_MAP.md](docs/SYSTEM_MAP.md).
 
-Se hace en ESE orden (cada paso necesita datos del anterior): primero la
-base, después el backend (que necesita la base), después el frontend
-(que necesita la URL del backend).
-
-Antes de empezar: **el código ya está commiteado localmente** (rama
-`main`, commit inicial). Falta subirlo a GitHub — Render se conecta a un
-repo de GitHub, no a tu disco.
+> **Antes de replicar: ¿hace falta?** El sistema es **multiempresa**. Para sumar otro local o cliente **no** hace falta otra instalación: el superadmin crea una empresa nueva en *Admin → Empresas* y cada empresa ve sólo lo suyo.
+> Montá una instalación aparte sólo si querés **datos y costos totalmente separados**, por ejemplo para un cliente grande que paga su propia base.
 
 ---
 
-## 0. Subir el código a GitHub
+## Mapa de lo que vamos a armar
 
-1. Entrá a [github.com/new](https://github.com/new), creá un repo vacío
-   (privado si querés), por ejemplo `pedidoscofee`. **No** marques
-   "Add a README" ni ".gitignore" (ya los tenemos).
-2. En tu terminal, en `C:\angular\pedidoscofee`:
+| Pieza | Proveedor | Plan | Qué guarda o sirve |
+|---|---|---|---|
+| Código | GitHub | gratis | El repositorio. Render publica desde acá |
+| Base de datos | Clever Cloud (MySQL 8) | DEV gratis: **10 MB, 5 conexiones** | Todos los datos |
+| Backend (API) | Render | Free (se duerme a los 15 min) | La carpeta `backend/` |
+| Frontend (web) | Firebase Hosting | Spark gratis | La carpeta `frontend/` ya compilada |
+| Login del personal | Firebase Authentication | Spark gratis | Usuarios y contraseñas del staff |
+| Cobros online | MercadoPago | comisión por venta | Checkout y webhook |
 
-```bash
-git remote add origin https://github.com/TU-USUARIO/pedidoscofee.git
-git branch -M main
-git push -u origin main
-```
+Hay que seguir este orden, porque cada paso usa datos del anterior: **Firebase → Clever → Render → primer usuario → frontend → CORS → MercadoPago**.
 
-Con eso Render y (más adelante) Firebase ya pueden apuntar a este repo.
+Programas necesarios en la PC:
+- Node.js 20 o más nuevo;
+- Git;
+- una terminal. En Windows sirve **Git Bash**, y los comandos de abajo están escritos para ella. En PowerShell las variables se ponen con `$env:NOMBRE="valor"; comando`.
 
 ---
 
-## 1. Base de datos — Clever Cloud (MySQL)
+## 1. Código en GitHub
 
-1. Creá una cuenta en [clever-cloud.com](https://www.clever-cloud.com/) y
-   logueate.
-2. **Create** → **Add an application** → elegí **"An add-on"** (o desde
-   el dashboard: **Create an add-on**) → **MySQL**.
-3. Plan: el gratuito ("DEV", ~10 MB) alcanza para arrancar; si tu volumen
-   de datos crece vas a tener que subir de plan más adelante — eso es
-   normal, no bloquea el arranque.
-4. Elegí una región (cualquiera de Europa/US sirve; no hay región en
-   Argentina, la latencia extra es aceptable para este tipo de app).
-5. Una vez creado, andá a la pestaña **"Information"** del addon. Vas a
-   ver algo como:
+- **Instalación existente:** ya está en GitHub y Render publica la rama `main` sola. **Nada que hacer.**
+- **Instalación nueva:**
+  1. Creá un repositorio vacío y privado en github.com/new, sin README.
+  2. Desde la carpeta del proyecto:
+     ```bash
+     git remote set-url origin https://github.com/TU-USUARIO/TU-REPO.git   # o "git remote add origin …"
+     git push -u origin main
+     ```
+  3. Instalá las dependencias una vez:
+     ```bash
+     npm run install:all
+     ```
 
-```
-Host: bxxxxxxxxxxxx-mysql.services.clever-cloud.com
-Port: 3306
-Database: bxxxxxxxxxxxx
-User: uxxxxxxxxxxxx
-Password: (botón "reveal")
-```
+---
 
-   Guardá esos 5 valores — son tus `DB_HOST` / `DB_PORT` / `DB_NAME` /
-   `DB_USER` / `DB_PASSWORD` para los próximos pasos.
+## 2. Firebase: login del personal y hosting
 
-### Correr las migraciones contra Clever Cloud
+Se salta si usás el proyecto existente `restiapedidos`.
 
-Las migraciones se corren **una sola vez**, desde tu máquina, apuntando
-temporalmente a la base remota (no hace falta redeploy del backend para
-esto — es un paso manual, aparte).
+1. Entrá a console.firebase.google.com, tocá **Agregar proyecto**, ponele un nombre (por ejemplo `mi-local-pedidos`) y no hace falta activar Analytics.
+2. En **Authentication → Comenzar → Método de acceso**, habilitá **Correo electrónico/contraseña**. Si querés, también **Google**.
+3. En **Authentication → Configuración → Dominios autorizados**, agregá más adelante el dominio del hosting (paso 6). `localhost` ya viene incluido.
+4. En **Configuración del proyecto (⚙) → General → Tus apps → Web (`</>`)**, registrá la app. Firebase te muestra un bloque `firebaseConfig`.
+   - Copialo en los **tres** archivos de `frontend/src/environments/`: `environment.ts`, `environment.development.ts` y `environment.mobile.ts`.
+   - Este bloque **no es secreto**: va al navegador.
+5. En **Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada**, se descarga un JSON.
+   - **Esto sí es secreto.** No lo subas a Git ni lo mandes por chat.
+   - Guardalo como `backend/serviceAccountKey.json` para uso local; Git ya lo ignora.
+   - En el paso 4 lo vas a pegar en Render.
+6. En el archivo `.firebaserc` de la raíz, poné el id de tu proyecto en lugar de `restiapedidos`.
 
-1. En `C:\angular\pedidoscofee\.env` (tu archivo local, el que NO se
-   commitea), cambiá momentáneamente `DB_HOST`/`DB_PORT`/`DB_USER`/
-   `DB_PASSWORD`/`DB_NAME` por los valores de Clever Cloud. **Guardá
-   aparte una copia de tus valores locales** (Docker) para volver a
-   pegarlos después — los vas a necesitar para seguir desarrollando en
-   local.
-2. Corré las migraciones:
+> El backend y el frontend **tienen que usar el mismo proyecto de Firebase**. Si no coinciden, todo el personal recibe 401 aunque la contraseña sea correcta.
+
+---
+
+## 3. Base de datos: Clever Cloud
+
+### 3.1 Crear la base
+
+Se salta si ya existe.
+
+1. Entrá a console.clever-cloud.com y elegí **Create → an add-on → MySQL**.
+2. Elegí el plan **DEV**, que es gratis. Cualquier región sirve.
+3. En la pestaña **Information** del add-on aparecen Host, Port, Database, User y Password (este último con el botón *reveal*). Anotalos: son `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`.
+
+> **Límites del plan gratis:**
+> - **10 MB:** alcanzan para unos 900 pedidos. Antes de vender, pasá a un plan pago.
+> - **5 conexiones en total**, contando el backend, tus migraciones y cualquier cliente MySQL abierto. Por eso el backend usa 3.
+
+### 3.2 Crear las tablas (migraciones)
+
+Las migraciones se corren **desde tu PC** apuntando a Clever. **No edites el `.env`**: pasá los datos en la misma línea del comando. Así no queda tu PC apuntando a producción por accidente.
 
 ```bash
 cd backend
-npm run migrate
+DB_HOST=xxxx-mysql.services.clever-cloud.com DB_PORT=3306 \
+DB_USER=uxxxx DB_PASSWORD='la-clave' DB_NAME=bxxxx DB_CONNECTION_LIMIT=1 \
+npm run migrate:status        # muestra lo que falta aplicar
+
+DB_HOST=… DB_PORT=3306 DB_USER=… DB_PASSWORD='…' DB_NAME=… DB_CONNECTION_LIMIT=1 \
+npm run migrate               # aplica lo pendiente, en orden
 ```
 
-   (si el script se llama distinto, revisá `backend/package.json` →
-   sección `scripts`; el comando exacto que usa este proyecto está ahí).
-3. Verificá que las tablas se crearon — desde el dashboard de Clever
-   Cloud hay un botón para abrir una consola / o podés usar cualquier
-   cliente MySQL (TablePlus, DBeaver, MySQL Workbench) con esos mismos 5
-   datos.
-4. **Restaurá tu `.env` local a los valores de Docker** para seguir
-   desarrollando en tu máquina sin tocar la base de producción por
-   accidente.
+- Al final tiene que decir `N migración(es) aplicada(s)`. Si lo corrés de nuevo, dice que no hay nada pendiente.
+- Si dice que **cambió el checksum** de una migración ya aplicada, **frená**: alguien editó un archivo viejo. Nunca se edita una migración aplicada; se crea una nueva.
 
-> ⚠️ A partir de acá, cada vez que agregues una migración nueva vas a
-> tener que repetir el paso 2 apuntando a Clever Cloud (o armar un script
-> de deploy que lo automatice — por ahora, manual).
+> Las variables de la línea de comando tienen prioridad sobre el `.env`, porque `dotenv` no pisa lo que ya está definido.
+> **Nunca corras `npm test` contra Clever ni con tu `.env`.** Los tests sólo se corren con `bash backend/scripts/test-local.sh`; ver `docs/TESTING_STRATEGY.md`.
 
 ---
 
-## 2. Backend — Render
+## 4. Backend: Render
 
-1. Entrá a [render.com](https://render.com/), creá cuenta, conectá tu
-   cuenta de GitHub (te va a pedir autorizar acceso al repo que creaste
-   en el paso 0).
-2. **New** → **Blueprint**. Elegí el repo `pedidoscofee`. Render va a
-   leer el `render.yaml` que ya está en la raíz del repo y proponerte un
-   servicio llamado `pedidoscofee-backend` con:
-   - Root directory: `backend`
-   - Build command: `npm install`
-   - Start command: `npm start`
-   - Health check: `/health`
-
-   Si preferís hacerlo a mano en vez de por Blueprint (**New** → **Web
-   Service**), configurá esos mismos 4 valores manualmente y elegí el
-   plan **Free**.
-
-3. Antes de confirmar el deploy, completá las variables de entorno que
-   el `render.yaml` deja en blanco (`sync: false`) — pestaña
-   **Environment**:
+1. En dashboard.render.com, elegí **New → Blueprint** y conectá tu GitHub.
+   - Elegí el repositorio. Render lee `render.yaml` y propone el servicio con:
+     - carpeta raíz `backend`;
+     - `npm install` / `npm start`;
+     - health check `/health`;
+     - autodeploy de `main`.
+   - Si lo hacés a mano (**New → Web Service**), cargá esos mismos valores y elegí el plan **Free**.
+2. En **Environment**, completá las variables:
 
    | Variable | Valor |
    |---|---|
-   | `DB_HOST` | el host de Clever Cloud |
-   | `DB_PORT` | `3306` |
-   | `DB_USER` | el user de Clever Cloud |
-   | `DB_PASSWORD` | el password de Clever Cloud |
-   | `DB_NAME` | el database de Clever Cloud |
-   | `PUBLIC_BACKEND_URL` | dejalo vacío por ahora — lo completás en el paso 2.5, una vez que Render te dé la URL |
-   | `API_KEY` | opcional; dejalo vacío si no lo vas a usar |
-   | `CORS_ORIGINS` | dejalo vacío por ahora — lo completás en el paso 4, con la URL final de Firebase |
-   | `FIREBASE_SERVICE_ACCOUNT` | ver abajo |
-   | `SESSION_TOKEN_SECRET` | Render puede generarlo solo (`generateValue: true` en el blueprint) |
-   | `SESSION_TOKEN_TTL_HOURS` | `2` |
-   | `TURNSTILE_SECRET` | dejalo vacío si no usás Turnstile todavía |
-   | `COUNTRY_ALLOWLIST` | `AR` |
-   | `MP_ACCESS_TOKEN` | tu access token de MercadoPago (test o real) |
-   | `MP_WEBHOOK_SECRET` | tu webhook secret de MercadoPago |
+   | `NODE_ENV` | `production` (ya viene en el blueprint) |
+   | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | los de Clever (paso 3.1) |
+   | `DB_CONNECTION_LIMIT` | **`3`** (no más: Clever permite 5) |
+   | `FIREBASE_SERVICE_ACCOUNT` | **el contenido completo** del JSON del paso 2.5, pegado tal cual. No uses `FIREBASE_SERVICE_ACCOUNT_PATH` en Render |
+   | `SESSION_TOKEN_SECRET` | Render lo genera solo. Si no, un texto largo al azar |
+   | `SESSION_TOKEN_TTL_HOURS` | `6` (cuánto dura el pase del cliente en la mesa; `render.yaml` trae 2) |
+   | `COUNTRY_ALLOWLIST` | `AR` (sólo IPs argentinas en el QR y el menú público; vacío = sin filtro) |
+   | `PUBLIC_BACKEND_URL` | vacío por ahora; se completa en el paso 4.4 |
+   | `CORS_ORIGINS` | vacío por ahora; se completa en el paso 7 |
+   | `API_KEY`, `TURNSTILE_SECRET` | vacíos (son opcionales) |
+   | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | vacíos hasta el paso 8 |
 
-   **`FIREBASE_SERVICE_ACCOUNT`** — en local usás un archivo
-   (`serviceAccountKey.json`, vía `FIREBASE_SERVICE_ACCOUNT_PATH`), pero
-   ese archivo NO está en git (por seguridad) así que en Render no existe.
-   La alternativa que el backend ya soporta es pegar el JSON completo
-   como texto:
-   1. Abrí tu `backend/serviceAccountKey.json` local.
-   2. Copiá **todo** el contenido tal cual (es un JSON de una sola pieza).
-   3. Pegalo como valor de la variable `FIREBASE_SERVICE_ACCOUNT` en
-      Render (no hace falta escapar nada, Render acepta multilínea).
-   4. **No** pongas `FIREBASE_SERVICE_ACCOUNT_PATH` en Render — dejala
-      sin definir, así el backend usa la variable JSON en su lugar.
+3. Confirmá. Render instala, arranca y prueba `/health`. Te da una URL del estilo `https://tu-servicio.onrender.com`; la actual es `https://pedidoscafe.onrender.com`.
+4. Volvé a **Environment** y cargá `PUBLIC_BACKEND_URL=https://tu-servicio.onrender.com`. Guardar hace un redeploy automático.
+5. Para verificar, abrí en el navegador:
+   - `https://tu-servicio.onrender.com/health`: tiene que responder `{"ok":true,…}`;
+   - `https://tu-servicio.onrender.com/health/db`: tiene que responder `{"ok":true}`.
 
-4. Confirmá el deploy. Render va a instalar dependencias, arrancar
-   `npm start` y pegarle a `/health` para confirmar que levantó. Vas a
-   terminar con una URL del estilo:
+   Si `/health/db` falla, el problema está en los datos `DB_*`. El log de Render muestra `db_unreachable`.
 
-   ```
-   https://pedidoscofee-backend.onrender.com
-   ```
-
-### 2.5 Cerrar el círculo: `PUBLIC_BACKEND_URL`
-
-Con la URL de Render ya conocida, volvé a **Environment** en Render y
-completá:
-
-```
-PUBLIC_BACKEND_URL=https://pedidoscofee-backend.onrender.com
-```
-
-Esto es lo que hace que MercadoPago sepa a dónde mandar el aviso de
-"se aprobó el pago" (`notification_url` del checkout) — sin esto, los
-pagos con MercadoPago sólo se actualizan si alguien aprieta "Verificar
-pago" a mano en el panel. Guardar la variable dispara un redeploy
-automático.
-
-> Nota: el plan Free de Render "duerme" el servicio tras ~15 min sin
-> tráfico y tarda unos segundos en despertar en el próximo pedido — es
-> normal, no es un error. Si esto molesta para el uso real, el paso
-> siguiente es pasar a un plan pago.
+> **Render Free se duerme** a los 15 minutos sin uso. La primera visita tarda entre 30 y 50 segundos en despertarlo, y mientras duerme no corren los procesos automáticos: liberar stock vencido, cerrar mesas, purgar eventos. Para usarlo con clientes reales conviene el plan **Starter**, que no duerme.
 
 ---
 
-## 3. Frontend — Firebase Hosting
+## 5. Primer usuario: el superadmin
 
-### 3.1 Iniciar sesión con la cuenta correcta
+La pantalla de login necesita un usuario que exista **en Firebase y en la base**.
 
-Este proyecto de Firebase (`restiapedidos`) es tuyo
-(`perrottavicente@gmail.com`). Si en tu máquina el CLI de Firebase quedó
-logueado con otra cuenta, cambiala:
+1. En Firebase, entrá a **Authentication → Users → Agregar usuario**, cargá tu email y una contraseña, y copiá el **UID** que aparece en la lista.
+2. Desde tu PC, apuntando a Clever igual que en el paso 3.2 y **sin** `NODE_ENV=production`:
+   ```bash
+   cd backend
+   DB_HOST=… DB_PORT=3306 DB_USER=… DB_PASSWORD='…' DB_NAME=… DB_CONNECTION_LIMIT=1 \
+   npm run seed -- --superadmin-uid EL_UID --superadmin-email tu@email.com
+   ```
+   Tiene que decir `superadmin listo`.
+3. **Primera empresa con su dueño**, opcional. Primero creá el usuario del dueño en Firebase, como en el punto 1, y después:
+   ```bash
+   … npm run seed -- --tenant "Café Centro" --branch "Centro" --owner-uid UID_DUENO --owner-email dueno@email.com
+   ```
+   También podés crear la empresa desde *Admin → Empresas* y la sucursal desde *Sucursales*, ya entrando como superadmin.
 
-```bash
-cd C:\angular\pedidoscofee
-firebase login
+> **Limitación actual:** la pantalla *Usuarios* sólo muestra la lista; **todavía no permite invitar personal** (mozos, cocina, caja). El backend sí lo hace (`POST /api/platform/users`: crea la cuenta en Firebase y devuelve un link para elegir contraseña), pero falta la pantalla. Hasta que esté, el alta de personal la hace un programador. Está anotado en `docs/KNOWN_ISSUES.md`.
+
+---
+
+## 6. Frontend: Firebase Hosting
+
+1. En `frontend/src/environments/environment.ts`, poné en `backendUrl` la URL de Render (paso 4.3), sin barra al final. Hacé lo mismo en `environment.mobile.ts` si vas a usar la app Android.
+2. Instalá la herramienta de Firebase y entrá con la **cuenta dueña del proyecto**:
+   ```bash
+   npx firebase-tools login            # o "login:add" si ya hay otra cuenta
+   npx firebase-tools projects:list    # tu proyecto tiene que aparecer en la lista
+   ```
+   Si al publicar aparece `Failed to get Firebase project … permission`, la terminal está con **otra cuenta**. Solución: `npx firebase-tools login:use tu@email.com`.
+3. Compilá y publicá desde la raíz del repositorio:
+   ```bash
+   npm --prefix frontend run build
+   npx firebase-tools deploy --only hosting --project TU-PROYECTO
+   ```
+   `firebase.json` ya apunta a `frontend/dist/pedidoscofee/browser` y redirige todas las rutas a `index.html`.
+4. Al terminar te muestra la URL: `https://TU-PROYECTO.web.app`. La actual es `https://restiapedidos.web.app`.
+5. Agregá ese dominio en **Firebase → Authentication → Dominios autorizados**, para que funcione el login con Google.
+
+---
+
+## 7. Conectar frontend y backend (CORS)
+
+En Render → **Environment**:
+
+```
+CORS_ORIGINS=https://TU-PROYECTO.web.app,https://TU-PROYECTO.firebaseapp.com,https://localhost
 ```
 
-Esto abre el navegador — iniciá sesión con **la cuenta que tiene acceso
-al proyecto `restiapedidos`**. Confirmá que lo ve:
+- Van separados por coma y sin espacios.
+- `https://localhost` es el origen de la **app Android**. Si no usás la app, sacalo.
+- Si falta este paso, la consola del navegador muestra `CORS: origen no permitido` y nada carga.
 
-```bash
-firebase projects:list
-```
+---
 
-Tiene que aparecer `restiapedidos` en la lista (ya está configurado como
-proyecto default en `.firebaserc`, en la raíz del repo).
+## 8. MercadoPago (cobro online)
 
-### 3.2 Apuntar el frontend al backend real
+1. En mercadopago.com.ar/developers, entrá a **Tus integraciones → Crear aplicación** (producto: *Checkout Pro*).
+2. Copiá el **Access Token** a `MP_ACCESS_TOKEN` en Render:
+   - **Credenciales de prueba** primero, para probar con tarjetas de test;
+   - las **productivas**, recién para cobrar de verdad.
+3. En **Webhooks → Configurar notificaciones**:
+   - URL: `https://tu-servicio.onrender.com/webhooks/mercadopago`;
+   - evento: **Pagos**;
+   - guardá y copiá la **clave secreta** a `MP_WEBHOOK_SECRET` en Render.
+4. Cada cobro manda además su propia dirección de aviso, armada con `PUBLIC_BACKEND_URL`. Sin esa variable los pagos **sólo** se confirman tocando "Verificar pago" en Caja.
 
-Antes de compilar para producción, editá
-[frontend/src/environments/environment.ts](frontend/src/environments/environment.ts)
-y completá la URL de Render del paso 2:
+Sin `MP_ACCESS_TOKEN`, pagar online responde "MercadoPago no está configurado". El efectivo funciona igual.
 
-```ts
-export const environment = {
-  production: true,
-  backendUrl: 'https://pedidoscofee-backend.onrender.com', // ← acá
-  apiKey: '',
-  firebaseConfig: { /* no tocar, ya está bien */ },
-};
-```
+> Las devoluciones están **congeladas** por decisión del dueño: no se usan ni se modifican.
 
-(Si en el futuro vas a tener staging y producción con distintos
-backends, se puede armar una configuración `staging` en `angular.json`
-igual que existe `mobile` — por ahora, un solo ambiente de producción
-alcanza.)
+---
 
-### 3.3 Compilar y desplegar
+## 9. App Android (opcional, para el personal)
+
+El cliente **no** necesita app: entra por el QR. La app es para mozos y encargados.
 
 ```bash
 cd frontend
-npm run build          # usa la config "production" por defecto
-cd ..
-firebase deploy --only hosting
+npm run android                 # build "mobile" + copia al proyecto Android
+cd android && ./gradlew assembleDebug    # requiere Android SDK y JDK 21
 ```
 
-`firebase.json` (en la raíz del repo) ya apunta a
-`frontend/dist/pedidoscofee/browser` — la carpeta real que genera el
-build (confirmado en este mismo build de prueba) — y ya tiene el
-rewrite de SPA (`**` → `/index.html`) para que las rutas de Angular
-funcionen al refrescar la página.
-
-Al terminar, la terminal te va a mostrar la URL pública, algo como:
-
-```
-https://restiapedidos.web.app
-```
-
-(o `https://restiapedidos.firebaseapp.com` — ambas apuntan a lo mismo).
+- El APK queda en `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Se instala pasándolo al celular, sin pasar por Play Store.
+- Requiere `https://localhost` en `CORS_ORIGINS` (paso 7).
+- El detalle está en `FASE_APP_MOVIL.md`.
 
 ---
 
-## 4. Cerrar el círculo: CORS
+## 10. Prueba de punta a punta (checklist)
 
-Con la URL final de Firebase ya conocida, volvé a Render →
-**Environment** → completá:
-
-```
-CORS_ORIGINS=https://restiapedidos.web.app,https://restiapedidos.firebaseapp.com
-```
-
-(separadas por coma, sin espacios extra). Guardar dispara otro redeploy
-automático del backend. Sin este paso, el navegador va a bloquear los
-pedidos del frontend al backend con un error de CORS en la consola.
-
----
-
-## 5. Probar de punta a punta
-
-1. Abrí la URL de Firebase en el celular y en la compu.
-2. Iniciá sesión como superadmin/dueño, elegí la empresa (`?tenantId=`
-   ya no hace falta escribirlo a mano — el selector de empresa del panel
-   lo maneja solo).
-3. Generá un QR de una mesa real (`Mesas` → `Ver QR`), escaneálo con el
-   celular apuntando a la URL de Firebase.
-4. Hacé un pedido y probá cobrar — si usás MercadoPago, con
-   `PUBLIC_BACKEND_URL` ya configurado el pago se va a confirmar solo
-   (webhook); si no, usá el botón "Verificar pago" como respaldo.
+- [ ] `/health` y `/health/db` responden bien.
+- [ ] Entrás a `https://TU-PROYECTO.web.app` con el superadmin.
+- [ ] *Empresas*: existe la empresa. *Sucursales*: existe una sucursal.
+- [ ] *Menú*: creás un menú, una categoría y dos productos con precio.
+- [ ] *Mesas*: creás una mesa y abrís su QR.
+- [ ] Desde un celular **con datos móviles**, escaneás el QR, ponés un nombre, pedís y confirmás.
+- [ ] *Staff → Cocina*: aparece el ticket; lo avanzás hasta Entregado.
+- [ ] *Cajas*: abrís una caja. *Caja*: cobrás la mesa en efectivo y la mesa queda saldada.
+- [ ] Con credenciales de prueba de MP: pagás desde el celular y el pago se aprueba solo.
+- [ ] *Analítica*: aparece la venta.
 
 ---
 
-## Resumen de variables por lugar
+## 11. Día a día: actualizar sin romper
 
-**Render** (backend) — completar en el dashboard, nunca en el repo:
-`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`,
-`PUBLIC_BACKEND_URL`, `CORS_ORIGINS`, `FIREBASE_SERVICE_ACCOUNT`,
-`SESSION_TOKEN_SECRET`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, etc.
-(lista completa y comentada en [render.yaml](render.yaml)).
+| Cambio | Cómo se publica |
+|---|---|
+| Backend | Merge a `main`, y Render publica solo en 2 a 4 minutos. Mirá el log del deploy y después `/health` |
+| Frontend | `npm --prefix frontend run build` + `npx firebase-tools deploy --only hosting` (no es automático) |
+| Migración nueva (`backend/migrations/0016_….sql`) | **Primero** correrla contra Clever (paso 3.2), **después** publicar el backend que la usa. La migración tiene que funcionar con el código viejo todavía corriendo |
+| Variable nueva | Cargarla en Render antes de publicar el código que la lee |
 
-**Frontend** (Firebase) — no usa variables de entorno de verdad (es
-estático); en su lugar, `backendUrl` se fija a mano en
-[environment.ts](frontend/src/environments/environment.ts) antes de cada
-build de producción (paso 3.2).
+**Volver atrás:**
+- **Render:** en *Events* o *Deploys* hay un botón **Rollback** al deploy anterior.
+- **Firebase:** en *Hosting → Historial de versiones* se restaura una versión anterior.
+- **Base:** las migraciones no se deshacen solas. Hacé un backup antes de una migración riesgosa: en Clever, *Backups*, o con `mysqldump` usando los datos del paso 3.1.
 
-**Local** (tu máquina) — sigue usando `.env` en la raíz del repo (nunca
-se commitea) contra el MySQL de Docker, tal como hasta ahora. No cambia
-nada de tu flujo de desarrollo día a día.
+**Antes de publicar cualquier cosa:** que pase la suite completa con `bash backend/scripts/test-local.sh` (necesita Docker Desktop) y que compile el frontend con `npm --prefix frontend run build`.
 
 ---
 
-## Archivos nuevos que arma este setup
+## 12. Problemas frecuentes
 
-- [firebase.json](firebase.json) — config de Firebase Hosting.
-- [.firebaserc](.firebaserc) — proyecto default (`restiapedidos`).
-- [render.yaml](render.yaml) — blueprint de Render (backend), con la
-  lista completa de variables de entorno necesarias documentada.
-- `PUBLIC_BACKEND_URL` — variable nueva (ver
-  [backend/src/config.js](backend/src/config.js) y
-  [.env.example](.env.example)), usada para que MercadoPago sepa a dónde
-  mandar el webhook de pago aprobado una vez que hay un backend público
-  de verdad.
+| Síntoma | Causa probable y solución |
+|---|---|
+| Todo da 401 al personal | El JSON de `FIREBASE_SERVICE_ACCOUNT` es de otro proyecto que el `firebaseConfig` del frontend, o el usuario no existe en `app_users` (paso 5) |
+| "No tenés permiso" / pantalla de acceso denegado | El usuario no tiene rol en esa empresa |
+| `CORS: origen no permitido` | Falta el dominio en `CORS_ORIGINS` (paso 7), o tiene espacios o una barra final |
+| `Too many connections` | Hay más de 5 conexiones contando todo: bajá `DB_CONNECTION_LIMIT` y cerrá clientes MySQL abiertos |
+| La primera carga tarda unos 40 s | Render Free se estaba despertando. Es normal en ese plan |
+| El pago de MP no se aprueba solo | Falta `PUBLIC_BACKEND_URL` o el webhook (paso 8). Mientras tanto, "Verificar pago" en Caja |
+| Errores al guardar / `The table is full` | La base de 10 MB se llenó: pasá a un plan pago de Clever |
+| `Failed to get Firebase project` al publicar | La terminal está logueada con otra cuenta (paso 6.2) |
+| El QR dice "Llamá al mozo" | La mesa quedó con una cuenta vieja sin cobrar: el mozo la cobra, la cierra o toca "Sigue ocupada" |
+
+---
+
+## 13. Secretos: dónde va cada cosa
+
+| Secreto | Dónde vive | Nunca en |
+|---|---|---|
+| Datos de Clever (`DB_*`) | Render y tu gestor de contraseñas | Git, chats |
+| JSON de cuenta de servicio de Firebase | Render (`FIREBASE_SERVICE_ACCOUNT`) y `backend/serviceAccountKey.json` local (ignorado por Git) | Git, chats |
+| `SESSION_TOKEN_SECRET` | Render | Git |
+| `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Render | Git, frontend |
+| `firebaseConfig` web | `frontend/src/environments/*.ts` | — (es público, no es secreto) |
+
+`.env` y `serviceAccountKey.json` están en `.gitignore`: **no los saques de ahí**.

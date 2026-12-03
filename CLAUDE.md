@@ -1,6 +1,7 @@
 # pedidoscofee — instrucciones para agentes
 
 Antes de cualquier cambio leé, en este orden:
+0. `docs/SYSTEM_MAP.md` (mapa completo del sistema: módulos, rutas, tablas, flujos, settings, env, jobs)
 1. `docs/AGENT_HANDOFF.md` (estado actual y próxima tarea)
 2. `docs/KNOWN_ISSUES.md`
 3. `docs/CRITICAL_FUNCTIONS.md`
@@ -13,4 +14,4 @@ Contrastá la documentación con el código y `git status`/`git log` antes de co
 - No tocar producción ni datos reales. No correr tests con el `.env` real: crean usuarios en Firebase `restiapedidos` (producción). Ver `docs/TESTING_STRATEGY.md`.
 - Una falla por vez: reproducir con test que falle → causa raíz → propuesta → cambio mínimo → suite completa → informe. Esperar autorización entre fallas.
 - Sin refactors no pedidos. Todo comportamiento existente es contrato.
-- Al terminar: actualizar `docs/CHANGELOG.md`, `docs/KNOWN_ISSUES.md` y `docs/AGENT_HANDOFF.md`.
+- Al terminar: actualizar `docs/CHANGELOG.md`, `docs/KNOWN_ISSUES.md`, `docs/AGENT_HANDOFF.md` y la sección que corresponda de `docs/SYSTEM_MAP.md` (ver su §14). Si cambia algo del despliegue, también `DEPLOY.md`.
