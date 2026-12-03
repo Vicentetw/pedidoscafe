@@ -159,7 +159,7 @@ La pantalla de login necesita un usuario que exista **en Firebase y en la base**
    ```
    También podés crear la empresa desde *Admin → Empresas* y la sucursal desde *Sucursales*, ya entrando como superadmin.
 
-> **Limitación actual:** la pantalla *Usuarios* sólo muestra la lista; **todavía no permite invitar personal** (mozos, cocina, caja). El backend sí lo hace (`POST /api/platform/users`: crea la cuenta en Firebase y devuelve un link para elegir contraseña), pero falta la pantalla. Hasta que esté, el alta de personal la hace un programador. Está anotado en `docs/KNOWN_ISSUES.md`.
+> **Resto del personal** (mozos, cocina, caja): ya entrando como dueño, en *Admin → Usuarios* → "Invitar a una persona". El sistema crea la cuenta y te da un link para que esa persona elija su contraseña (copiar o mandar por WhatsApp).
 
 ---
 

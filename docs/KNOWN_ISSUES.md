@@ -34,7 +34,6 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - Comensal puede quitar a otros, agregar participantes sin límite y tomar otra identidad con "soy yo".
 - Quitar a alguien no lo veta (puede re-escanear el QR); SSE ya abierta no se corta; `session_closed` no llega al comensal.
 - Firma del webhook opcional (mitigado por la re-consulta a MP).
-- Alta de personal sin pantalla: `admin/users-page.ts` sólo lista; el backend ya tiene `POST /api/platform/users` (crea en Firebase y devuelve link de contraseña). Hoy sólo se puede crear el dueño con `seeds/dev-seed.js`.
 - Settings aceptadas pero que ningún código lee: `tips.*`, `loyalty.points_*`, `alcohol.min_age`, `cancellation.free_window_minutes`, `currency`.
 - `render.yaml` trae `SESSION_TOKEN_TTL_HOURS=2`; el default del código es 6 (verificar el valor real en Render).
 - Comensal: el estado del pedido (Preparando/Listo) no se actualiza solo; la SSE del comensal no escucha eventos de pedidos. Resto de la revisión UX en `AGENT_HANDOFF.md`.

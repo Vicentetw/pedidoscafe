@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                60 archivos node:test, 322 tests; helpers/ y support/fake-firebase.js
+│   └── test/                61 archivos node:test, 328 tests; helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -155,6 +155,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - GET `/users` [staff:view];
   - POST `/users` [staff:manage]: crea el usuario en Firebase con contraseña aleatoria y devuelve un link para que elija la suya;
   - PATCH `/users/:id` [staff:manage].
+  - **Reglas anti-escalada** (`platform/grantGuard.js`, desde 2026-12-03): sólo se asigna un rol si quien lo asigna tiene todos sus permisos (el superadmin queda libre); `platform_superadmin` nunca se asigna desde una empresa; nadie cambia sus propios roles ni se da de baja; no se modifica (roles o alta/baja) a alguien con permisos que uno no tiene; los roles propios no se crean ni editan con permisos que uno no tiene.
 - `roles`: GET `/roles/permissions`, GET `/roles` [staff:view]; POST, PATCH, DELETE `/roles` [staff:manage].
 - `settings`: GET `/settings?branchId=` [settings:view]; PUT `/settings/:key?branchId=` [settings:manage], sólo con las claves de §10.
 
@@ -408,7 +409,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 - promociones (promotions:view);
 - analitica (reports:view_sales);
 - dispositivos (devices:view);
-- usuarios (staff:view);
+- usuarios (staff:view): "Personal". Invitar (email, nombre, rol, sucursal → link de contraseña para copiar o mandar por WhatsApp), cambiar roles y dar de baja o reactivar, según `staff:manage`;
 - empresas (superadmin);
 - configuracion (settings:view).
 
@@ -519,7 +520,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 60 archivos y 322 tests, todos verdes al 2026-11-20. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 61 archivos y 328 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;

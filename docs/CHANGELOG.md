@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-03 — alta de personal y escalada de permisos (rama `feat/alta-personal`)
+**Seguridad:** al asignar roles el backend sólo verificaba que el rol existiera. Un "Administrador general" podía darse "Dueño" (y con eso las credenciales de MercadoPago), asignar "Superadmin de plataforma", sacarse sus roles o darse de baja, dar de baja al dueño, y crear/editar roles propios con permisos que no tenía.
+- Nuevo `platform/grantGuard.js`; `users.service` (`validateRoles`, `assertOutranksUser`, sin auto-edición de roles/estado) y `roles.routes` (crear/editar rol) lo usan. Superadmin sin límite. El dueño sigue pudiendo asignar todos los roles de sistema (verificado: cubre todos sus permisos).
+- `roles.repository.permissionsOfRole`.
+- Pantalla *Usuarios* → "Personal": invitar (email, nombre, rol, sucursal) con link de contraseña para copiar o mandar por WhatsApp; cambiar roles (varios, por sucursal); dar de baja / reactivar. Sólo ofrece lo que el backend permite.
+- Test nuevo `users-role-escalation.test.js` (tenant 998955, 6 tests; 3 fallaban antes). Suite 328/328, también con `DB_CONNECTION_LIMIT=1`. Frontend compila. Sin migraciones.
+
 ## 2026-12-03 — mapa del sistema y tutorial de despliegue (rama `docs/mapa-y-deploy`, sólo documentación)
 - Nuevo `docs/SYSTEM_MAP.md`: mapa completo verificado contra el código (infraestructura y límites, identidades, ciclo de request, todos los endpoints con permiso, tablas, flujos de mesa/pedido/pago/stock/cierre automático, pantallas → endpoints, permisos, settings con su consumidor, variables de entorno, SSE, outbox, jobs, tests) y regla de mantenimiento (§14).
 - `DEPLOY.md` reescrito como tutorial para mantener o replicar: Firebase → Clever → Render → primer superadmin → frontend → CORS → MercadoPago → APK, checklist, actualizaciones, rollback, problemas frecuentes, secretos. Las migraciones se corren con variables en la línea de comando, sin editar el `.env`.
