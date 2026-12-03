@@ -7,6 +7,7 @@ const { withTransaction } = require('../../withTransaction');
 const { NotFoundError, ConflictError, DomainError, ValidationError } = require('../../errors');
 const { initFirebaseAdmin, isFirebaseReady } = require('../../auth/firebase');
 const { writeAudit } = require('../../audit/audit');
+const { assertCanGrantRole, missingPermissions } = require('./grantGuard');
 
 // Perfil del usuario actual — lo consume el frontend (current-user.ts) para
 // saber qué mostrar. Permisos ya resueltos (roles UNION overrides).
@@ -47,13 +48,23 @@ async function ensureFirebase() {
   }
 }
 
-async function validateRoles(tenantId, roles) {
+async function validateRoles(tenantId, roles, req) {
   for (const r of roles) {
     const role = await roleRepo.findAssignable(tenantId, r.roleId);
     if (!role) throw new ValidationError(`El rol ${r.roleId} no existe o no se puede asignar en tu empresa.`);
+    assertCanGrantRole(req, role, await roleRepo.permissionsOfRole(role.id));
     if (r.branchId != null && !(await branchRepo.findById(tenantId, r.branchId))) {
       throw new ValidationError(`La sucursal ${r.branchId} no existe en tu empresa.`);
     }
+  }
+}
+
+async function assertOutranksUser(tenantId, id, req) {
+  const current = (await repo.listByTenant(tenantId)).find((u) => u.id === id);
+  const perms = [];
+  for (const r of current?.roles || []) perms.push(...(await roleRepo.permissionsOfRole(r.roleId)));
+  if (missingPermissions(req, perms).length) {
+    throw new DomainError('Esta persona tiene permisos que vos no tenés: sólo la puede modificar alguien con más permisos.', { status: 403, code: 'FORBIDDEN' });
   }
 }
 
@@ -67,7 +78,7 @@ async function inviteUser(tenantId, input, req) {
   if (await repo.findByEmailAnyTenant(input.email)) {
     throw new ConflictError('Ese email ya tiene una cuenta en el sistema.');
   }
-  await validateRoles(tenantId, input.roles);
+  await validateRoles(tenantId, input.roles, req);
 
   let fbUser;
   try {
@@ -121,7 +132,15 @@ async function updateUser(tenantId, id, patch, req) {
   if (before.is_superadmin) {
     throw new DomainError('No se puede editar al operador de la plataforma desde acá.', { status: 403, code: 'FORBIDDEN' });
   }
-  if (patch.roles) await validateRoles(tenantId, patch.roles);
+  // Nadie se cambia sus propios roles ni se da de baja a sí mismo (podría
+  // subirse permisos o quedar afuera). El nombre propio sí.
+  if (req?.appUser?.id === id && (patch.roles || patch.status)) {
+    throw new DomainError('No podés cambiar tus propios roles ni darte de baja. Pedíselo a otro administrador.', { status: 403, code: 'FORBIDDEN' });
+  }
+  // Tampoco se toca (roles ni alta/baja) a alguien con más permisos que uno:
+  // un administrador no da de baja al dueño ni le cambia el rol.
+  if (patch.roles || patch.status) await assertOutranksUser(tenantId, id, req);
+  if (patch.roles) await validateRoles(tenantId, patch.roles, req);
   if (patch.defaultBranchId != null && !(await branchRepo.findById(tenantId, patch.defaultBranchId))) {
     throw new ValidationError('Esa sucursal no existe en tu empresa.');
   }

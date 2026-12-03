@@ -6,6 +6,7 @@ const { NotFoundError, ConflictError, ForbiddenError } = require('../../errors')
 const { isValidPermission, MODULES } = require('../../../../shared/permissions');
 const { writeAudit } = require('../../audit/audit');
 const repo = require('./roles.repository');
+const { assertCanGrantPermissions } = require('./grantGuard');
 
 // Roles: presets de sistema (solo lectura) + roles propios de la empresa.
 // Gestionar roles requiere staff:manage.
@@ -48,6 +49,7 @@ router.post(
   requirePermission('staff:manage'),
   asyncHandler(async (req, res) => {
     const input = createRole.parse(req.body);
+    assertCanGrantPermissions(req, input.permissions);
     if (await repo.findTenantRoleByCode(req.tenantId, input.code)) {
       throw new ConflictError('Ya tenés un rol con ese código.');
     }
@@ -68,6 +70,7 @@ router.patch(
     if (target.tenant_id == null) throw new ForbiddenError('No podés editar un rol de otra empresa.');
 
     const patch = updateRole.parse(req.body);
+    if (patch.permissions) assertCanGrantPermissions(req, patch.permissions);
     const before = await repo.findTenantRole(req.tenantId, id);
     await repo.updateTenantRole(req.tenantId, id, patch);
     if (patch.permissions) await repo.replacePermissions(id, patch.permissions);

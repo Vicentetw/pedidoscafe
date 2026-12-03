@@ -43,6 +43,11 @@ async function findAssignable(tenantId, roleId, conn = pool) {
   return row || null;
 }
 
+async function permissionsOfRole(roleId, conn = pool) {
+  const [rows] = await conn.query('SELECT permission FROM role_permissions WHERE role_id = :roleId', { roleId });
+  return rows.map((r) => r.permission);
+}
+
 async function findTenantRole(tenantId, roleId, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT id, code, name, description FROM roles WHERE id = :roleId AND tenant_id = :tenantId`,
@@ -108,6 +113,7 @@ async function countUsersWithRole(roleId, conn = pool) {
 module.exports = {
   listForTenant,
   findAssignable,
+  permissionsOfRole,
   findTenantRole,
   findTenantRoleByCode,
   createTenantRole,

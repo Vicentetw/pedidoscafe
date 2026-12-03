@@ -84,3 +84,26 @@ test('se sigue pudiendo lo normal: el dueño cambia el rol de un mozo y el admin
   // Editar el nombre propio sí se puede.
   await usersSvc.updateUser(T, ids.admin, { displayName: 'Admin' }, admin);
 });
+
+test('roles propios: no se crean ni editan con permisos que uno no tiene', async () => {
+  const { assertCanGrantPermissions, missingPermissions } = require('../src/modules/platform/grantGuard');
+  const admin = await reqAs(ids.admin, 'admin_general');
+  assert.throws(() => assertCanGrantPermissions(admin, ['orders:view', 'payments:manage_mp_credentials']), forbidden);
+  assert.deepEqual(missingPermissions(admin, ['orders:view', 'payments:manage_mp_credentials']), ['payments:manage_mp_credentials']);
+  assert.doesNotThrow(() => assertCanGrantPermissions(admin, ['orders:view', 'kitchen:view']));
+  // El superadmin de plataforma no tiene límite.
+  assert.doesNotThrow(() => assertCanGrantPermissions({ appUser: { isSuperadmin: true, permissions: new Set() } }, ['payments:manage_mp_credentials']));
+});
+
+test('un administrador general no da de baja al dueño ni le cambia el rol', async () => {
+  const admin = await reqAs(ids.admin, 'admin_general');
+  await assert.rejects(async () => usersSvc.updateUser(T, ids.owner, { status: 'disabled' }, admin), forbidden);
+  await assert.rejects(async () => usersSvc.updateUser(T, ids.owner, { roles: [{ roleId: await roleId('mozo') }] }, admin), forbidden);
+  const [[o]] = await db.query('SELECT status FROM app_users WHERE id = ?', [ids.owner]);
+  assert.equal(o.status, 'active');
+  assert.deepEqual(await rolesOf(ids.owner), ['owner']);
+  // Al revés sí: el dueño puede dar de baja y reactivar al administrador.
+  const owner = await reqAs(ids.owner, 'owner');
+  await usersSvc.updateUser(T, ids.admin, { status: 'disabled' }, owner);
+  await usersSvc.updateUser(T, ids.admin, { status: 'active' }, owner);
+});
