@@ -18,6 +18,11 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 | 7b | `/payments/reconciliation` tapada por `/:id` (500) y la UI oculta el error | Reproducido | Corregido: ruta (falla 5) y la tarjeta muestra el error (falla 7) |
 | 8 | Validaciones y seguridad (abajo) | Código | Abierto |
 
+## Fotos del menú (2026-12-04)
+- La subida real a Cloudinary / Firebase Storage no se probó contra el servicio (tests con proveedor falso; la firma de Cloudinary coincide con su ejemplo oficial). Probar una foto real después de configurar `IMAGE_STORAGE` en Render.
+- Contrato previo, sin cambios: quien tiene `catalog:manage` puede poner cualquier URL en `imageUrl` por `PATCH /products/:id`. El borrado de la foto vieja ignora URLs ajenas.
+- La pantalla de pedido del mozo (`staff/order-entry.ts`) no muestra fotos (a propósito: lista compacta).
+
 ## Para el punto 8
 - Interceptor del frontend pisa el Bearer del comensal con el de Firebase si hay staff logueado en el mismo navegador.
 - `render.yaml` fija `SESSION_TOKEN_TTL_HOURS=2`; el código dice que 2 h causaba participantes duplicados (default 6). Verificar el valor real en Render.

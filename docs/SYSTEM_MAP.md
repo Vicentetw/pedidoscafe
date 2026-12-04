@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                61 archivos node:test, 328 tests; helpers/ y support/fake-firebase.js
+│   └── test/                62 archivos node:test, 338 tests; helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -163,11 +163,13 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - Menús, categorías y productos (CRUD).
 - `PUT /products/:id/price` [catalog:update_price].
 - `PUT /products/:id/branch-override`: precio o disponibilidad por sucursal.
+- `PUT /products/:id/image` [catalog:manage]: cuerpo = la foto cruda (JPG/PNG/WebP por magic bytes, máx. 2 MB → 413/415/422). Se guarda en el proveedor de `IMAGE_STORAGE` bajo `pedidoscofee/t<tenantId>/` y sólo la URL va a `products.image_url`; la foto anterior se borra sólo si es nuestra y de esa empresa. `DELETE /products/:id/image` la quita. Sin proveedor configurado → 503 `IMAGE_STORAGE_OFF`. Código: `catalog/imageStorage.js` (Cloudinary por REST firmada, Firebase Storage por firebase-admin; sin SDKs nuevos).
 - Variantes, grupos de modificadores, etiquetas.
 - Públicas:
   - `GET /api/public/menu/:tenantSlug/:branchCode`: el menú con precio por sucursal, disponibilidad por stock y categorías activas según la hora local;
   - `POST …/price`: vista previa del precio de una línea.
-- El producto trae `description`, `imageUrl`, `tags`, `prepMinutes` y `modifierGroups`. **Hoy el comensal no ve ninguno** y no hay subida de imágenes.
+- El producto trae `description`, `imageUrl`, `tags`, `prepMinutes` y `modifierGroups`. El comensal ve la foto (`imageUrl`) en el panel de la mesa y en el menú público; el resto todavía no.
+- Fotos en el frontend: `core/image-utils.ts` — `shrinkImage` achica en el navegador a 1200 px WebP 80% (sin GPS/EXIF) antes de subir; `thumbUrl` pide a Cloudinary una miniatura cuadrada `f_auto,q_auto` (con Firebase devuelve la misma URL). Todas las `<img>` del menú usan `loading="lazy"`: se descargan sólo al entrar en pantalla. Carga y quita: Menú → producto → editar.
 - `pricing.js` es la base de todo cálculo de dinero.
 
 ### tables — `/api/tables` [tables:view/manage/open_session], `/api/public`, `/api/session`
@@ -481,6 +483,9 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 | `TURNSTILE_SECRET` | null | Anti-bots al abrir mesa. Vacío = desactivado |
 | `COUNTRY_ALLOWLIST` | vacío | `AR`: sólo IPs argentinas en las rutas públicas |
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | null | MercadoPago. Sin token, pagar con MP responde 503 `MP_NOT_CONFIGURED` |
+| `IMAGE_STORAGE` | null | Fotos del menú: `cloudinary` o `firebase`. Vacío = subida apagada (503), el menú se ve sin fotos |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | null | Si `IMAGE_STORAGE=cloudinary`. El secret nunca sale del backend |
+| `FIREBASE_STORAGE_BUCKET` | null | Si `IMAGE_STORAGE=firebase` (requiere plan Blaze), ej. `restiapedidos.firebasestorage.app` |
 
 ---
 
@@ -520,7 +525,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 61 archivos y 328 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 62 archivos y 338 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;

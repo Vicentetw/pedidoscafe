@@ -4,6 +4,7 @@ const { priceLine, fromCents, toCents } = require('./pricing');
 const { withTransaction } = require('../../withTransaction');
 const { NotFoundError, ConflictError, ValidationError } = require('../../errors');
 const { writeAudit } = require('../../audit/audit');
+const images = require('./imageStorage');
 
 const actorOf = (req) => req?.appUser?.id ?? null;
 
@@ -115,6 +116,26 @@ async function updateProduct(tenantId, id, patch, req) {
   await repo.updateProduct(tenantId, id, patch, actorOf(req));
   const after = await repo.findProduct(tenantId, id);
   await writeAudit({ req, tenantId, entityType: 'product', entityId: id, action: 'update', before, after });
+  return getProduct(tenantId, id);
+}
+// Foto del producto: se guarda en el proveedor (Cloudinary / Firebase) y
+// sólo la URL va a la base. La vieja se borra después (best-effort).
+async function setProductImage(tenantId, id, buf, req) {
+  const before = await repo.findProduct(tenantId, id);
+  if (!before) throw new NotFoundError('Ese producto no existe.');
+  const url = await images.storeProductImage(tenantId, id, buf);
+  await repo.updateProduct(tenantId, id, { imageUrl: url }, actorOf(req));
+  await writeAudit({ req, tenantId, entityType: 'product', entityId: id, action: 'set_image', before: { image_url: before.image_url }, after: { image_url: url } });
+  if (before.image_url && before.image_url !== url) await images.removeProductImage(tenantId, before.image_url);
+  return getProduct(tenantId, id);
+}
+async function removeProductImage(tenantId, id, req) {
+  const before = await repo.findProduct(tenantId, id);
+  if (!before) throw new NotFoundError('Ese producto no existe.');
+  if (!before.image_url) return getProduct(tenantId, id);
+  await repo.updateProduct(tenantId, id, { imageUrl: null }, actorOf(req));
+  await writeAudit({ req, tenantId, entityType: 'product', entityId: id, action: 'remove_image', before: { image_url: before.image_url }, after: { image_url: null } });
+  await images.removeProductImage(tenantId, before.image_url);
   return getProduct(tenantId, id);
 }
 // endpoint separado: exige catalog:update_price y audita el cambio de precio
@@ -360,6 +381,7 @@ module.exports = {
   listMenus, createMenu, updateMenu, deleteMenu,
   listCategories, createCategory, updateCategory, deleteCategory,
   listProducts, getProduct, createProduct, updateProduct, updateProductPrice, deleteProduct, setBranchOverride,
+  setProductImage, removeProductImage,
   addVariant, removeVariant,
   listModifierGroups, createModifierGroup, addModifier, setProductModifierGroups,
   listTags, createTag, setProductTags,

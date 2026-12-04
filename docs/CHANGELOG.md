@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — fotos del menú (rama `feat/imagenes-menu`)
+- Backend: `PUT/DELETE /api/catalog/products/:id/image` [catalog:manage]. La foto pasa por el backend (tipo real por magic bytes, máx. 2 MB) y se guarda en **Cloudinary o Firebase Storage** según `IMAGE_STORAGE`; en la base sólo la URL (`products.image_url`, ya existía: sin migraciones). Foto anterior borrada sólo si es nuestra y de esa empresa. Auditoría `set_image` / `remove_image`. Sin dependencias nuevas.
+- Frontend: Menú → editar producto → Agregar / Cambiar / Quitar foto; se achica en el navegador (1200 px, WebP 80%, sin GPS). Fotos en el panel de la mesa (cuadrícula y lista) y en el menú público, con `loading="lazy"` (sólo se descarga lo que se ve) y miniaturas de Cloudinary.
+- Variables nuevas: `IMAGE_STORAGE`, `CLOUDINARY_*`, `FIREBASE_STORAGE_BUCKET` (`render.yaml`, `DEPLOY.md` §8b).
+- Test nuevo `catalog-images.test.js` (tenants 998957/998958, 10 tests, proveedor falso). Suite 338/338, también con `DB_CONNECTION_LIMIT=1`. Frontend compila.
+
 ## 2026-12-03 — alta de personal y escalada de permisos (rama `feat/alta-personal`)
 **Seguridad:** al asignar roles el backend sólo verificaba que el rol existiera. Un "Administrador general" podía darse "Dueño" (y con eso las credenciales de MercadoPago), asignar "Superadmin de plataforma", sacarse sus roles o darse de baja, dar de baja al dueño, y crear/editar roles propios con permisos que no tenía.
 - Nuevo `platform/grantGuard.js`; `users.service` (`validateRoles`, `assertOutranksUser`, sin auto-edición de roles/estado) y `roles.routes` (crear/editar rol) lo usan. Superadmin sin límite. El dueño sigue pudiendo asignar todos los roles de sistema (verificado: cubre todos sus permisos).

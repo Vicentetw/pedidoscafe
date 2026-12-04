@@ -1,11 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Api } from '../../core/api';
+import { thumbUrl } from '../../core/image-utils';
 
 interface PublicVariant { code: string; name: string; price: string; isDefault: boolean; }
 interface PublicProduct {
   code: string; name: string; description: string | null; price: string; currency: string;
-  available: boolean; requiresAgeVerification: boolean; variants: PublicVariant[];
+  available: boolean; requiresAgeVerification: boolean; imageUrl?: string | null; variants: PublicVariant[];
   tags: { code: string; label: string; color: string | null }[];
 }
 interface PublicCategory { code: string; name: string; icon: string | null; products: PublicProduct[]; }
@@ -31,6 +32,10 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
               <h2>@if (cat.icon) { <span class="icon">{{ cat.icon }}</span> } {{ cat.name }}</h2>
               @for (p of cat.products; track p.code) {
                 <article class="item" [class.off]="!p.available">
+                  @if (p.imageUrl) {
+                    <img class="photo" [src]="thumb(p.imageUrl, 72)" [alt]="p.name" loading="lazy" decoding="async" width="72" height="72" />
+                  }
+                  <div class="body">
                   <div class="line">
                     <span class="name">{{ p.name }}</span>
                     <span class="price">{{ p.currency }} {{ p.price }}</span>
@@ -44,6 +49,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
                     </ul>
                   }
                   @if (!p.available) { <span class="badge">Sin stock</span> }
+                  </div>
                 </article>
               }
             </section>
@@ -63,6 +69,9 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
     .item { padding: 12px 0; border-bottom: 1px solid var(--border); }
     .item:last-child { border-bottom: none; }
     .item.off { opacity: .5; }
+    .item { display: flex; gap: 12px; align-items: flex-start; }
+    .body { flex: 1; min-width: 0; }
+    .photo { width: 72px; height: 72px; flex-shrink: 0; border-radius: 10px; object-fit: cover; background: var(--surface-2); }
     .line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
     .name { font-weight: 600; }
     .price { color: var(--primary); font-weight: 600; white-space: nowrap; }
@@ -74,6 +83,7 @@ export class MenuPublicPage implements OnInit {
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
 
+  readonly thumb = thumbUrl;
   readonly data = signal<MenuResponse | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');

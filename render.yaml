@@ -53,6 +53,17 @@ services:
         sync: false
       - key: COUNTRY_ALLOWLIST
         value: AR
+      # ---- Fotos del menú (opcional; ver DEPLOY.md §8b) ----
+      - key: IMAGE_STORAGE
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
       # ---- MercadoPago ----
       - key: MP_ACCESS_TOKEN
         sync: false

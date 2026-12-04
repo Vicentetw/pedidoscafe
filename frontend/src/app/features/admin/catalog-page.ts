@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { shrinkImage, thumbUrl } from '../../core/image-utils';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
 interface Category { id: number; menu_id: number; code: string; name: string; }
@@ -9,6 +10,7 @@ interface Product {
   id: number; category_id: number; code: string; name: string;
   base_price: string; currency: string; is_active: boolean;
   track_stock: boolean; stock_qty: number | null; stock_min: number | null;
+  image_url: string | null;
 }
 
 @Component({
@@ -67,7 +69,13 @@ interface Product {
           <tbody>
             @for (p of filteredProducts(); track p.id) {
               <tr>
-                <td>{{ p.code }}</td><td>{{ p.name }}</td><td>{{ p.currency }} {{ p.base_price }}</td>
+                <td>{{ p.code }}</td>
+                <td>
+                  <span class="pname">
+                    @if (p.image_url) { <img class="pthumb" [src]="thumb(p.image_url, 32)" alt="" width="32" height="32" loading="lazy" decoding="async" /> }
+                    {{ p.name }}
+                  </span>
+                </td><td>{{ p.currency }} {{ p.base_price }}</td>
                 <td>
                   @if (!p.is_active) { <span class="badge">Oculto</span> }
                   @else if (p.track_stock && (p.stock_qty ?? 0) <= 0) { <span class="badge badge-danger">Agotado</span> }
@@ -92,6 +100,23 @@ interface Product {
                         <label>Avisar cuando quede <input type="number" min="0" [(ngModel)]="edStockMin" style="width:80px" /></label>
                       }
                       <button class="primary" [disabled]="savingEdit()" (click)="saveEdit(p)">Guardar</button>
+                    </div>
+                    <div class="photo-edit">
+                      @if (p.image_url) {
+                        <img class="photo-prev" [src]="thumb(p.image_url, 96)" alt="Foto de {{ p.name }}" width="96" height="96" />
+                      } @else {
+                        <div class="photo-prev photo-empty">Sin foto</div>
+                      }
+                      <div class="photo-actions">
+                        <label class="btn-file" [class.disabled]="uploading()">
+                          {{ uploading() ? 'Subiendo…' : (p.image_url ? 'Cambiar foto' : 'Agregar foto') }}
+                          <input type="file" accept="image/*" [disabled]="uploading()" (change)="pickPhoto(p, $event)" hidden />
+                        </label>
+                        @if (p.image_url && !uploading()) {
+                          <button class="link danger" (click)="removePhoto(p)">Quitar foto</button>
+                        }
+                        <span class="muted small">Se achica sola antes de subir. JPG, PNG o WebP.</span>
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -121,6 +146,16 @@ interface Product {
     .edit-row td { padding: 10px; background: var(--surface-2); }
     .edit-form { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: .88rem; }
     .edit-form label { display: flex; align-items: center; gap: 6px; }
+    .pname { display: inline-flex; align-items: center; gap: 8px; }
+    .pthumb { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--surface-2); }
+    .photo-edit { display: flex; gap: 14px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    .photo-prev { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; background: var(--surface); border: 1px solid var(--border); }
+    .photo-empty { display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
+    .photo-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .btn-file { display: inline-block; cursor: pointer; padding: .45rem .9rem; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-contrast); font-size: .88rem; }
+    .btn-file.disabled { opacity: .6; cursor: default; }
+    button.link.danger { color: var(--danger); }
+    .small { font-size: .8rem; }
   `],
 })
 export class CatalogPage implements OnInit {
@@ -174,6 +209,42 @@ export class CatalogPage implements OnInit {
       next: () => { this.savingEdit.set(false); this.editingId.set(null); this.pickCat(this.selCat()!); },
       error: (e) => { this.savingEdit.set(false); this.fail(e, 'No se pudo guardar.'); },
     });
+  }
+
+  readonly uploading = signal(false);
+  readonly thumb = thumbUrl;
+
+  async pickPhoto(p: Product, ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error.set('');
+    this.uploading.set(true);
+    let blob: Blob;
+    try {
+      blob = await shrinkImage(file);
+    } catch (e: any) {
+      this.uploading.set(false);
+      this.error.set(e?.message ?? 'No se pudo procesar la foto.');
+      return;
+    }
+    this.api.put<Product>(`/api/catalog/products/${p.id}/image`, blob).subscribe({
+      next: (r) => { this.uploading.set(false); this.patchLocal(p.id, r.image_url); },
+      error: (e) => { this.uploading.set(false); this.fail(e, 'No se pudo subir la foto.'); },
+    });
+  }
+  removePhoto(p: Product) {
+    if (!confirm(`¿Quitar la foto de "${p.name}"?`)) return;
+    this.error.set('');
+    this.uploading.set(true);
+    this.api.delete<Product>(`/api/catalog/products/${p.id}/image`).subscribe({
+      next: () => { this.uploading.set(false); this.patchLocal(p.id, null); },
+      error: (e) => { this.uploading.set(false); this.fail(e, 'No se pudo quitar la foto.'); },
+    });
+  }
+  private patchLocal(id: number, imageUrl: string | null) {
+    this.products.update((list) => list.map((x) => (x.id === id ? { ...x, image_url: imageUrl } : x)));
   }
 
   canManage() { return this.currentUser.hasPermission('catalog:manage'); }

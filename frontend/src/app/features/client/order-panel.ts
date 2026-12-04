@@ -1,8 +1,9 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
+import { thumbUrl } from '../../core/image-utils';
 
-interface MenuProduct { code: string; name: string; price: string; currency: string; available: boolean; variants: { code: string; name: string; price: string }[]; }
+interface MenuProduct { code: string; name: string; price: string; currency: string; available: boolean; imageUrl?: string | null; variants: { code: string; name: string; price: string }[]; }
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -104,7 +105,11 @@ const STATUS_BADGE: Record<string, string> = {
           @for (p of cat.products; track p.code) {
             @if (viewMode() === 'grid') {
               <div class="pcard" [class.off]="!p.available">
-                <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
+                @if (p.imageUrl) {
+                  <img class="pcard-img" [src]="thumb(p.imageUrl, 160)" [alt]="p.name" loading="lazy" decoding="async" width="160" height="120" />
+                } @else {
+                  <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
+                }
                 <div class="pcard-name">{{ p.name }}</div>
                 <div class="pcard-price">{{ p.currency }} {{ p.price }}</div>
                 @if (p.available) {
@@ -125,6 +130,9 @@ const STATUS_BADGE: Record<string, string> = {
               </div>
             } @else {
               <div class="mi" [class.off]="!p.available">
+                @if (p.imageUrl) {
+                  <img class="mi-img" [src]="thumb(p.imageUrl, 56)" [alt]="p.name" loading="lazy" decoding="async" width="56" height="56" />
+                }
                 <div class="mi-info">
                   <span class="name">{{ p.name }}</span>
                   <span class="price muted">{{ p.currency }} {{ p.price }}</span>
@@ -214,6 +222,9 @@ const STATUS_BADGE: Record<string, string> = {
       width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
       font-size: 1.3rem; background: var(--primary-soft); margin-bottom: 2px;
     }
+    /* foto: se descarga recién cuando está por entrar en pantalla (loading=lazy) */
+    .pcard-img { width: calc(100% + 20px); margin: -10px -10px 4px; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface); }
+    .mi-img { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
     .pcard-name { font-weight: 600; font-size: .88rem; line-height: 1.25; }
     .pcard-price { font-size: .82rem; color: var(--muted); }
     .off-badge { align-self: flex-start; }
@@ -271,6 +282,7 @@ export class OrderPanel implements OnInit {
 
   // Cuadrícula (tarjetas) o lista, y filtro por categoría (chips con
   // scroll horizontal) — pedido explícito de diseño: null = "Todos".
+  readonly thumb = thumbUrl;
   readonly viewMode = signal<'grid' | 'list'>('grid');
   readonly activeCat = signal<string | null>(null);
   search = '';

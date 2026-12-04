@@ -61,6 +61,18 @@ const config = {
     countryAllowlist: csv(process.env.COUNTRY_ALLOWLIST),
   },
 
+  // Fotos del menú (ver modules/catalog/imageStorage.js). Vacío = subida
+  // apagada (el endpoint responde 503 y el menú se ve sin fotos, como antes).
+  images: {
+    storage: (process.env.IMAGE_STORAGE || '').trim().toLowerCase() || null, // cloudinary | firebase
+    cloudinary: {
+      cloudName: process.env.CLOUDINARY_CLOUD_NAME || null,
+      apiKey: process.env.CLOUDINARY_API_KEY || null,
+      apiSecret: process.env.CLOUDINARY_API_SECRET || null,
+    },
+    firebaseBucket: process.env.FIREBASE_STORAGE_BUCKET || null,
+  },
+
   mercadopago: {
     accessToken: process.env.MP_ACCESS_TOKEN || null,
     webhookSecret: process.env.MP_WEBHOOK_SECRET || null,

@@ -128,6 +128,7 @@ npm run migrate               # aplica lo pendiente, en orden
    | `CORS_ORIGINS` | vacío por ahora; se completa en el paso 7 |
    | `API_KEY`, `TURNSTILE_SECRET` | vacíos (son opcionales) |
    | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | vacíos hasta el paso 8 |
+   | `IMAGE_STORAGE` + `CLOUDINARY_*` | opcional, fotos del menú: ver paso 8b |
 
 3. Confirmá. Render instala, arranca y prueba `/health`. Te da una URL del estilo `https://tu-servicio.onrender.com`; la actual es `https://pedidoscafe.onrender.com`.
 4. Volvé a **Environment** y cargá `PUBLIC_BACKEND_URL=https://tu-servicio.onrender.com`. Guardar hace un redeploy automático.
@@ -215,6 +216,24 @@ Sin `MP_ACCESS_TOKEN`, pagar online responde "MercadoPago no está configurado".
 
 ---
 
+## 8b. Fotos del menú (opcional)
+
+Sin esto el menú funciona igual, sin fotos. Elegí UNO de los dos proveedores (se cambia cuando quieras con una variable; las fotos ya subidas siguen viéndose porque se guarda la URL completa).
+
+**Cloudinary (gratis, sin tarjeta)**
+1. Registrate en cloudinary.com (plan Free).
+2. En *Settings → API Keys* copiá **Cloud name**, **API Key** y **API Secret**.
+3. En Render → Environment:
+   `IMAGE_STORAGE=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+   No hace falta crear "upload presets": el backend firma cada subida.
+
+**Firebase Storage (requiere plan Blaze, con tarjeta)**
+1. Firebase Console → pasá el proyecto a Blaze y poné una alerta de presupuesto (ej. 1 USD).
+2. *Storage → Comenzar* (crea el bucket, ej. `restiapedidos.firebasestorage.app`).
+3. En Render: `IMAGE_STORAGE=firebase`, `FIREBASE_STORAGE_BUCKET=<el bucket>`. Usa la misma cuenta de servicio del paso 2.5.
+
+**Probar:** Menú → un producto → editar → *Agregar foto*. Si dice "La subida de fotos todavía no está configurada", falta alguna variable.
+
 ## 9. App Android (opcional, para el personal)
 
 El cliente **no** necesita app: entra por el QR. La app es para mozos y encargados.
@@ -288,6 +307,7 @@ cd android && ./gradlew assembleDebug    # requiere Android SDK y JDK 21
 | JSON de cuenta de servicio de Firebase | Render (`FIREBASE_SERVICE_ACCOUNT`) y `backend/serviceAccountKey.json` local (ignorado por Git) | Git, chats |
 | `SESSION_TOKEN_SECRET` | Render | Git |
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Render | Git, frontend |
+| `CLOUDINARY_API_SECRET` | Render | Git, frontend, chats |
 | `firebaseConfig` web | `frontend/src/environments/*.ts` | — (es público, no es secreto) |
 
 `.env` y `serviceAccountKey.json` están en `.gitignore`: **no los saques de ahí**.

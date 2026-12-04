@@ -3,6 +3,8 @@ const asyncHandler = require('../../http/asyncHandler');
 const { requireTenantId, requirePermission } = require('../../auth/appUserMiddleware');
 const s = require('./catalog.schema');
 const svc = require('./catalog.service');
+const { MAX_BYTES } = require('./imageStorage');
+const { DomainError } = require('../../errors');
 
 // Catálogo — back-office. Todo bajo /api/catalog, con tenant obligatorio.
 // GET => catalog:view · mutaciones => catalog:manage · precio => catalog:update_price
@@ -47,6 +49,18 @@ router.put('/products/:id/price', requirePermission('catalog:update_price'), asy
   res.json(await svc.updateProductPrice(req.tenantId, +req.params.id, s.updatePrice.parse(req.body).basePrice, req))));
 router.put('/products/:id/branch-override', manage, asyncHandler(async (req, res) =>
   res.json({ data: await svc.setBranchOverride(req.tenantId, +req.params.id, s.branchOverride.parse(req.body), req) })));
+// Foto: el cuerpo es la imagen cruda (ya achicada por el navegador).
+// Tope de tamaño acá; el tipo real lo verifica el service por magic bytes.
+const rawImage = [
+  express.raw({ type: () => true, limit: MAX_BYTES }),
+  (err, req, res, next) => next(err && err.type === 'entity.too.large'
+    ? new DomainError('La foto es muy pesada (máximo 2 MB).', { status: 413, code: 'IMAGE_TOO_LARGE' })
+    : err),
+];
+router.put('/products/:id/image', manage, rawImage, asyncHandler(async (req, res) =>
+  res.json(await svc.setProductImage(req.tenantId, +req.params.id, Buffer.isBuffer(req.body) ? req.body : null, req))));
+router.delete('/products/:id/image', manage, asyncHandler(async (req, res) =>
+  res.json(await svc.removeProductImage(req.tenantId, +req.params.id, req))));
 router.delete('/products/:id', manage, asyncHandler(async (req, res) => {
   await svc.deleteProduct(req.tenantId, +req.params.id, req);
   res.status(204).end();
