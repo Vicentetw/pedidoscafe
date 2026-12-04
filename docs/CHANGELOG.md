@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — recorte de fotos (rama `feat/recorte-fotos`)
+- Al elegir una foto se abre un editor (`features/admin/photo-cropper.ts`): marco 4:3, arrastrar para ubicar, zoom (barra, rueda o pellizco), girar 90°. Lo que queda en el marco es lo que se ve en el menú. "Ajustar foto" re-encuadra la foto ya subida (baja la original; con Firebase Storage puede requerir CORS del bucket).
+- Todas las miniaturas pasan a 4:3 (Cloudinary `c_fill` con ancho y alto). `image-utils.ts`: `loadOriented`, `rotate90`, `cropToBlob` (no agranda fotos chicas). Verificado en Chrome headless: recorte, giro y salida WebP correctos. Sin cambios de backend.
+
 ## 2026-12-04 — superadmin sin empresa elegida (rama `fix/elegir-empresa`)
 - En vez del error "indicá la empresa con ?tenantId=", el shell muestra "Elegí una empresa" con botón a Empresas en toda pantalla salvo Inicio y Empresas (`core/shell/shell.ts`, `needsTenant`). El mensaje del backend (`TENANT_REQUIRED`, mismo código y status) pasa a "Primero elegí con qué empresa trabajar (menú → Empresas)."
 

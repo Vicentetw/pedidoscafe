@@ -55,14 +55,68 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), type, quality));
 }
 
-/** URL de una versión cuadrada chica (para listas). size en px CSS; pide el doble para pantallas retina. */
-export function thumbUrl(url: string | null | undefined, size: number): string | null {
+/** Proporción de las fotos del menú: lo que se recorta es lo que se ve en todos lados. */
+export const PHOTO_ASPECT = 4 / 3;
+
+/**
+ * URL de una versión chica (para listas). w/h en px CSS; pide el doble para
+ * pantallas retina. Con Firebase devuelve la misma URL.
+ */
+export function thumbUrl(url: string | null | undefined, w: number, h = Math.round(w / PHOTO_ASPECT)): string | null {
   if (!url) return null;
   const marker = '/image/upload/';
   const i = url.indexOf(marker);
   if (url.startsWith('https://res.cloudinary.com/') && i > 0) {
-    const px = Math.round(size * 2);
-    return url.slice(0, i + marker.length) + `f_auto,q_auto,c_fill,w_${px},h_${px}/` + url.slice(i + marker.length);
+    const tw = Math.round(w * 2), th = Math.round(h * 2);
+    return url.slice(0, i + marker.length) + `f_auto,q_auto,c_fill,w_${tw},h_${th}/` + url.slice(i + marker.length);
   }
   return url;
+}
+
+/** Lee la foto respetando la orientación de la cámara, achicada a maxSide (para editar sin gastar memoria). */
+export async function loadOriented(file: File, maxSide = 2400): Promise<HTMLCanvasElement> {
+  if (!file.type.startsWith('image/')) throw new Error('Ese archivo no es una foto.');
+  const src = await loadBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(src.width, src.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(src.width * scale));
+  c.height = Math.max(1, Math.round(src.height * scale));
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Este navegador no puede procesar la foto.');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src as CanvasImageSource, 0, 0, c.width, c.height);
+  if ('close' in src && typeof src.close === 'function') src.close();
+  return c;
+}
+
+/** Gira 90° a la derecha. */
+export function rotate90(src: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = src.height; c.height = src.width;
+  const ctx = c.getContext('2d')!;
+  ctx.translate(c.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(src, 0, 0);
+  return c;
+}
+
+/** Recorta (sx,sy,sw,sh del original) a outW×outH y exporta WebP 80% (o JPEG si el navegador no sabe WebP). */
+export async function cropToBlob(
+  src: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number,
+  outW = 1200, outH = Math.round(outW / PHOTO_ASPECT), quality = 0.8,
+): Promise<Blob> {
+  const k = Math.min(1, sw / outW); // no agrandar fotos chicas
+  const w = Math.max(1, Math.round(outW * (k < 1 ? k : 1)));
+  const h = Math.max(1, Math.round(outH * (k < 1 ? k : 1)));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Este navegador no puede procesar la foto.');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+  const webp = await toBlob(c, 'image/webp', quality);
+  if (webp && webp.type === 'image/webp') return webp;
+  const jpeg = await toBlob(c, 'image/jpeg', quality);
+  if (!jpeg) throw new Error('No se pudo procesar la foto.');
+  return jpeg;
 }

@@ -106,7 +106,7 @@ const STATUS_BADGE: Record<string, string> = {
             @if (viewMode() === 'grid') {
               <div class="pcard" [class.off]="!p.available">
                 @if (p.imageUrl) {
-                  <img class="pcard-img" [src]="thumb(p.imageUrl, 160)" [alt]="p.name" loading="lazy" decoding="async" width="160" height="120" />
+                  <img class="pcard-img" [src]="thumb(p.imageUrl, 200)" [alt]="p.name" loading="lazy" decoding="async" width="200" height="150" />
                 } @else {
                   <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
                 }
@@ -131,7 +131,7 @@ const STATUS_BADGE: Record<string, string> = {
             } @else {
               <div class="mi" [class.off]="!p.available">
                 @if (p.imageUrl) {
-                  <img class="mi-img" [src]="thumb(p.imageUrl, 56)" [alt]="p.name" loading="lazy" decoding="async" width="56" height="56" />
+                  <img class="mi-img" [src]="thumb(p.imageUrl, 64)" [alt]="p.name" loading="lazy" decoding="async" width="64" height="48" />
                 }
                 <div class="mi-info">
                   <span class="name">{{ p.name }}</span>
@@ -224,7 +224,7 @@ const STATUS_BADGE: Record<string, string> = {
     }
     /* foto: se descarga recién cuando está por entrar en pantalla (loading=lazy) */
     .pcard-img { width: calc(100% + 20px); margin: -10px -10px 4px; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface); }
-    .mi-img { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
+    .mi-img { width: 64px; height: 48px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
     .pcard-name { font-weight: 600; font-size: .88rem; line-height: 1.25; }
     .pcard-price { font-size: .82rem; color: var(--muted); }
     .off-badge { align-self: flex-start; }

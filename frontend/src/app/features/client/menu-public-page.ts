@@ -33,7 +33,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
               @for (p of cat.products; track p.code) {
                 <article class="item" [class.off]="!p.available">
                   @if (p.imageUrl) {
-                    <img class="photo" [src]="thumb(p.imageUrl, 72)" [alt]="p.name" loading="lazy" decoding="async" width="72" height="72" />
+                    <img class="photo" [src]="thumb(p.imageUrl, 88)" [alt]="p.name" loading="lazy" decoding="async" width="88" height="66" />
                   }
                   <div class="body">
                   <div class="line">
@@ -71,7 +71,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
     .item.off { opacity: .5; }
     .item { display: flex; gap: 12px; align-items: flex-start; }
     .body { flex: 1; min-width: 0; }
-    .photo { width: 72px; height: 72px; flex-shrink: 0; border-radius: 10px; object-fit: cover; background: var(--surface-2); }
+    .photo { width: 88px; height: 66px; flex-shrink: 0; border-radius: 10px; object-fit: cover; background: var(--surface-2); }
     .line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
     .name { font-weight: 600; }
     .price { color: var(--primary); font-weight: 600; white-space: nowrap; }

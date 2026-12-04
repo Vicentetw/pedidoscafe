@@ -2,7 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
-import { shrinkImage, thumbUrl } from '../../core/image-utils';
+import { thumbUrl } from '../../core/image-utils';
+import { PhotoCropper } from './photo-cropper';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
 interface Category { id: number; menu_id: number; code: string; name: string; }
@@ -15,7 +16,7 @@ interface Product {
 
 @Component({
   selector: 'app-catalog-page',
-  imports: [FormsModule],
+  imports: [FormsModule, PhotoCropper],
   template: `
     <h1>Menú</h1>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -72,7 +73,7 @@ interface Product {
                 <td>{{ p.code }}</td>
                 <td>
                   <span class="pname">
-                    @if (p.image_url) { <img class="pthumb" [src]="thumb(p.image_url, 32)" alt="" width="32" height="32" loading="lazy" decoding="async" /> }
+                    @if (p.image_url) { <img class="pthumb" [src]="thumb(p.image_url, 40)" alt="" width="40" height="30" loading="lazy" decoding="async" /> }
                     {{ p.name }}
                   </span>
                 </td><td>{{ p.currency }} {{ p.base_price }}</td>
@@ -103,7 +104,7 @@ interface Product {
                     </div>
                     <div class="photo-edit">
                       @if (p.image_url) {
-                        <img class="photo-prev" [src]="thumb(p.image_url, 96)" alt="Foto de {{ p.name }}" width="96" height="96" />
+                        <img class="photo-prev" [src]="thumb(p.image_url, 128)" alt="Foto de {{ p.name }}" width="128" height="96" />
                       } @else {
                         <div class="photo-prev photo-empty">Sin foto</div>
                       }
@@ -113,9 +114,10 @@ interface Product {
                           <input type="file" accept="image/*" [disabled]="uploading()" (change)="pickPhoto(p, $event)" hidden />
                         </label>
                         @if (p.image_url && !uploading()) {
+                          <button class="link" (click)="adjustPhoto(p)">Ajustar foto</button>
                           <button class="link danger" (click)="removePhoto(p)">Quitar foto</button>
                         }
-                        <span class="muted small">Se achica sola antes de subir. JPG, PNG o WebP.</span>
+                        <span class="muted small">Antes de subirla podés moverla, hacer zoom y girarla. Se achica sola.</span>
                       </div>
                     </div>
                   </td>
@@ -134,6 +136,10 @@ interface Product {
         }
       </div>
     }
+
+    @if (cropping(); as c) {
+      <app-photo-cropper [file]="c.file" (done)="onCropped($event)" (cancel)="cropping.set(null)" />
+    }
   `,
   styles: [`
     .card { margin-bottom: 16px; }
@@ -147,9 +153,9 @@ interface Product {
     .edit-form { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: .88rem; }
     .edit-form label { display: flex; align-items: center; gap: 6px; }
     .pname { display: inline-flex; align-items: center; gap: 8px; }
-    .pthumb { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--surface-2); }
+    .pthumb { width: 40px; height: 30px; border-radius: 6px; object-fit: cover; background: var(--surface-2); }
     .photo-edit { display: flex; gap: 14px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-    .photo-prev { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; background: var(--surface); border: 1px solid var(--border); }
+    .photo-prev { width: 128px; height: 96px; border-radius: 10px; object-fit: cover; background: var(--surface); border: 1px solid var(--border); }
     .photo-empty { display: grid; place-items: center; color: var(--muted); font-size: .8rem; }
     .photo-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
     .btn-file { display: inline-block; cursor: pointer; padding: .45rem .9rem; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-contrast); font-size: .88rem; }
@@ -214,21 +220,42 @@ export class CatalogPage implements OnInit {
   readonly uploading = signal(false);
   readonly thumb = thumbUrl;
 
-  async pickPhoto(p: Product, ev: Event) {
+  // Editor de recorte: se abre al elegir una foto (o con "Ajustar foto").
+  readonly cropping = signal<{ product: Product; file: File } | null>(null);
+
+  pickPhoto(p: Product, ev: Event) {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
     this.error.set('');
+    this.cropping.set({ product: p, file });
+  }
+  // Re-encuadrar la foto ya subida: se baja la ORIGINAL (no la miniatura)
+  // y se abre el mismo editor.
+  async adjustPhoto(p: Product) {
+    if (!p.image_url) return;
+    this.error.set('');
     this.uploading.set(true);
-    let blob: Blob;
     try {
-      blob = await shrinkImage(file);
-    } catch (e: any) {
+      const res = await fetch(p.image_url);
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      this.cropping.set({ product: p, file: new File([blob], 'foto', { type: blob.type || 'image/jpeg' }) });
+    } catch {
+      this.error.set('No se pudo abrir la foto actual. Elegí la foto de nuevo con "Cambiar foto".');
+    } finally {
       this.uploading.set(false);
-      this.error.set(e?.message ?? 'No se pudo procesar la foto.');
-      return;
     }
+  }
+  onCropped(blob: Blob) {
+    const c = this.cropping();
+    this.cropping.set(null);
+    if (c) this.upload(c.product, blob);
+  }
+  private upload(p: Product, blob: Blob) {
+    this.error.set('');
+    this.uploading.set(true);
     this.api.put<Product>(`/api/catalog/products/${p.id}/image`, blob).subscribe({
       next: (r) => { this.uploading.set(false); this.patchLocal(p.id, r.image_url); },
       error: (e) => { this.uploading.set(false); this.fail(e, 'No se pudo subir la foto.'); },
