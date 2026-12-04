@@ -26,7 +26,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     switchMap((token) => {
       let headers = req.headers;
       if (environment.apiKey) headers = headers.set('x-api-key', environment.apiKey);
-      if (token) headers = headers.set('Authorization', `Bearer ${token}`);
+      // Si la request ya trae su propio Authorization (el pase de la mesa
+      // del comensal, ver table-session.ts authHeaders), NO se pisa con el
+      // de Firebase: si no, quien prueba el QR con el personal logueado en
+      // el mismo navegador recibe "Tu sesión de mesa venció o no es válida".
+      if (token && !headers.has('Authorization')) headers = headers.set('Authorization', `Bearer ${token}`);
 
       let outReq = req.clone({ headers });
       const tenant = currentUser.profile()?.isSuperadmin ? currentUser.selectedTenant() : null;

@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — falla 8: Bearer del comensal pisado por el de Firebase (rama `fix/bearer-comensal`)
+- Con el personal logueado en el mismo navegador, `auth-interceptor.ts` reemplazaba el token de la mesa por el de Firebase → "Tu sesión de mesa venció o no es válida". Ahora no pisa un `Authorization` que la request ya trae.
+- Reproducido con el interceptor real (Angular DI + HttpRequest, harness fuera del repo): antes `guest=Bearer FIREBASE_TOKEN`, después `guest=Bearer MESA_TOKEN` y el personal sigue con Firebase. Sin cambios de backend.
+
 ## 2026-12-04 — recorte de fotos (rama `feat/recorte-fotos`)
 - Al elegir una foto se abre un editor (`features/admin/photo-cropper.ts`): marco 4:3, arrastrar para ubicar, zoom (barra, rueda o pellizco), girar 90°. Lo que queda en el marco es lo que se ve en el menú. "Ajustar foto" re-encuadra la foto ya subida (baja la original; con Firebase Storage puede requerir CORS del bucket).
 - Todas las miniaturas pasan a 4:3 (Cloudinary `c_fill` con ancho y alto). `image-utils.ts`: `loadOriented`, `rotate90`, `cropToBlob` (no agranda fotos chicas). Verificado en Chrome headless: recorte, giro y salida WebP correctos. Sin cambios de backend.

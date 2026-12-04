@@ -24,7 +24,7 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - La pantalla de pedido del mozo (`staff/order-entry.ts`) no muestra fotos (a propósito: lista compacta).
 
 ## Para el punto 8
-- Interceptor del frontend pisa el Bearer del comensal con el de Firebase si hay staff logueado en el mismo navegador.
+- ~~Interceptor del frontend pisa el Bearer del comensal con el de Firebase~~ Corregido 2026-12-04 (`fix/bearer-comensal`).
 - `render.yaml` fija `SESSION_TOKEN_TTL_HOURS=2`; el código dice que 2 h causaba participantes duplicados (default 6). Verificar el valor real en Render.
 - `API_KEY` vacía en el frontend: capa 1 desactivada; si se carga en Render, el staff recibe 401.
 - `/api/stream` sin permiso: cualquier usuario del tenant ve eventos de pagos y de todas las sucursales.
