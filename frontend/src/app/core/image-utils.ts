@@ -120,3 +120,60 @@ export async function cropToBlob(
   if (!jpeg) throw new Error('No se pudo procesar la foto.');
   return jpeg;
 }
+
+/** Fondo para cuando la foto achicada no llena el marco. */
+export type PhotoBackground = 'white' | 'black' | 'blur';
+
+/**
+ * Dibuja la foto en un marco W×H (px lógicos): esquina en (x,y) y escala s.
+ * Si la foto no cubre el marco, rellena con el fondo elegido. Lo usan la
+ * vista previa del editor y la foto final, así lo que se ve es lo que sale.
+ */
+export function drawFramed(
+  ctx: CanvasRenderingContext2D, src: HTMLCanvasElement,
+  x: number, y: number, s: number, W: number, H: number, bg: PhotoBackground,
+) {
+  const iw = src.width * s, ih = src.height * s;
+  const covers = x <= 0.5 && y <= 0.5 && x + iw >= W - 0.5 && y + ih >= H - 0.5;
+  if (!covers) {
+    if (bg === 'blur') {
+      // la misma foto, llenando el marco y desenfocada (Safari viejo sin
+      // ctx.filter: queda sin desenfocar, pero oscurecida)
+      const cs = Math.max(W / src.width, H / src.height) * 1.1;
+      const cw = src.width * cs, ch = src.height * cs;
+      ctx.save();
+      ctx.filter = `blur(${Math.round(Math.max(W, H) / 40)}px)`;
+      ctx.drawImage(src, (W - cw) / 2, (H - ch) / 2, cw, ch);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      ctx.fillStyle = bg === 'black' ? '#000' : '#fff';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, x, y, iw, ih);
+}
+
+/** Exporta lo que se ve en el marco a outW×(outW/aspecto), WebP 80% (o JPEG). No agranda fotos chicas. */
+export async function framedToBlob(
+  src: HTMLCanvasElement, x: number, y: number, s: number, W: number, H: number, bg: PhotoBackground,
+  outW = 1200, quality = 0.8,
+): Promise<Blob> {
+  // resolución útil: la de la foto dentro del marco (no inventar píxeles)
+  const native = W / s;
+  const w = Math.max(1, Math.round(Math.min(outW, native)));
+  const h = Math.max(1, Math.round(w * (H / W)));
+  const k = w / W;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Este navegador no puede procesar la foto.');
+  drawFramed(ctx, src, x * k, y * k, s * k, w, h, bg);
+  const webp = await toBlob(c, 'image/webp', quality);
+  if (webp && webp.type === 'image/webp') return webp;
+  const jpeg = await toBlob(c, 'image/jpeg', quality);
+  if (!jpeg) throw new Error('No se pudo procesar la foto.');
+  return jpeg;
+}

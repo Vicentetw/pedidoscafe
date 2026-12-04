@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — editor de fotos: achicar y fondo (rama `feat/fotos-achicar`)
+- El zoom baja hasta ver la foto entera (y 20% más de margen); botones "Ver entera" y "Llenar marco". El espacio libre se rellena con fondo Blanco, Negro o Difuminado (la misma foto desenfocada). Pedido del dueño: "el café en el menú se ve recortado".
+- `image-utils.ts`: `drawFramed` (vista previa y foto final usan el mismo dibujo) y `framedToBlob` (no inventa resolución). Verificado en Chrome headless: tamaño, foto centrada, los tres fondos y el caso sin fondo.
+
 ## 2026-12-04 — falla 8: Bearer del comensal pisado por el de Firebase (rama `fix/bearer-comensal`)
 - Con el personal logueado en el mismo navegador, `auth-interceptor.ts` reemplazaba el token de la mesa por el de Firebase → "Tu sesión de mesa venció o no es válida". Ahora no pisa un `Authorization` que la request ya trae.
 - Reproducido con el interceptor real (Angular DI + HttpRequest, harness fuera del repo): antes `guest=Bearer FIREBASE_TOKEN`, después `guest=Bearer MESA_TOKEN` y el personal sigue con Firebase. Sin cambios de backend.
