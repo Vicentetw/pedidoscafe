@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — detalle del producto y botones grandes para el comensal (rama `feat/detalle-producto`)
+- Tocar un producto abre su detalle (`client/product-sheet.ts`, estilo apps de delivery): foto grande, descripción, opciones (variantes), aclaración para cocina, cantidad − n + y "Agregar n · total". Hoja desde abajo en celular, diálogo en pantallas grandes. "Elegir" (productos con variantes) también lo abre.
+- Pedido sin confirmar: el "quitar" chiquito pasa a − n + con botones de 44 px; con 1 unidad, el − es 🗑 (quitar). Usa el PATCH de cantidad que ya existía (`core/table-session.ts updateOrderItem`).
+- Más grande para tocar: chips de variantes (44 px) y "quitar" persona en la mesa.
+- Verificado con capturas en Chrome headless a 390 px (componentes reales con datos simulados): detalle con variante + cantidad 3 emite `{variantCode, qty: 3}` y muestra "Agregar 3 · ARS 9600.00". Sin cambios de backend.
+
 ## 2026-12-04 — editor de fotos: achicar y fondo (rama `feat/fotos-achicar`)
 - El zoom baja hasta ver la foto entera (y 20% más de margen); botones "Ver entera" y "Llenar marco". El espacio libre se rellena con fondo Blanco, Negro o Difuminado (la misma foto desenfocada). Pedido del dueño: "el café en el menú se ve recortado".
 - `image-utils.ts`: `drawFramed` (vista previa y foto final usan el mismo dibujo) y `framedToBlob` (no inventa resolución). Verificado en Chrome headless: tamaño, foto centrada, los tres fondos y el caso sin fondo.

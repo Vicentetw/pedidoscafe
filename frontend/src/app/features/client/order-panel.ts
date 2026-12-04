@@ -2,8 +2,9 @@ import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
+import { ProductSheet, SheetProduct } from './product-sheet';
 
-interface MenuProduct { code: string; name: string; price: string; currency: string; available: boolean; imageUrl?: string | null; variants: { code: string; name: string; price: string }[]; }
+type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -15,7 +16,7 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [FormsModule],
+  imports: [FormsModule, ProductSheet],
   template: `
     @if (orders()?.mine?.length) {
       <div class="card">
@@ -29,13 +30,30 @@ const STATUS_BADGE: Record<string, string> = {
             </div>
             <ul>
               @for (it of o.items; track it.id) {
-                <li>
-                  <span>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
-                  <span class="line-right">
-                    {{ o.currency }} {{ it.line_total }}
-                    @if (o.status === 'DRAFT') { <button class="link x" (click)="remove(o, it.id)">quitar</button> }
-                  </span>
-                </li>
+                @if (o.status === 'DRAFT') {
+                  <!-- Borrador: cantidad editable con botones grandes (44 px) -->
+                  <li class="dline">
+                    <div class="dline-info">
+                      <span class="dname">{{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
+                      @if (it.note) { <span class="muted dnote">“{{ it.note }}”</span> }
+                      <span class="muted">{{ o.currency }} {{ it.line_total }}</span>
+                    </div>
+                    <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + it.name_snapshot">
+                      @if (it.qty > 1) {
+                        <button type="button" [disabled]="busy()" (click)="setQty(o, it, it.qty - 1)" [attr.aria-label]="'Uno menos de ' + it.name_snapshot">−</button>
+                      } @else {
+                        <button type="button" class="trash" [disabled]="busy()" (click)="remove(o, it.id)" [attr.aria-label]="'Quitar ' + it.name_snapshot" title="Quitar">🗑</button>
+                      }
+                      <span class="qty-n" aria-live="polite">{{ it.qty }}</span>
+                      <button type="button" [disabled]="busy() || it.qty >= 99" (click)="setQty(o, it, it.qty + 1)" [attr.aria-label]="'Uno más de ' + it.name_snapshot">+</button>
+                    </div>
+                  </li>
+                } @else {
+                  <li>
+                    <span>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
+                    <span class="line-right">{{ o.currency }} {{ it.line_total }}</span>
+                  </li>
+                }
               }
             </ul>
             @if (o.status === 'DRAFT') {
@@ -104,7 +122,7 @@ const STATUS_BADGE: Record<string, string> = {
         <div [class]="viewMode() === 'grid' ? 'pgrid' : 'plist'">
           @for (p of cat.products; track p.code) {
             @if (viewMode() === 'grid') {
-              <div class="pcard" [class.off]="!p.available">
+              <div class="pcard" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
                 @if (p.imageUrl) {
                   <img class="pcard-img" [src]="thumb(p.imageUrl, 200)" [alt]="p.name" loading="lazy" decoding="async" width="200" height="150" />
                 } @else {
@@ -117,19 +135,19 @@ const STATUS_BADGE: Record<string, string> = {
                     @if (expanded.has(p.code)) {
                       <div class="chips card-chips">
                         @for (vr of p.variants; track vr.code) {
-                          <button class="chip" (click)="add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
+                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
                         }
                       </div>
                     } @else {
-                      <button class="pick-btn card-pick" (click)="toggle(p.code)">Elegir</button>
+                      <button class="pick-btn card-pick" (click)="$event.stopPropagation(); openDetail(p, cat)">Elegir</button>
                     }
                   } @else {
-                    <button class="add-btn card-add" (click)="add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
+                    <button class="add-btn card-add" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
                   }
                 } @else { <span class="badge off-badge">Sin stock</span> }
               </div>
             } @else {
-              <div class="mi" [class.off]="!p.available">
+              <div class="mi" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
                 @if (p.imageUrl) {
                   <img class="mi-img" [src]="thumb(p.imageUrl, 64)" [alt]="p.name" loading="lazy" decoding="async" width="64" height="48" />
                 }
@@ -142,14 +160,14 @@ const STATUS_BADGE: Record<string, string> = {
                     @if (expanded.has(p.code)) {
                       <div class="chips">
                         @for (vr of p.variants; track vr.code) {
-                          <button class="chip" (click)="add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
+                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
                         }
                       </div>
                     } @else {
-                      <button class="pick-btn" (click)="toggle(p.code)">Elegir</button>
+                      <button class="pick-btn" (click)="$event.stopPropagation(); openDetail(p, cat)">Elegir</button>
                     }
                   } @else {
-                    <button class="add-btn" (click)="add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
+                    <button class="add-btn" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
                   }
                 } @else { <span class="badge">Sin stock</span> }
               </div>
@@ -159,16 +177,19 @@ const STATUS_BADGE: Record<string, string> = {
       }
     </div>
     @if (error()) { <p class="err">{{ error() }}</p> }
+
+    @if (detail(); as d) {
+      <app-product-sheet [product]="d.p" [icon]="d.cat.icon" [busy]="busy()" [error]="error()" (add)="addFromDetail($event)" (close)="closeDetail()" />
+    }
   `,
   styles: [`
     .card { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; background: var(--surface-2); }
     .ord-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
     .ord-total { font-weight: 600; margin-left: auto; }
-    ul { margin: 8px 0; padding: 0; list-style: none; font-size: .88rem; display: flex; flex-direction: column; gap: 4px; }
+    ul { margin: 8px 0; padding: 0; list-style: none; font-size: .92rem; display: flex; flex-direction: column; gap: 4px; }
     ul li { display: flex; justify-content: space-between; gap: 8px; }
     .line-right { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .x { font-size: .78rem; }
     .block { width: 100%; margin-top: 6px; }
     .total-line { margin: 4px 0 0; text-align: right; }
     .paid-card { background: var(--success-soft); border-color: transparent; }
@@ -223,11 +244,13 @@ const STATUS_BADGE: Record<string, string> = {
       font-size: 1.3rem; background: var(--primary-soft); margin-bottom: 2px;
     }
     /* foto: se descarga recién cuando está por entrar en pantalla (loading=lazy) */
-    .pcard-img { width: calc(100% + 20px); margin: -10px -10px 4px; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface); }
+    .pcard-img { max-width: none; width: calc(100% + 20px); margin: -10px -10px 4px; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface); }
     .mi-img { width: 64px; height: 48px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
     .pcard-name { font-weight: 600; font-size: .88rem; line-height: 1.25; }
     .pcard-price { font-size: .82rem; color: var(--muted); }
     .off-badge { align-self: flex-start; }
+
+    .pcard, .mi { cursor: pointer; }
 
     .add-btn, .card-add {
       flex-shrink: 0; width: 38px; height: 38px; min-height: 38px; padding: 0;
@@ -240,7 +263,7 @@ const STATUS_BADGE: Record<string, string> = {
     .chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: 60%; justify-content: flex-end; }
     .card-chips { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: none; }
     .chip {
-      font-size: .8rem; padding: 0.4rem 0.7rem; border-radius: var(--radius-pill);
+      font-size: .88rem; padding: 0.5rem 0.8rem; min-height: 44px; border-radius: var(--radius-pill);
       background: var(--primary-soft); border-color: transparent; color: var(--primary-hover);
     }
     .chip:hover { background: var(--primary); color: var(--primary-contrast); }
@@ -355,22 +378,48 @@ export class OrderPanel implements OnInit {
     return this.draftId;
   }
 
-  async add(productCode: string, variantCode: string | null) {
+  async add(productCode: string, variantCode: string | null, qty = 1, note?: string): Promise<boolean> {
     this.error.set('');
     this.busy.set(true);
     this.expanded.delete(productCode);
     try {
       const id = await this.ensureDraft();
-      await this.svc.addOrderItem(id!, { productCode, variantCode: variantCode || null, qty: 1 });
+      await this.svc.addOrderItem(id!, { productCode, variantCode: variantCode || null, qty, ...(note ? { note } : {}) });
       await this.refreshOrders();
+      return true;
     } catch (e: any) {
       this.error.set(e?.error?.error ?? 'No se pudo agregar.');
+      return false;
     } finally { this.busy.set(false); }
   }
 
+  // ---- detalle del producto (ver product-sheet.ts)
+  readonly detail = signal<{ p: MenuProduct; cat: MenuCat } | null>(null);
+  openDetail(p: MenuProduct, cat: MenuCat) { this.error.set(''); this.detail.set({ p, cat }); }
+  closeDetail() { this.detail.set(null); }
+  async addFromDetail(e: { variantCode: string | null; qty: number; note?: string }) {
+    const d = this.detail();
+    if (!d) return;
+    if (await this.add(d.p.code, e.variantCode, e.qty, e.note)) this.closeDetail();
+  }
+
   async remove(order: any, itemId: number) {
+    this.busy.set(true);
     await this.svc.removeOrderItem(order.id, itemId).catch(() => {});
     await this.refreshOrders();
+    this.busy.set(false);
+  }
+
+  async setQty(order: any, item: any, qty: number) {
+    if (qty < 1 || qty > 99) return;
+    this.error.set('');
+    this.busy.set(true);
+    try {
+      await this.svc.updateOrderItem(order.id, item.id, qty);
+      await this.refreshOrders();
+    } catch (e: any) {
+      this.error.set(e?.error?.error ?? 'No se pudo cambiar la cantidad.');
+    } finally { this.busy.set(false); }
   }
 
   async submit(order: any) {

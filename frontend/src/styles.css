@@ -253,3 +253,16 @@ th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
 
 ::selection { background: var(--primary-soft); color: var(--text); }
+
+/* Selector de cantidad − n + con botones de 44 px (táctil y baja visión).
+   Lo usan las líneas del pedido del comensal. */
+.qty { display: flex; align-items: center; gap: 2px; border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px; flex-shrink: 0; }
+.qty button { width: 44px; height: 44px; min-height: 44px; padding: 0; border: none; border-radius: 50%; background: var(--surface); font-size: 1.3rem; line-height: 1; }
+.qty button.trash { font-size: 1.1rem; color: var(--danger); }
+.qty-n { min-width: 28px; text-align: center; font-weight: 700; font-size: 1.05rem; }
+/* Línea editable del pedido del comensal (nombre, aclaración, precio + .qty). */
+.dline { align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: .95rem; }
+.dline:last-child { border-bottom: none; }
+.dline-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.dname { font-weight: 600; }
+.dnote { font-size: .85rem; font-style: italic; }

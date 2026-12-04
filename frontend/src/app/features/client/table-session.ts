@@ -150,7 +150,7 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
       background: var(--primary-soft); color: var(--primary-hover);
       font-weight: 700; font-size: .8rem; flex-shrink: 0;
     }
-    .small-link { font-size: .78rem; flex-shrink: 0; }
+    .small-link { font-size: .9rem; flex-shrink: 0; min-height: 44px; min-width: 44px; padding: 0 10px; }
     .err { color: var(--danger); font-size: .88rem; margin: 4px 0 0; }
 
     .segmented { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: var(--radius-sm); }

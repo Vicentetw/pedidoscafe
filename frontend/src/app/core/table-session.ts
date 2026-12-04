@@ -142,8 +142,11 @@ export class TableSessionService {
   // así que exponer el id numérico acá no filtra nada entre tenants — y es
   // el mismo contrato que usan las rutas de staff. Pasar public_id rompía
   // con "Unknown column 'NaN'" (bug real encontrado en aceptación).
-  addOrderItem(orderId: number, body: { productCode: string; variantCode?: string | null; modifierCodes?: string[]; qty: number }) {
+  addOrderItem(orderId: number, body: { productCode: string; variantCode?: string | null; modifierCodes?: string[]; qty: number; note?: string }) {
     return firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders/${orderId}/items`, body, { headers: this.authHeaders() }));
+  }
+  updateOrderItem(orderId: number, itemId: number, qty: number) {
+    return firstValueFrom(this.http.patch<any>(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { qty }, { headers: this.authHeaders() }));
   }
   removeOrderItem(orderId: number, itemId: number) {
     return firstValueFrom(this.http.delete(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { headers: this.authHeaders() }));
