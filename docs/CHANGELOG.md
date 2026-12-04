@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — avisos de pedidos nuevos y menú de trabajo (rama `feat/avisos-pedidos`)
+- Nuevo `core/order-alerts.ts` reemplaza el sondeo del shell: si el usuario no tiene sucursal por defecto vigila **toda la empresa** (antes superadmin y dueño nunca recibían aviso), compara por id, cada 15 s. Aviso con sonido (WebAudio, sin archivos), vibración, "(n) 🔔" en la pestaña y notificación del navegador con pestaña oculta (botón "🔔 Activar avisos de pedidos" en el menú). La vigilancia sigue al pasar de /admin a /staff.
+- Menú lateral con secciones: en /admin "Trabajo" (Salón, Cocina, Mostrador) y "Administración"; en /staff, enlace a "Administración" para quien tenga permisos de gestión. "Ver pedidos" del aviso lleva a Cocina, o al Salón si no tiene cocina.
+- Verificado en Chrome headless con el shell real y API simulada: superadmin con empresa elegida → consulta `status=QUEUED` sin sucursal, primera vuelta sin aviso, pedido nuevo → `pending=1` y título "(1) 🔔 Café Demo · Restia Pedidos"; menú con secciones. Sin cambios de backend.
+
 ## 2026-12-04 — revisión UX del personal: Cocina y Mesas (rama `feat/ux-personal`)
 - **Cocina:** cada ticket dice **dónde va** ("Mesa 4", o Mostrador / Para llevar / Delivery) y **hace cuántos minutos** llegó (amarillo ≥10, rojo ≥20; se recalcula cada 30 s sin pedir al servidor). Estados y prioridad en castellano; la etiqueta "NORMAL" ya no aparece (antes `[hidden]` no funcionaba contra `.badge {display:inline-flex}`). Productos a 1.1rem, aclaración del pedido y de cada ítem resaltadas, botón de avanzar de 52 px. Se limpia el intervalo de refresco al salir (antes quedaba corriendo).
 - Backend: `kitchen.repository.listBoard` agrega `table_code` (LEFT JOIN `table_sessions`/`tables`, mismo tenant). Test nuevo en `orders-flow.test.js`.

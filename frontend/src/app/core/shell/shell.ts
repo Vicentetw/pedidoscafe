@@ -5,12 +5,17 @@ import { filter, map } from 'rxjs';
 import { AuthService } from '../auth';
 import { CurrentUserService } from '../current-user';
 import { Api } from '../api';
+import { OrderAlerts } from '../order-alerts';
 
 interface NavItem {
   label: string;
   link: string;
   permission?: string;
   superadminOnly?: boolean;
+  /** Título de grupo en el menú (se muestra al cambiar de grupo). */
+  section?: string;
+  /** Visible si tiene CUALQUIERA de estos permisos. */
+  anyPermission?: string[];
 }
 
 // Shell de staff/admin: sidebar fija en desktop, barra superior + panel
@@ -52,10 +57,16 @@ interface NavItem {
           </div>
         }
         <nav>
-          @for (item of visibleNav(); track item.link) {
+          @for (item of visibleNav(); track item.link; let i = $index) {
+            @if (item.section && item.section !== visibleNav()[i - 1]?.section) {
+              <div class="nav-section">{{ item.section }}</div>
+            }
             <a [routerLink]="item.link" routerLinkActive="active" (click)="drawerOpen.set(false)">{{ item.label }}</a>
           }
         </nav>
+        @if (watching() && alerts.permission() === 'default') {
+          <button class="alerts-btn" (click)="alerts.enable()">🔔 Activar avisos de pedidos</button>
+        }
         <div class="user">
           <span class="muted email">{{ profile()?.email }}</span>
           <button (click)="signOut()">Salir</button>
@@ -77,12 +88,12 @@ interface NavItem {
       </main>
     </div>
 
-    @if (newOrders(); as n) {
+    @if (alerts.pending(); as n) {
       <div class="modal-scrim" (click)="dismissNewOrders()">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <p class="modal-icon">🔔</p>
           <h3>{{ n === 1 ? 'Hay un pedido nuevo' : n + ' pedidos nuevos' }}</h3>
-          <p class="muted">Llegaron mientras no estabas mirando esta pantalla.</p>
+          <p class="muted">Ya está en Cocina y en el salón.</p>
           <div class="modal-actions">
             <button class="primary" (click)="goToOrders()">Ver pedidos</button>
             <button (click)="dismissNewOrders()">Cerrar</button>
@@ -153,7 +164,9 @@ interface NavItem {
       .layout.collapsed .side-head .brand,
       .layout.collapsed nav a,
       .layout.collapsed .user,
-      .layout.collapsed .tenant-chip { display: none; }
+      .layout.collapsed .tenant-chip,
+      .layout.collapsed .nav-section,
+      .layout.collapsed .alerts-btn { display: none; }
       .layout.collapsed .side-head { justify-content: center; }
       .layout.collapsed .collapse-btn { margin-left: 0; }
 
@@ -201,6 +214,7 @@ interface NavItem {
         .layout.collapsed nav a { display: block; }
         .layout.collapsed .user { display: flex; }
         .layout.collapsed .tenant-chip { display: flex; }
+        .layout.collapsed .nav-section, .layout.collapsed .alerts-btn { display: block; }
 
         main { padding: var(--space-4); padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
       }
@@ -244,18 +258,9 @@ export class Shell implements OnDestroy {
     return !Shell.NO_TENANT_ROUTES.some((r) => path === r || path.startsWith(r + '/'));
   });
 
-  // Aviso de "hay pedidos nuevos" — pedido en la aceptación: "una
-  // notificación modal cuando hay pedidos y lo lleve a pedidos". Sin SSE
-  // para staff todavía (exige Firebase, ver kitchen.service.js/staff-kds.ts
-  // — el KDS mismo ya resuelve esto con polling corto), así que este aviso
-  // GLOBAL (cualquier pantalla de staff/admin, no sólo Cocina) usa el
-  // mismo patrón: sondea cada 20s cuántos pedidos están QUEUED en la
-  // sucursal del usuario y, si el número SUBIÓ desde la última vuelta,
-  // muestra el modal — nunca en la primera carga (sería un aviso falso de
-  // "nuevo" por algo que ya estaba ahí de antes).
-  readonly newOrders = signal<number | null>(null);
-  private lastOrderCount: number | null = null;
-  private orderPoll?: ReturnType<typeof setInterval>;
+  // Avisos de pedidos nuevos: ver core/order-alerts.ts.
+  readonly alerts = inject(OrderAlerts);
+  readonly watching = signal(false);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
 
@@ -266,10 +271,15 @@ export class Shell implements OnDestroy {
     // Sólo aparece si la empresa habilitó "el mozo puede cobrar"
     // (Configuración) — sin eso, el mozo no tiene payments:view.
     { label: 'Caja', link: '/staff/caja', permission: 'payments:view' },
+    { label: 'Administración', link: '/admin/inicio', section: 'Más', anyPermission: ['catalog:view', 'settings:view', 'staff:view', 'reports:view_sales'] },
   ];
   private readonly adminNav: NavItem[] = [
     { label: 'Inicio', link: '/admin/inicio' },
-    { label: 'Menú', link: '/admin/menu', permission: 'catalog:view' },
+    // Pantallas de trabajo del día (las mismas que usan mozo y cocina).
+    { label: 'Salón (mozo)', link: '/staff/mesas', permission: 'tables:view', section: 'Trabajo' },
+    { label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view', section: 'Trabajo' },
+    { label: 'Mostrador', link: '/staff/mostrador', permission: 'orders:create', section: 'Trabajo' },
+    { label: 'Menú', link: '/admin/menu', permission: 'catalog:view', section: 'Administración' },
     { label: 'Stock', link: '/admin/stock', permission: 'inventory:view' },
     { label: 'Mesas', link: '/admin/mesas', permission: 'tables:view' },
     { label: 'Caja', link: '/admin/caja', permission: 'payments:view' },
@@ -290,6 +300,7 @@ export class Shell implements OnDestroy {
     const p = this.profile();
     return items.filter((i) => {
       if (i.superadminOnly) return p?.isSuperadmin === true;
+      if (i.anyPermission) return p?.isSuperadmin === true || i.anyPermission.some((x) => this.currentUser.hasPermission(x));
       if (i.permission) return this.currentUser.hasPermission(i.permission);
       return true;
     });
@@ -302,41 +313,37 @@ export class Shell implements OnDestroy {
     // del usuario, o la que eligió el superadmin), Restia Pedidos si no.
     effect(() => {
       const name = this.profile()?.tenantName || this.selectedTenant()?.name;
-      document.title = name ? `${name} · Restia Pedidos` : 'Restia Pedidos';
+      const n = this.alerts.pending();
+      document.title = (n ? `(${n}) 🔔 ` : '') + (name ? `${name} · Restia Pedidos` : 'Restia Pedidos');
     });
-    // Arranca una sola vez, apenas se conoce la sucursal por defecto del
-    // usuario (superadmin sin empresa elegida, o un owner sin sucursal
-    // fija, simplemente no la tienen — se queda sin aviso, no rompe nada).
+    // Vigila pedidos nuevos de la sucursal del usuario o, si no tiene una
+    // (superadmin con empresa elegida, dueño de todas las sucursales), de
+    // toda la empresa. Se reinicia al cambiar de empresa.
     effect(() => {
-      const branchId = this.profile()?.defaultBranchId;
-      if (branchId && !this.orderPoll && this.currentUser.hasPermission('orders:view')) {
-        this.startOrderWatch(branchId);
-      }
+      const p = this.profile();
+      const tenant = p?.isSuperadmin ? this.selectedTenant()?.id : p?.tenantId;
+      const ok = !!p && !!tenant && this.currentUser.hasPermission('orders:view');
+      this.watching.set(ok);
+      if (!ok) { this.alerts.stop(); return; }
+      const branchId = p!.defaultBranchId ?? null;
+      this.alerts.start(`${tenant}:${branchId ?? 'all'}`, branchId);
     });
+    // El sonido sólo puede sonar después de un primer toque en la página.
+    document.addEventListener('pointerdown', () => this.alerts.armSound(), { once: true });
   }
 
-  ngOnDestroy() { clearInterval(this.orderPoll); }
+  // No se corta la vigilancia al salir del shell: el servicio es global y
+  // pasar de /admin a /staff (otro shell) no debe perder pedidos.
+  ngOnDestroy() {}
 
-  private startOrderWatch(branchId: number) {
-    const check = () => {
-      this.api.get<{ data: unknown[] }>(`/api/orders?branchId=${branchId}&status=QUEUED`).subscribe({
-        next: (r) => {
-          const count = r.data.length;
-          if (this.lastOrderCount != null && count > this.lastOrderCount) this.newOrders.set(count);
-          this.lastOrderCount = count;
-        },
-        error: () => { /* silencioso — esto es un aviso de cortesía, no algo crítico */ },
-      });
-    };
-    check();
-    this.orderPoll = setInterval(check, 20000);
-  }
-
-  dismissNewOrders() { this.newOrders.set(null); }
+  dismissNewOrders() { this.alerts.dismiss(); }
   goToOrders() {
-    this.newOrders.set(null);
-    this.router.navigateByUrl(this.surface === 'staff' ? '/staff/cocina' : '/admin/mesas');
+    this.alerts.dismiss();
+    const to = this.currentUser.hasPermission('kitchen:view') ? '/staff/cocina'
+      : this.currentUser.hasPermission('tables:view') ? '/staff/mesas' : '/admin/mesas';
+    this.router.navigateByUrl(to);
   }
+
 
   signOut() {
     this.auth.signOut();

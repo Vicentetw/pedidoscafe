@@ -275,3 +275,9 @@ th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: 
 .dline-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .dname { font-weight: 600; }
 .dnote { font-size: .85rem; font-style: italic; }
+
+/* Menú lateral: títulos de grupo ("Trabajo", "Administración") y botón para
+   activar los avisos de pedidos (shell.ts). Acá y no en el componente para
+   no pasar el presupuesto de estilos del shell. */
+.nav-section { margin: 14px 10px 4px; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.alerts-btn { margin: 10px 0 0; width: 100%; font-size: .88rem; background: var(--warning-soft); border-color: transparent; color: var(--text); }
