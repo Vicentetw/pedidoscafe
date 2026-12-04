@@ -1,5 +1,7 @@
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet, ActivatedRoute, Router, NavigationStart } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet, ActivatedRoute, Router, NavigationStart, NavigationEnd } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import { AuthService } from '../auth';
 import { CurrentUserService } from '../current-user';
 import { Api } from '../api';
@@ -60,7 +62,19 @@ interface NavItem {
         </div>
       </aside>
 
-      <main><router-outlet /></main>
+      <main>
+        @if (needsTenant()) {
+          <!-- Superadmin sin empresa elegida: en vez del error crudo del
+               backend ("indicá la empresa con ?tenantId="), explicamos qué hacer. -->
+          <div class="card pick-tenant">
+            <h2>Elegí una empresa</h2>
+            <p>Como administrador de la plataforma manejás varias empresas. Para ver o cambiar sus datos (clientes, menú, mesas, caja…), primero elegí con cuál querés trabajar.</p>
+            <a class="btn-primary" routerLink="/admin/empresas">Elegir empresa</a>
+          </div>
+        } @else {
+          <router-outlet />
+        }
+      </main>
     </div>
 
     @if (newOrders(); as n) {
@@ -111,6 +125,9 @@ interface NavItem {
       .tenant-chip.static:hover { background: var(--surface-2); }
       .tenant-chip strong { color: var(--primary-hover); }
       .tenant-chip .warn { color: var(--warning); font-weight: 600; }
+      .pick-tenant { max-width: 520px; margin: 24px auto; }
+      .pick-tenant h2 { margin-top: 0; }
+      .pick-tenant .btn-primary { display: inline-block; margin-top: 8px; padding: .55rem 1.1rem; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-contrast); text-decoration: none; font-weight: 600; }
 
       nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
       nav a {
@@ -214,6 +231,18 @@ export class Shell implements OnDestroy {
   readonly drawerOpen = signal(false);
   readonly profile = this.currentUser.profile;
   readonly selectedTenant = this.currentUser.selectedTenant;
+
+  // Pantallas que el superadmin puede usar sin elegir empresa.
+  private static readonly NO_TENANT_ROUTES = ['/admin/inicio', '/admin/empresas'];
+  private readonly url = toSignal(
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => (e as NavigationEnd).urlAfterRedirects)),
+    { initialValue: this.router.url }
+  );
+  readonly needsTenant = computed(() => {
+    if (!this.profile()?.isSuperadmin || this.selectedTenant()) return false;
+    const path = (this.url() || '').split('?')[0];
+    return !Shell.NO_TENANT_ROUTES.some((r) => path === r || path.startsWith(r + '/'));
+  });
 
   // Aviso de "hay pedidos nuevos" — pedido en la aceptación: "una
   // notificación modal cuando hay pedidos y lo lleve a pedidos". Sin SSE

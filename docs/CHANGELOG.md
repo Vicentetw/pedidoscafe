@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — superadmin sin empresa elegida (rama `fix/elegir-empresa`)
+- En vez del error "indicá la empresa con ?tenantId=", el shell muestra "Elegí una empresa" con botón a Empresas en toda pantalla salvo Inicio y Empresas (`core/shell/shell.ts`, `needsTenant`). El mensaje del backend (`TENANT_REQUIRED`, mismo código y status) pasa a "Primero elegí con qué empresa trabajar (menú → Empresas)."
+
 ## 2026-12-04 — fotos del menú (rama `feat/imagenes-menu`)
 - Backend: `PUT/DELETE /api/catalog/products/:id/image` [catalog:manage]. La foto pasa por el backend (tipo real por magic bytes, máx. 2 MB) y se guarda en **Cloudinary o Firebase Storage** según `IMAGE_STORAGE`; en la base sólo la URL (`products.image_url`, ya existía: sin migraciones). Foto anterior borrada sólo si es nuestra y de esa empresa. Auditoría `set_image` / `remove_image`. Sin dependencias nuevas.
 - Frontend: Menú → editar producto → Agregar / Cambiar / Quitar foto; se achica en el navegador (1200 px, WebP 80%, sin GPS). Fotos en el panel de la mesa (cuadrícula y lista) y en el menú público, con `loading="lazy"` (sólo se descarga lo que se ve) y miniaturas de Cloudinary.

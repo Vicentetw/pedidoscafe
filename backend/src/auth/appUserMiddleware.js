@@ -65,7 +65,7 @@ function requireTenantId(req, res, next) {
   if (tenantId == null) {
     return res.status(400).json({
       error: req.appUser?.isSuperadmin
-        ? 'Como superadmin, indicá la empresa con ?tenantId=.'
+        ? 'Primero elegí con qué empresa trabajar (menú → Empresas).'
         : 'No se pudo determinar tu empresa.',
       code: 'TENANT_REQUIRED',
     });
