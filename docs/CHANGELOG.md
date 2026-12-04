@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — revisión UX del personal: Cocina y Mesas (rama `feat/ux-personal`)
+- **Cocina:** cada ticket dice **dónde va** ("Mesa 4", o Mostrador / Para llevar / Delivery) y **hace cuántos minutos** llegó (amarillo ≥10, rojo ≥20; se recalcula cada 30 s sin pedir al servidor). Estados y prioridad en castellano; la etiqueta "NORMAL" ya no aparece (antes `[hidden]` no funcionaba contra `.badge {display:inline-flex}`). Productos a 1.1rem, aclaración del pedido y de cada ítem resaltadas, botón de avanzar de 52 px. Se limpia el intervalo de refresco al salir (antes quedaba corriendo).
+- Backend: `kitchen.repository.listBoard` agrega `table_code` (LEFT JOIN `table_sessions`/`tables`, mismo tenant). Test nuevo en `orders-flow.test.js`.
+- **Global (`styles.css`):** `button.link` ("quitar", "Cancelar pedido", "editar"…) con área táctil de 44 px y letra mínima .9rem; etiquetas de estado .8rem; encabezados de tabla .82rem.
+- **Mesas (mozo):** letra del detalle más grande; los avisos ("Cuenta colgada") ya no se salen de la pantalla.
+- Verificado con capturas en Chrome headless a 390 px (componentes reales, API simulada). Suite 341/341.
+
 ## 2026-12-04 — pedido vacío del comensal (rama `fix/pedido-vacio`)
 - Backend: `draftOrdersInSession` trae `item_count`; `someoneElseOrdering` sólo cuenta borradores con ítems (antes un borrador vacío decía "Hay otra persona armando un pedido"). `submitAllDraftsInSession` sin cambios.
 - Frontend (`order-panel.ts`): no muestra borradores vacíos (`visibleMine`) y "Ya pedimos todo" aparece sólo si hay algo sin confirmar con productos (`hasSomethingToSend`).

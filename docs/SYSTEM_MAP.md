@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                63 archivos node:test, 340 tests; helpers/ y support/fake-firebase.js
+│   └── test/                63 archivos node:test, 341 tests; helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -195,7 +195,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - **Comensal:** GET y POST `/orders`, CRUD de ítems, `submit`, `close-all` ("Ya pedimos todo"), `cancel`.
 - **Cocina:**
   - `stations` y `routing` [tables:manage];
-  - GET `/tickets` [kitchen:view] y POST `/tickets/:id/advance` [kitchen:advance_ticket].
+  - GET `/tickets` [kitchen:view] y POST `/tickets/:id/advance` [kitchen:advance_ticket]. Cada ticket trae `table_code` (NULL = mostrador/retiro) y `created_at`; la pantalla muestra "Mesa N" y los minutos de espera.
   - El estado del pedido es el mínimo entre sus tickets.
 - **Seguimiento sin login:** GET `/api/public/orders/:publicId/status` y `/stream`.
 
@@ -526,7 +526,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 63 archivos y 340 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 63 archivos y 341 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;

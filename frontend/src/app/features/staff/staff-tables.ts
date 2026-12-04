@@ -80,6 +80,8 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
       text-align: left; font-size: .92rem;
     }
     .srow.sel { border-color: var(--primary); }
+    .srow > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+    .srow .badge { white-space: normal; text-align: left; }
     .chev { color: var(--muted); font-size: .75rem; }
     .detail { padding: var(--space-3) 8px 4px; }
     .row { display: flex; gap: 8px; margin-top: var(--space-2); }

@@ -141,10 +141,13 @@ async function listBoard(tenantId, branchId, { stationId, status } = {}, conn = 
   const [tickets] = await conn.query(
     `SELECT t.id, t.order_id, t.station_id, t.status, t.sequence_no, t.created_at, t.started_at, t.ready_at,
             o.public_id AS order_public_id, o.channel, o.priority, o.note AS order_note,
-            st.name AS station_name
+            st.name AS station_name, tb.code AS table_code
        FROM kitchen_tickets t
        JOIN orders o ON o.id = t.order_id
        LEFT JOIN kitchen_stations st ON st.id = t.station_id
+       -- de qué mesa es (NULL = mostrador / retiro): cocina tiene que saber a dónde va
+       LEFT JOIN table_sessions ts ON ts.id = o.session_id AND ts.tenant_id = o.tenant_id
+       LEFT JOIN tables tb ON tb.id = ts.table_id AND tb.tenant_id = o.tenant_id
       WHERE ${where.join(' AND ')}
       ORDER BY FIELD(o.priority,'LATE','VIP','URGENT','NORMAL') DESC, t.created_at`,
     p

@@ -9,6 +9,7 @@ interface Station { id: number; name: string; type: string; }
 interface Ticket {
   id: number; order_id: number; order_public_id: string; station_id: number | null; station_name: string | null;
   status: string; sequence_no: number; priority: string; channel: string;
+  table_code?: string | null; created_at?: string; order_note?: string | null;
   items: { name: string; variant: string | null; qty: number; note: string | null; status: string }[];
 }
 
@@ -32,23 +33,30 @@ interface Ticket {
 
     <div class="board">
       @for (t of tickets(); track t.id) {
-        <div class="ticket p-{{ t.priority }}">
+        <div class="ticket p-{{ t.priority }} s-{{ t.status }}">
           <div class="th">
-            <strong>#{{ t.sequence_no }}</strong>
-            <span>{{ t.station_name || 'General' }}</span>
-            <span class="badge badge-danger" [hidden]="t.priority === 'NORMAL'">{{ t.priority }}</span>
+            <span class="where">{{ where(t) }}</span>
+            <span class="age" [class]="ageClass(t)">{{ ageLabel(t) }}</span>
           </div>
+          <div class="meta">
+            <span>#{{ t.sequence_no }} · {{ t.station_name || 'General' }}</span>
+            @if (t.priority !== 'NORMAL') { <span class="badge badge-danger">{{ priorityLabel(t.priority) }}</span> }
+          </div>
+          @if (t.order_note) { <p class="onote">📝 {{ t.order_note }}</p> }
           <ul>
             @for (it of t.items; track $index) {
-              <li>{{ it.qty }}× {{ it.name }}{{ it.variant ? ' (' + it.variant + ')' : '' }}
-                @if (it.note) { <em> — {{ it.note }}</em> }
+              <li>
+                <span class="q">{{ it.qty }}×</span>
+                <span>{{ it.name }}{{ it.variant ? ' (' + it.variant + ')' : '' }}
+                  @if (it.note) { <span class="inote">“{{ it.note }}”</span> }
+                </span>
               </li>
             }
           </ul>
           <div class="tf">
-            <span class="badge">{{ t.status }}</span>
+            <span class="badge" [class]="statusBadge(t.status)">{{ statusLabel(t.status) }}</span>
             @if (t.status !== 'DELIVERED') {
-              <button class="primary" (click)="advance(t)">{{ nextLabel(t.status) }}</button>
+              <button class="primary next" (click)="advance(t)">{{ nextLabel(t.status) }}</button>
             }
           </div>
         </div>
@@ -58,12 +66,25 @@ interface Ticket {
   styles: [`
     .bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .bar select { width: auto; }
-    .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-    .ticket { border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: var(--surface); }
-    .ticket.p-URGENT, .ticket.p-LATE { border-color: var(--danger); }
-    .th { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .9rem; }
-    ul { margin: 8px 0; padding-left: 16px; }
-    .tf { display: flex; justify-content: space-between; align-items: center; }
+    .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+    /* Pensado para leer de lejos: mesa grande, minutos de espera con color, productos a 1.1rem. */
+    .ticket { border: 2px solid var(--border); border-radius: 12px; padding: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+    .ticket.p-URGENT, .ticket.p-LATE, .ticket.p-VIP { border-color: var(--danger); }
+    .ticket.s-READY { border-color: var(--success); }
+    .th { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .where { font-size: 1.35rem; font-weight: 800; }
+    .age { font-weight: 700; font-size: 1rem; white-space: nowrap; }
+    .age.warn { color: var(--warning); }
+    .age.late { color: var(--danger); }
+    .meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--muted); font-size: .9rem; }
+    .onote { margin: 0; padding: 6px 8px; background: var(--warning-soft); border-radius: 8px; font-size: .95rem; }
+    ul { margin: 4px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 1.1rem; }
+    li { display: flex; gap: 8px; }
+    .q { font-weight: 800; min-width: 2.2em; }
+    .inote { display: block; font-style: italic; color: var(--warning); font-size: .98rem; }
+    .tf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+    .tf .badge { font-size: .85rem; padding: 4px 10px; }
+    .next { min-height: 52px; font-size: 1.05rem; padding: 0 18px; flex: 1; max-width: 60%; }
   `],
 })
 export class StaffKds implements OnInit, OnDestroy {
@@ -84,7 +105,7 @@ export class StaffKds implements OnInit, OnDestroy {
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudieron cargar las sucursales.'),
     });
   }
-  ngOnDestroy() { this.es?.close(); }
+  ngOnDestroy() { this.es?.close(); clearInterval(this.clock); clearInterval((this as any)._poll); }
 
   pickBranch(id: number) {
     this.branchId.set(id);
@@ -104,6 +125,21 @@ export class StaffKds implements OnInit, OnDestroy {
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudo cargar el tablero.'),
     });
   }
+
+  // Para "hace N min": se recalcula cada 30 s sin pedir nada al servidor.
+  readonly now = signal(Date.now());
+  private clock = setInterval(() => this.now.set(Date.now()), 30000);
+
+  where(t: Ticket) {
+    if (t.table_code) return `Mesa ${t.table_code}`;
+    return ({ COUNTER: 'Mostrador', TAKEAWAY: 'Para llevar', DELIVERY: 'Delivery' } as Record<string, string>)[t.channel] ?? 'Mostrador';
+  }
+  private minutes(t: Ticket) { return t.created_at ? Math.max(0, Math.floor((this.now() - new Date(t.created_at).getTime()) / 60000)) : null; }
+  ageLabel(t: Ticket) { const m = this.minutes(t); return m == null ? '' : m < 1 ? 'recién' : `hace ${m} min`; }
+  ageClass(t: Ticket) { const m = this.minutes(t) ?? 0; return t.status === 'READY' ? '' : m >= 20 ? 'late' : m >= 10 ? 'warn' : ''; }
+  statusLabel(s: string) { return ({ QUEUED: 'En cola', PREPARING: 'Preparando', READY: 'Listo para servir', DELIVERED: 'Entregado' } as Record<string, string>)[s] ?? s; }
+  statusBadge(s: string) { return 'badge ' + (({ QUEUED: 'badge-info', PREPARING: 'badge-warning', READY: 'badge-success' } as Record<string, string>)[s] ?? ''); }
+  priorityLabel(p: string) { return ({ URGENT: 'Urgente', VIP: 'VIP', LATE: 'Atrasado' } as Record<string, string>)[p] ?? p; }
 
   nextLabel(s: string) { return { QUEUED: 'Empezar', PREPARING: 'Marcar listo', READY: 'Entregar' }[s] ?? 'Avanzar'; }
 

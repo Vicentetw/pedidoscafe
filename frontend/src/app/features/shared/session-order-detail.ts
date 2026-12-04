@@ -115,16 +115,16 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 6px; background: var(--surface-2); }
     .ord-head { display: flex; align-items: center; gap: 8px; }
     .ord-total { font-weight: 600; }
-    .danger-link { margin-left: auto; color: var(--danger); font-size: .82rem; }
-    ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .85rem; display: flex; flex-direction: column; gap: 3px; }
+    .danger-link { margin-left: auto; color: var(--danger); font-size: .9rem; }
+    ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .95rem; display: flex; flex-direction: column; gap: 3px; }
     ul li { display: flex; justify-content: space-between; gap: 8px; }
     .line-right { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .x { font-size: .78rem; color: var(--danger); }
+    .x { font-size: .9rem; color: var(--danger); }
     .amend-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
     .amend-row select { max-width: 220px; }
     .err { color: var(--danger); }
     .ok { color: var(--success); }
-    .small { font-size: .85rem; }
+    .small { font-size: .9rem; }
     .submit-all-btn { margin-bottom: var(--space-3); }
   `],
 })

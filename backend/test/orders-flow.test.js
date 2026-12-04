@@ -81,6 +81,15 @@ test('submit -> CONFIRMED/QUEUED, genera ticket de cocina y suma al total de la 
   assert.equal(sess.status, 'SERVING');
 });
 
+test('el tablero de cocina dice de qué mesa es cada ticket y desde cuándo espera', async () => {
+  const kitchenRepo = require('../src/modules/orders/kitchen.repository');
+  const board = await kitchenRepo.listBoard(T, ctx.branchId);
+  const t = board.find((x) => x.order_id === ctx.juanOrderId);
+  assert.ok(t, 'el ticket está en el tablero');
+  assert.equal(t.table_code, 'M1');
+  assert.ok(t.created_at, 'trae la hora de llegada');
+});
+
 test('un pedido ya enviado no se puede editar', async () => {
   const res = await g(ctx.juanTok, 'POST', `/api/session/orders/${ctx.juanOrderId}/items`, { productCode: 'latte', qty: 1 });
   assert.equal(res.status, 409);
