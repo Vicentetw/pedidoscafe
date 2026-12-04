@@ -16,7 +16,12 @@ import { AuthService } from '../auth';
         <label for="email">Email</label>
         <input id="email" type="email" [(ngModel)]="email" autocomplete="username" />
         <label for="password">Contraseña</label>
-        <input id="password" type="password" [(ngModel)]="password" autocomplete="current-password" (keyup.enter)="signIn()" />
+        <div class="pw">
+          <input id="password" [type]="showPw() ? 'text' : 'password'" [(ngModel)]="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" (keyup.enter)="signIn()" />
+          <button type="button" class="pw-toggle" (click)="showPw.set(!showPw())" [attr.aria-pressed]="showPw()" [attr.aria-label]="showPw() ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+            {{ showPw() ? 'Ocultar' : 'Ver' }}
+          </button>
+        </div>
 
         @if (error()) { <p class="err">{{ error() }}</p> }
 
@@ -38,6 +43,12 @@ import { AuthService } from '../auth';
       .block { width: 100%; margin-top: 10px; }
       .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; margin: 12px 0 2px; }
       .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+      .pw { position: relative; }
+      .pw input { width: 100%; padding-right: 76px; }
+      .pw-toggle {
+        position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+        min-height: 0; padding: 6px 10px; font-size: .82rem; border: none; background: none; color: var(--primary);
+      }
       .err { color: var(--danger); font-size: 0.88rem; margin: 4px 0 0; }
     `,
   ],
@@ -48,6 +59,7 @@ export class Login {
 
   email = '';
   password = '';
+  readonly showPw = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
 

@@ -5,6 +5,7 @@ Historial anterior: `git log` y `FASE*.md`.
 ## 2026-12-04 — fotos del menú (rama `feat/imagenes-menu`)
 - Backend: `PUT/DELETE /api/catalog/products/:id/image` [catalog:manage]. La foto pasa por el backend (tipo real por magic bytes, máx. 2 MB) y se guarda en **Cloudinary o Firebase Storage** según `IMAGE_STORAGE`; en la base sólo la URL (`products.image_url`, ya existía: sin migraciones). Foto anterior borrada sólo si es nuestra y de esa empresa. Auditoría `set_image` / `remove_image`. Sin dependencias nuevas.
 - Frontend: Menú → editar producto → Agregar / Cambiar / Quitar foto; se achica en el navegador (1200 px, WebP 80%, sin GPS). Fotos en el panel de la mesa (cuadrícula y lista) y en el menú público, con `loading="lazy"` (sólo se descarga lo que se ve) y miniaturas de Cloudinary.
+- Login: botón **Ver / Ocultar** para mostrar la contraseña escrita (`core/login/login.ts`).
 - Variables nuevas: `IMAGE_STORAGE`, `CLOUDINARY_*`, `FIREBASE_STORAGE_BUCKET` (`render.yaml`, `DEPLOY.md` §8b).
 - Test nuevo `catalog-images.test.js` (tenants 998957/998958, 10 tests, proveedor falso). Suite 338/338, también con `DB_CONNECTION_LIMIT=1`. Frontend compila.
 
