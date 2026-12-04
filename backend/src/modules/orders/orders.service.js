@@ -610,7 +610,9 @@ async function listGuestOrders(scope) {
     }
   }
   const drafts = await repo.draftOrdersInSession(tenantId, sessionId);
-  const someoneElseOrdering = drafts.filter((d) => d.participant_id !== participantId);
+  // Sólo borradores CON ítems: uno vacío (agregó y quitó) no es "alguien
+  // está pidiendo" y dejaba activo "Ya pedimos todo" sin nada que avisar.
+  const someoneElseOrdering = drafts.filter((d) => d.participant_id !== participantId && Number(d.item_count) > 0);
 
   const [[session]] = await pool.query(
     `SELECT total_amount, currency, order_mode, status FROM table_sessions WHERE tenant_id = :tenantId AND id = :sessionId`,

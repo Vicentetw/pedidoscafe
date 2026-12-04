@@ -207,7 +207,8 @@ async function listEvents(tenantId, orderId, conn = pool) {
 // -------- "otra persona pidiendo" (§9): borradores abiertos en una sesión
 async function draftOrdersInSession(tenantId, sessionId, conn = pool) {
   const [rows] = await conn.query(
-    `SELECT o.id, o.participant_id, p.display_name
+    `SELECT o.id, o.participant_id, p.display_name,
+            (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
        FROM orders o LEFT JOIN session_participants p ON p.id = o.participant_id
       WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId AND o.status = 'DRAFT'`,
     { tenantId, sessionId }

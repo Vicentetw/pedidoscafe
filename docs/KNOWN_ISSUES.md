@@ -23,10 +23,8 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - Contrato previo, sin cambios: quien tiene `catalog:manage` puede poner cualquier URL en `imageUrl` por `PATCH /products/:id`. El borrado de la foto vieja ignora URLs ajenas.
 - La pantalla de pedido del mozo (`staff/order-entry.ts`) no muestra fotos (a propósito: lista compacta).
 
-## Comensal: pedido vacío (anotado por el dueño, 2026-12-04, sin corregir)
-- Si se agrega un producto y después se quita, queda un borrador vacío: la tarjeta "Mis pedidos" sigue con "#xxxxx · Sin confirmar · ARS 0.00" y el botón "✅ Ya pedimos todo — avisar a cocina" sigue activo.
-- Al tocarlo, `submitAllDraftsInSession` intenta confirmar el borrador vacío, falla y lo manda a `skipped`; el frontend muestra "Ya estaba todo confirmado". No llega nada a cocina ni se cobra nada: es confusión, no dinero.
-- Arreglo propuesto: el frontend muestra el botón sólo si hay algún borrador con ítems (propio o de otra persona de la mesa) y no muestra borradores vacíos. Opcional en el backend: no listar borradores sin ítems.
+## Comensal: pedido vacío — corregido 2026-12-04 (`fix/pedido-vacio`)
+- Agregar y quitar un producto dejaba un borrador vacío visible y "Ya pedimos todo" activo. Nunca se envió nada (submit rechaza vacíos con 422; close-all los saltea).
 
 ## Para el punto 8
 - ~~Interceptor del frontend pisa el Bearer del comensal con el de Firebase~~ Corregido 2026-12-04 (`fix/bearer-comensal`).

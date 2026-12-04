@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                62 archivos node:test, 338 tests; helpers/ y support/fake-firebase.js
+│   └── test/                63 archivos node:test, 340 tests; helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -526,7 +526,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 62 archivos y 338 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 63 archivos y 340 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;

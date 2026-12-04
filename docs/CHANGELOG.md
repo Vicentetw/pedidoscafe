@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — pedido vacío del comensal (rama `fix/pedido-vacio`)
+- Backend: `draftOrdersInSession` trae `item_count`; `someoneElseOrdering` sólo cuenta borradores con ítems (antes un borrador vacío decía "Hay otra persona armando un pedido"). `submitAllDraftsInSession` sin cambios.
+- Frontend (`order-panel.ts`): no muestra borradores vacíos (`visibleMine`) y "Ya pedimos todo" aparece sólo si hay algo sin confirmar con productos (`hasSomethingToSend`).
+- Test nuevo `orders-empty-draft.test.js` (tenant 998959, 2 tests; el primero fallaba antes). Pantalla verificada en Chrome headless en 3 casos (sólo vacío / enviado + vacío / otra persona con ítems). Suite 340/340.
+
 ## 2026-12-04 — detalle del producto y botones grandes para el comensal (rama `feat/detalle-producto`)
 - Tocar un producto abre su detalle (`client/product-sheet.ts`, estilo apps de delivery): foto grande, descripción, opciones (variantes), aclaración para cocina, cantidad − n + y "Agregar n · total". Hoja desde abajo en celular, diálogo en pantallas grandes. "Elegir" (productos con variantes) también lo abre.
 - Pedido sin confirmar: el "quitar" chiquito pasa a − n + con botones de 44 px; con 1 unidad, el − es 🗑 (quitar). Usa el PATCH de cantidad que ya existía (`core/table-session.ts updateOrderItem`).

@@ -18,10 +18,10 @@ const STATUS_BADGE: Record<string, string> = {
   selector: 'app-order-panel',
   imports: [FormsModule, ProductSheet],
   template: `
-    @if (orders()?.mine?.length) {
+    @if (visibleMine().length || orders()?.someoneElseOrdering?.length) {
       <div class="card">
         <h3>Mis pedidos</h3>
-        @for (o of orders()?.mine ?? []; track o.public_id) {
+        @for (o of visibleMine(); track o.public_id) {
           <div class="ord">
             <div class="ord-head">
               <strong>#{{ o.public_id.slice(-5) }}</strong>
@@ -74,9 +74,11 @@ const STATUS_BADGE: Record<string, string> = {
         }
         <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.currency }} {{ orders()?.tableTotal }}</strong></p>
         @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
-        <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
-          ✅ Ya pedimos todo — avisar a cocina
-        </button>
+        @if (hasSomethingToSend()) {
+          <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
+            ✅ Ya pedimos todo — avisar a cocina
+          </button>
+        }
       </div>
     }
 
@@ -321,6 +323,16 @@ export class OrderPanel implements OnInit {
     return byCat
       .map((cat) => ({ ...cat, products: cat.products.filter((p) => p.name.toLowerCase().includes(q)) }))
       .filter((cat) => cat.products.length);
+  }
+
+  // Un borrador vacío (agregó y quitó) no se muestra: no hay nada que ver
+  // ni que confirmar. Se sigue reusando como borrador (draftId).
+  visibleMine(): any[] {
+    return (this.orders()?.mine ?? []).filter((o: any) => o.status !== 'DRAFT' || o.items?.length);
+  }
+  /** "Ya pedimos todo" sólo si hay algo sin confirmar con productos (mío o de otra persona). */
+  hasSomethingToSend(): boolean {
+    return this.visibleMine().some((o: any) => o.status === 'DRAFT') || !!this.orders()?.someoneElseOrdering?.length;
   }
 
   badgeClass(status: string) { return STATUS_BADGE[status] ?? 'badge'; }
