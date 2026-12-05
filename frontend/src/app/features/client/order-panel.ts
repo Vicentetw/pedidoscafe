@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, inject, signal, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
@@ -275,6 +275,15 @@ export class OrderPanel implements OnInit {
   @Input({ required: true }) tenantSlug!: string;
   @Input({ required: true }) branchCode!: string;
   private readonly svc = inject(TableSessionService);
+
+  // En vivo: cuando cocina avanza, el mozo carga/modifica/cancela o alguien
+  // paga, el pedido y el saldo se actualizan solos (antes había que recargar).
+  private liveTimer?: ReturnType<typeof setTimeout>;
+  private readonly liveEffect = effect(() => {
+    if (!this.svc.liveTick()) return;
+    clearTimeout(this.liveTimer);
+    this.liveTimer = setTimeout(() => { void this.refreshOrders(); void this.refreshBalance(); }, 300);
+  });
 
   readonly cats = signal<MenuCat[]>([]);
   readonly orders = signal<any>(null);

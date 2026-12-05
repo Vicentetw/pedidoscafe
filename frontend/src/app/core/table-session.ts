@@ -33,6 +33,8 @@ export class TableSessionService {
 
   readonly token = signal<string | null>(null);
   readonly state = signal<GuestSessionState | null>(null);
+  /** Sube con cada evento en vivo de la mesa; las pantallas lo miran para recargar. */
+  readonly liveTick = signal(0);
 
   private key(qrToken: string) { return `pc.session.${qrToken}`; }
   private currentQr: string | null = null;
@@ -180,7 +182,12 @@ export class TableSessionService {
     const url = `${this.base}/api/session/stream?access_token=${encodeURIComponent(t)}`;
     const es = new EventSource(url);
     const handler = (e: MessageEvent) => onEvent(e.type, safeParse(e.data));
-    for (const ev of ['participant_joined', 'order_mode_changed', 'session_closed']) es.addEventListener(ev, handler);
+    // Todo lo que pasa en la mesa (lo haga otro comensal, el mozo, cocina o
+    // caja) llega acá: así el celular muestra lo mismo que ve el personal.
+    const events = ['participant_joined', 'participant_left', 'order_mode_changed', 'session_closed',
+      'someone_ordering', 'order_confirmed', 'order_status', 'order_updated', 'order_cancelled',
+      'balance_updated', 'menu_availability_changed'];
+    for (const ev of events) es.addEventListener(ev, (e) => { this.liveTick.update((n) => n + 1); handler(e as MessageEvent); });
     es.onerror = () => { /* el navegador reintenta solo */ };
     return () => es.close();
   }

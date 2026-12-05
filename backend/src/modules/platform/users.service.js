@@ -8,6 +8,7 @@ const { NotFoundError, ConflictError, DomainError, ValidationError } = require('
 const { initFirebaseAdmin, isFirebaseReady } = require('../../auth/firebase');
 const { writeAudit } = require('../../audit/audit');
 const { assertCanGrantRole, missingPermissions } = require('./grantGuard');
+const { resolveTenantId } = require('../../auth/appUserMiddleware');
 
 // Perfil del usuario actual — lo consume el frontend (current-user.ts) para
 // saber qué mostrar. Permisos ya resueltos (roles UNION overrides).
@@ -19,6 +20,12 @@ async function getMe(req) {
     const [[t]] = await pool.query(`SELECT slug, name FROM tenants WHERE id = :id`, { id: req.appUser.tenantId });
     tenantSlug = t ? t.slug : null;
     tenantName = t ? t.name : null;
+  } else if (req.appUser.isSuperadmin && resolveTenantId(req) != null) {
+    // Superadmin con empresa elegida (?tenantId=): sólo el slug, para que las
+    // pantallas que cargan el menú (Mostrador, pedido del mozo) funcionen.
+    // tenantId/tenantName siguen en null: el superadmin no tiene empresa propia.
+    const [[t]] = await pool.query(`SELECT slug FROM tenants WHERE id = :id`, { id: resolveTenantId(req) });
+    tenantSlug = t ? t.slug : null;
   }
   return {
     id: req.appUser.id,

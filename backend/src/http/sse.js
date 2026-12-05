@@ -7,6 +7,7 @@
 // (miles de conexiones), se reemplaza por WS + Redis pub/sub sin tocar
 // los services — que solo llaman a publish().
 const { logger } = require('../logger');
+const { resolveTenantId } = require('../auth/appUserMiddleware');
 
 /** @type {Set<{ res: import('http').ServerResponse, tenantId: number, branchId: number|null, topics: Set<string>, sessionPublicId?: string, orderPublicId?: string }>} */
 const clients = new Set();
@@ -14,9 +15,14 @@ const clients = new Set();
 function handleStream(req, res) {
   // Scope obligatorio: un staff sólo escucha su tenant (y opcionalmente su
   // branch). El comensal escuchará su sesión (se suma en la Fase 3).
-  const tenantId = req.appUser?.tenantId ?? null;
-  if (tenantId == null && !req.appUser?.isSuperadmin) {
-    return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  // El superadmin no tiene empresa propia: escucha la que eligió
+  // (?tenantId=, igual que el resto de las rutas). Antes quedaba con
+  // tenantId null y no le llegaba ningún evento.
+  const tenantId = resolveTenantId(req);
+  if (tenantId == null) {
+    return res.status(req.appUser ? 400 : 401).json(req.appUser
+      ? { error: 'Primero elegí con qué empresa trabajar (menú → Empresas).', code: 'TENANT_REQUIRED' }
+      : { error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
   }
   const branchId = req.query.branchId ? Number(req.query.branchId) : null;
   const topics = new Set(

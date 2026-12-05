@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 import { AuthService } from '../auth';
 import { CurrentUserService } from '../current-user';
 import { Api } from '../api';
+import { LiveEvents } from '../live-events';
 import { OrderAlerts } from '../order-alerts';
 
 interface NavItem {
@@ -260,6 +261,7 @@ export class Shell implements OnDestroy {
 
   // Avisos de pedidos nuevos: ver core/order-alerts.ts.
   readonly alerts = inject(OrderAlerts);
+  private readonly live = inject(LiveEvents);
   readonly watching = signal(false);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
@@ -324,8 +326,9 @@ export class Shell implements OnDestroy {
       const tenant = p?.isSuperadmin ? this.selectedTenant()?.id : p?.tenantId;
       const ok = !!p && !!tenant && this.currentUser.hasPermission('orders:view');
       this.watching.set(ok);
-      if (!ok) { this.alerts.stop(); return; }
+      if (!ok) { this.alerts.stop(); this.live.stop(); return; }
       const branchId = p!.defaultBranchId ?? null;
+      this.live.start(tenant!, !!p!.isSuperadmin, branchId);
       this.alerts.start(`${tenant}:${branchId ?? 'all'}`, branchId);
     });
     // El sonido sólo puede sonar después de un primer toque en la página.

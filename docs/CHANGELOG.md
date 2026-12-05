@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-04 — el mozo carga pedidos de mesa + todo en vivo (rama `feat/mozo-pedido-mesa`)
+- **Salón:** "+ Abrir mesa" (grilla de mesas libres; abre y pasa directo a cargar) y "+ Nuevo pedido para esta mesa". Nuevo `staff/table-order-composer.ts`: buscador, +/− de 44 px, total y "Enviar a cocina" fijos abajo. Cada toque se guarda como borrador; si se cierra sin enviar, queda "Sin confirmar" con "Seguir cargando". Sin stock: el error aparece ahí mismo para corregir. Los pedidos del mozo quedan a nombre de la mesa ("Cargado por el personal"); si después alguien escanea el QR entra a esa misma mesa. Usa endpoints que ya existían.
+- **En vivo para todos:** nuevo `core/live-events.ts` (un canal SSE por pestaña con el token de Firebase vía `fetch`, reconexión con espera creciente). Mesas, el detalle de la mesa, Cocina y los avisos se actualizan al instante; el sondeo queda como respaldo cada 30 s (antes 8 s, y Mesas no se refrescaba con una mesa abierta). El comensal recarga pedidos y saldo con cada evento de su mesa.
+- Backend: el comensal recibe `order_updated`, `order_cancelled` y `session_closed` (antes no se enteraba de cambios del personal ni del cierre); `/api/stream` del superadmin usa la empresa elegida (antes no recibía nada); `GET /platform/users/me` devuelve `tenantSlug` de la empresa elegida al superadmin (para cargar el menú; también arregla Mostrador para el superadmin). Al quitar un ítem de un pedido confirmado se publica `ticket_updated` para cocina.
+- Test nuevo `mozo-mesa-y-vivo.test.js` (tenant 998955, 4 tests). Pantallas verificadas en Chrome headless a 390 px con API simulada. Suite 345/345.
+
 ## 2026-12-04 — avisos de pedidos nuevos y menú de trabajo (rama `feat/avisos-pedidos`)
 - Nuevo `core/order-alerts.ts` reemplaza el sondeo del shell: si el usuario no tiene sucursal por defecto vigila **toda la empresa** (antes superadmin y dueño nunca recibían aviso), compara por id, cada 15 s. Aviso con sonido (WebAudio, sin archivos), vibración, "(n) 🔔" en la pestaña y notificación del navegador con pestaña oculta (botón "🔔 Activar avisos de pedidos" en el menú). La vigilancia sigue al pasar de /admin a /staff.
 - Menú lateral con secciones: en /admin "Trabajo" (Salón, Cocina, Mostrador) y "Administración"; en /staff, enlace a "Administración" para quien tenga permisos de gestión. "Ver pedidos" del aviso lleva a Cocina, o al Salón si no tiene cocina.

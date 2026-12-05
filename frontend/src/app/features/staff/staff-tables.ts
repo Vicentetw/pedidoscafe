@@ -4,8 +4,11 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
+import { LiveEvents, debounced } from '../../core/live-events';
+import { TableOrderComposer } from './table-order-composer';
 
 interface Branch { id: number; name: string; }
+interface Table { id: number; code: string; name: string | null; zone: string | null; current_session_id: number | null; }
 interface OpenSession {
   id: number; public_id: string; table_code: string; status: string;
   order_mode: string; participant_count: number; opened_at: string;
@@ -20,10 +23,14 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
 // cada mesa (bug real encontrado en la aceptación).
 @Component({
   selector: 'app-staff-tables',
-  imports: [FormsModule, RouterLink, SessionOrderDetail],
+  imports: [FormsModule, RouterLink, SessionOrderDetail, TableOrderComposer],
   template: `
-    <h1>Mesas</h1>
-    @if (error()) { <p class="err">{{ error() }}</p> }
+    <div class="head">
+      <h1>Mesas</h1>
+      @if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }
+    </div>
+    @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+    @if (okMsg()) { <p class="ok" role="status">{{ okMsg() }}</p> }
 
     <div class="card">
       <label>Sucursal</label>
@@ -33,7 +40,20 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     </div>
 
     <div class="card">
-      <h3>Mesas abiertas</h3>
+      <div class="head">
+        <h3>Mesas abiertas</h3>
+        @if (canOpen()) { <button class="primary" (click)="togglePicker()">{{ picking() ? 'Cancelar' : '+ Abrir mesa' }}</button> }
+      </div>
+      @if (picking()) {
+        <div class="picker">
+          <p class="muted small">Elegí la mesa. Queda abierta y podés cargar el pedido enseguida.</p>
+          <div class="free">
+            @for (t of freeTables(); track t.id) {
+              <button [disabled]="busy()" (click)="openTable(t)">{{ t.code }}</button>
+            } @empty { <p class="muted small">No hay mesas libres.</p> }
+          </div>
+        </div>
+      }
       <ul class="sessions">
         @for (s of sessions(); track s.id) {
           <li>
@@ -53,7 +73,10 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                     Cobrala o cerrala; si la gente sigue sentada, tocá <strong>Sigue ocupada</strong>.
                   </p>
                 }
-                <app-session-order-detail [sessionId]="s.id" (changed)="loadSessions()" />
+                @if (canOrder()) {
+                  <button class="primary block new-order" (click)="compose(s, null)">+ Nuevo pedido para esta mesa</button>
+                }
+                <app-session-order-detail [sessionId]="s.id" [allowCompose]="canOrder()" (continueDraft)="compose(s, $event)" (changed)="loadSessions()" />
                 <div class="row">
                   @if (canCharge()) {
                     <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Cobrar en Caja</a>
@@ -68,9 +91,20 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
         } @empty { <li class="muted">Ninguna mesa abierta.</li> }
       </ul>
     </div>
+
+    @if (composing(); as c) {
+      <app-table-order-composer [sessionId]="c.sessionId" [branchId]="branchId()!" [tableCode]="c.tableCode" [draftId]="c.draftId"
+        (sent)="composed(c.tableCode)" (close)="composing.set(null)" />
+    }
   `,
   styles: [`
     .card { margin-bottom: var(--space-4); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .live { color: var(--success); font-size: .85rem; font-weight: 600; }
+    .ok { color: var(--success); font-weight: 600; }
+    .free { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin: 8px 0; }
+    .free button { min-height: 56px; font-size: 1.1rem; font-weight: 700; }
+    .new-order { min-height: 52px; margin-bottom: var(--space-3); font-size: 1.05rem; }
     .err { color: var(--danger); }
     .stale-help { background: var(--danger-soft); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-2, 8px); font-size: .9rem; margin: 0 0 8px; }
     .sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -84,7 +118,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .srow .badge { white-space: normal; text-align: left; }
     .chev { color: var(--muted); font-size: .75rem; }
     .detail { padding: var(--space-3) 8px 4px; }
-    .row { display: flex; gap: 8px; margin-top: var(--space-2); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--space-2); }
     .cash-link {
       display: inline-flex; align-items: center; gap: 4px; text-decoration: none;
       background: var(--primary); color: var(--primary-contrast); font-weight: 600;
@@ -103,6 +137,15 @@ export class StaffTables implements OnInit, OnDestroy {
   readonly selected = signal<OpenSession | null>(null);
   readonly error = signal('');
 
+  readonly live = inject(LiveEvents);
+  readonly okMsg = signal('');
+  readonly busy = signal(false);
+  readonly picking = signal(false);
+  readonly freeTables = signal<Table[]>([]);
+  readonly composing = signal<{ sessionId: number; tableCode: string; draftId: number | null } | null>(null);
+
+  canOpen() { return this.currentUser.hasPermission('tables:open_session') && this.currentUser.hasPermission('orders:create'); }
+  canOrder() { return this.currentUser.hasPermission('orders:create'); }
   canForceClose() { return this.currentUser.hasPermission('tables:force_close'); }
   canCharge() { return this.currentUser.hasPermission('payments:charge'); }
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
@@ -121,15 +164,19 @@ export class StaffTables implements OnInit, OnDestroy {
   openMinutes(s: OpenSession) { return Math.floor((Date.now() - new Date(s.opened_at).getTime()) / 60000); }
 
   private poll?: ReturnType<typeof setInterval>;
+  // En vivo: cualquier cambio de mesas, pedidos o pagos refresca la lista
+  // (y el detalle abierto se refresca solo, ver session-order-detail).
+  private readonly reloadSoon = debounced(() => this.loadSessions());
+  private readonly offLive = this.live.on(() => this.reloadSoon());
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
       next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
-    this.poll = setInterval(() => { if (this.branchId() && this.selected() == null) this.loadSessions(); }, 8000);
+    this.poll = setInterval(() => { if (this.branchId()) this.loadSessions(); }, 30000); // respaldo si el canal en vivo se corta
   }
-  ngOnDestroy() { clearInterval(this.poll); }
+  ngOnDestroy() { clearInterval(this.poll); this.offLive(); }
   private fail(e: any, m: string) { this.error.set(e?.error?.error ?? m); }
 
   pickBranch(id: number) {
@@ -145,9 +192,50 @@ export class StaffTables implements OnInit, OnDestroy {
   loadSessions() {
     if (!this.branchId()) return;
     this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${this.branchId()}`).subscribe({
-      next: (r) => this.sessions.set(r.data),
+      next: (r) => {
+        this.sessions.set(r.data);
+        // la mesa abierta en pantalla sigue abierta (si todavía existe)
+        const sel = this.selected();
+        if (sel) this.selected.set(r.data.find((x) => x.id === sel.id) ?? null);
+      },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
+  }
+
+  togglePicker() {
+    if (this.picking()) { this.picking.set(false); return; }
+    this.error.set('');
+    this.api.get<{ data: Table[] }>(`/api/tables?branchId=${this.branchId()}`).subscribe({
+      next: (r) => { this.freeTables.set(r.data.filter((t) => !t.current_session_id)); this.picking.set(true); },
+      error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
+    });
+  }
+
+  // Abrir la mesa y pasar directo a cargar el pedido: un solo paso para el mozo.
+  openTable(t: Table) {
+    this.busy.set(true);
+    this.error.set('');
+    this.api.post<{ id: number }>('/api/tables/sessions', { tableId: t.id, assignSelfAsWaiter: true }).subscribe({
+      next: (s) => {
+        this.busy.set(false);
+        this.picking.set(false);
+        this.loadSessions();
+        this.composing.set({ sessionId: s.id, tableCode: t.code, draftId: null });
+      },
+      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo abrir la mesa.'); },
+    });
+  }
+
+  compose(s: OpenSession, draftId: number | null) {
+    this.error.set('');
+    this.composing.set({ sessionId: s.id, tableCode: s.table_code, draftId });
+  }
+
+  composed(tableCode: string) {
+    this.composing.set(null);
+    this.okMsg.set(`✓ Pedido de la Mesa ${tableCode} enviado a cocina.`);
+    setTimeout(() => this.okMsg.set(''), 4000);
+    this.loadSessions();
   }
 
   select(s: OpenSession) {

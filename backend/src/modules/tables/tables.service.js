@@ -13,6 +13,13 @@ const { NotFoundError, ConflictError, ValidationError, ForbiddenError, DomainErr
 
 const actorOf = (req) => req?.appUser?.id ?? null;
 
+// El comensal escucha sólo el topic 'session' filtrado por el public_id de
+// SU mesa (http/sse.js). Sin esto, cuando el mozo cerraba la mesa el
+// celular seguía mostrándola abierta hasta que alguien tocara algo.
+function publishGuestClosed(tenantId, session) {
+  publish({ tenantId, branchId: session.branch_id, topic: 'session', event: 'session_closed', data: { sessionId: session.public_id } });
+}
+
 // ============================================================ MESAS (staff)
 async function listTables(tenantId, branchId) {
   return repo.listTables(tenantId, branchId || null);
@@ -150,6 +157,7 @@ async function autoFinishSession(tenantId, sessionId) {
   if (!done) return null;
   await writeAudit({ req: null, tenantId, branchId: done.cur.branch_id, entityType: 'table_session', entityId: sessionId, action: done.target === 'ABANDONED' ? 'auto_release' : 'auto_close', before: { status: done.cur.status }, reason: done.reason });
   publish({ tenantId, branchId: done.cur.branch_id, topic: 'tables', event: 'session_closed', data: { sessionId, tableId: done.cur.table_id, auto: true } });
+  publishGuestClosed(tenantId, done.cur);
   return done.target === 'ABANDONED' ? 'released' : 'closed';
 }
 
@@ -212,6 +220,7 @@ async function closeSession(tenantId, sessionId, req) {
   if (!s) return staffSessionView(tenantId, sessionId);
   await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'close' });
   publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_closed', data: { sessionId, tableId: s.table_id } });
+  publishGuestClosed(tenantId, s);
   return staffSessionView(tenantId, sessionId);
 }
 
@@ -226,6 +235,7 @@ async function forceCloseSession(tenantId, sessionId, reason, req) {
   });
   await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'force_close', before: { status: s.status, paid: s.paid_amount, total: s.total_amount }, reason });
   publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_closed', data: { sessionId, tableId: s.table_id, forced: true } });
+  publishGuestClosed(tenantId, s);
   return staffSessionView(tenantId, sessionId);
 }
 

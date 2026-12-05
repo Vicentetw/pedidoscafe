@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Api } from './api';
+import { LiveEvents } from './live-events';
 
 // Avisos de pedidos nuevos para el personal (cocina, mozo, encargado, dueño).
 //
@@ -7,7 +8,8 @@ import { Api } from './api';
 // quien no tenía una (superadmin con empresa elegida, dueño de "todas las
 // sucursales") nunca se enteraba; sin sonido ni notificación.
 //
-// Ahora: sondea cada 15 s los pedidos QUEUED (recién confirmados) de la
+// Ahora: mira apenas llega un pedido confirmado por el canal en vivo
+// (core/live-events.ts) y, de respaldo, cada 30 s los pedidos QUEUED (recién confirmados) de la
 // sucursal del usuario o, si no tiene, de toda la empresa. Compara por id
 // (no por cantidad: si uno sale y otro entra en la misma vuelta, igual
 // avisa). La primera vuelta sólo registra lo que ya había: nunca avisa por
@@ -17,6 +19,12 @@ import { Api } from './api';
 @Injectable({ providedIn: 'root' })
 export class OrderAlerts {
   private readonly api = inject(Api);
+  private checkNow?: () => void;
+
+  constructor() {
+    // En vivo: apenas se confirma un pedido, mirar ya (sin esperar la vuelta).
+    inject(LiveEvents).on((e) => { if (e.event === 'order_confirmed') this.checkNow?.(); });
+  }
 
   /** Cantidad de pedidos nuevos sin mirar (null = ninguno). */
   readonly pending = signal<number | null>(null);
@@ -47,13 +55,15 @@ export class OrderAlerts {
         error: () => { /* aviso de cortesía: si falla una vuelta, la próxima reintenta */ },
       });
     };
+    this.checkNow = check;
     check();
-    this.timer = setInterval(check, 15000);
+    this.timer = setInterval(check, 30000); // respaldo si el canal en vivo se corta
   }
 
   stop() {
     clearInterval(this.timer);
     this.timer = undefined;
+    this.checkNow = undefined;
     this.key = '';
   }
 

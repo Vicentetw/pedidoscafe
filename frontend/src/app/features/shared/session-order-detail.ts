@@ -1,7 +1,8 @@
-import { Component, EventEmitter, Input, OnChanges, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { LiveEvents, debounced } from '../../core/live-events';
 
 interface Participant { id: number; public_id: string; display_name: string; nickname: string | null; left_at: string | null; }
 interface OrderItem { id: number; qty: number; name_snapshot: string; variant_snapshot: string | null; line_total: string; }
@@ -68,6 +69,9 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
               <div class="ord-head">
                 <span class="badge" [class]="badgeClass(o.status)">{{ statusLabel(o.status) }}</span>
                 <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
+                @if (allowCompose && o.status === 'DRAFT' && o.participant_id == null) {
+                  <button class="link" (click)="continueDraft.emit(o.id)">Seguir cargando</button>
+                }
                 @if (canCancel() && !notCancellable(o.status)) {
                   <button class="link danger-link" [disabled]="cancelling() === o.id" (click)="cancel(o)">
                     {{ cancelling() === o.id ? 'Cancelando…' : 'Cancelar pedido' }}
@@ -128,9 +132,12 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     .submit-all-btn { margin-bottom: var(--space-3); }
   `],
 })
-export class SessionOrderDetail implements OnChanges {
+export class SessionOrderDetail implements OnChanges, OnDestroy {
   @Input({ required: true }) sessionId!: number;
+  /** Muestra "Seguir cargando" en los borradores del personal (Salón del mozo). */
+  @Input() allowCompose = false;
   @Output() changed = new EventEmitter<void>();
+  @Output() continueDraft = new EventEmitter<number>();
 
   private readonly api = inject(Api);
   private readonly currentUser = inject(CurrentUserService);
@@ -168,13 +175,19 @@ export class SessionOrderDetail implements OnChanges {
 
   ngOnChanges() { this.load(); }
 
-  load() {
+  // En vivo: lo que hagan el comensal, cocina, caja u otro mozo se ve acá
+  // sin tocar nada (recarga silenciosa, sin el "Cargando…").
+  private readonly reloadSoon = debounced(() => this.load(true));
+  private readonly offLive = inject(LiveEvents).on(() => this.reloadSoon());
+  ngOnDestroy() { this.offLive(); }
+
+  load(silent = false) {
     if (!this.sessionId) return;
-    this.loading.set(true);
+    if (!silent) this.loading.set(true);
     this.error.set('');
     this.api.get<{ participants: Participant[] }>(`/api/tables/sessions/${this.sessionId}`).subscribe({
       next: (s) => { this.participants.set(s.participants ?? []); this.loading.set(false); },
-      error: (e) => { this.error.set(e?.error?.error ?? 'No se pudo cargar la mesa.'); this.loading.set(false); },
+      error: (e) => { if (!silent) this.error.set(e?.error?.error ?? 'No se pudo cargar la mesa.'); this.loading.set(false); },
     });
     this.api.get<{ data: Order[] }>(`/api/orders?sessionId=${this.sessionId}`).subscribe({
       next: (r) => this.orders.set(r.data),
@@ -199,7 +212,7 @@ export class SessionOrderDetail implements OnChanges {
         this.submittingAll.set(false);
         const sent = r.submitted.length ? `Listo — ${r.submitted.length} pedido(s) enviados a cocina.` : (r.skipped?.length ? '' : 'No había nada pendiente.');
         // Los que no se pudieron enviar (p. ej. sin stock) se avisan: antes quedaban callados.
-        const notSent = (r.skipped ?? []).map((s: any) => `${s.participant || 'Mostrador'}: ${s.reason}`).join(' · ');
+        const notSent = (r.skipped ?? []).map((s: any) => `${s.participant || 'Personal'}: ${s.reason}`).join(' · ');
         this.submitAllMsg.set([sent, notSent ? `No se enviaron — ${notSent}` : ''].filter(Boolean).join(' '));
         this.load();
         this.changed.emit();
@@ -209,7 +222,7 @@ export class SessionOrderDetail implements OnChanges {
   }
 
   private participantName(pid: number | null): string {
-    if (pid == null) return 'Mostrador';
+    if (pid == null) return 'Cargado por el personal';
     const p = this.participants().find((x) => x.id === pid);
     return p ? (p.nickname || p.display_name) : 'Invitado';
   }

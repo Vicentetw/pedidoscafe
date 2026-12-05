@@ -495,7 +495,9 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 ## 12. Tiempo real, eventos, jobs, auditoría
 
 **SSE (`http/sse.js`, en memoria):**
-- `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, payments, menu y stock.
+- `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, payments, menu y stock. El superadmin escucha la empresa elegida (`?tenantId=`); sin empresa, 400 `TENANT_REQUIRED`.
+- Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Cocina y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
+- Frontend del comensal: `core/table-session.ts openStream` sube `liveTick` con cada evento de su mesa; `order-panel.ts` recarga pedidos y saldo.
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
 - `/api/stream` no exige un permiso puntual (anotado en KNOWN_ISSUES).
@@ -505,7 +507,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - **kitchen:** ticket_new, ticket_advanced, ticket_updated, ticket_removed.
 - **orders:** order_confirmed, order_status, order_cancelled, payment_status.
 - **payments:** payment_approved, balance_updated.
-- **session:** participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed.
+- **session:** participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed, y desde 2026-12-04 order_updated (modificación del personal), order_cancelled y session_closed (cierre normal, forzado o automático).
 - **menu:** availability_changed.
 - **order_tracking:** order_ready.
 

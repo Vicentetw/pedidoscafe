@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
-import { AuthService } from '../../core/auth';
+import { LiveEvents, debounced } from '../../core/live-events';
 import { environment } from '../../../environments/environment';
 
 interface Branch { id: number; name: string; }
@@ -89,7 +89,6 @@ interface Ticket {
 })
 export class StaffKds implements OnInit, OnDestroy {
   private readonly api = inject(Api);
-  private readonly auth = inject(AuthService);
 
   readonly branches = signal<Branch[]>([]);
   readonly stations = signal<Station[]>([]);
@@ -97,7 +96,13 @@ export class StaffKds implements OnInit, OnDestroy {
   readonly stationId = signal<number | null>(null);
   readonly tickets = signal<Ticket[]>([]);
   readonly error = signal('');
-  private es?: EventSource;
+  // En vivo: cualquier cambio de tickets (nuevo, avanzado, cancelado,
+  // modificado) recarga el tablero; core/live-events.ts.
+  private readonly reloadSoon = debounced(() => this.load());
+  private readonly offLive = inject(LiveEvents).on((e) => {
+    if (e.event.startsWith('ticket_') || e.event === 'order_cancelled') this.reloadSoon();
+  });
+  private poll?: ReturnType<typeof setInterval>;
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
@@ -105,14 +110,15 @@ export class StaffKds implements OnInit, OnDestroy {
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudieron cargar las sucursales.'),
     });
   }
-  ngOnDestroy() { this.es?.close(); clearInterval(this.clock); clearInterval((this as any)._poll); }
+  ngOnDestroy() { this.offLive(); clearInterval(this.clock); clearInterval(this.poll); }
 
   pickBranch(id: number) {
     this.branchId.set(id);
     this.stationId.set(null);
     this.api.get<{ data: Station[] }>(`/api/kitchen/stations?branchId=${id}`).subscribe({ next: (r) => this.stations.set(r.data), error: () => this.stations.set([]) });
     this.load();
-    this.subscribe();
+    clearInterval(this.poll);
+    this.poll = setInterval(() => this.load(), 30000); // respaldo si el canal en vivo se corta
   }
   pickStation(id: number | null) { this.stationId.set(id); this.load(); }
 
@@ -145,16 +151,5 @@ export class StaffKds implements OnInit, OnDestroy {
 
   advance(t: Ticket) {
     this.api.post(`/api/kitchen/tickets/${t.id}/advance`, {}).subscribe({ next: () => this.load(), error: (e) => this.error.set(e?.error?.error ?? 'No se pudo avanzar.') });
-  }
-
-  private async subscribe() {
-    this.es?.close();
-    const token = await this.auth.getIdToken();
-    if (!token) return;
-    // El stream de staff exige Firebase; EventSource no manda headers, así
-    // que por ahora se refresca por polling corto.
-    this.es = undefined;
-    clearInterval((this as any)._poll);
-    (this as any)._poll = setInterval(() => this.load(), 8000);
   }
 }

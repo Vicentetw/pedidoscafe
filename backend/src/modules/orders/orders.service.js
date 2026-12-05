@@ -294,6 +294,7 @@ async function addItem(tenantId, orderId, input, actor) {
   if (staffAmend) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_add', after: { productCode: input.productCode, qty: input.qty ?? 1 } });
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_new', data: { orderId } });
+    await publishGuestOrderChange(order, 'order_updated');
   } else if (order.session_id) {
     publish({ tenantId, branchId: order.branch_id, topic: 'session', event: 'someone_ordering',
       data: { sessionId: await sessionPublicId(order.session_id), participantId: order.participant_id } });
@@ -341,6 +342,7 @@ async function updateItem(tenantId, orderId, itemId, { qty }, actor) {
   if (staffAmend && delta !== 0) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_qty', before: { itemId, qty: item.qty }, after: { itemId, qty: q } });
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_new', data: { orderId } });
+    await publishGuestOrderChange(order, 'order_updated');
   }
   return getOrder(tenantId, orderId);
 }
@@ -381,6 +383,8 @@ async function removeItem(tenantId, orderId, itemId, actor) {
   });
   if (staffAmend && removedItem) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_remove', before: { itemId, productId: removedItem.product_id, qty: removedItem.qty } });
+    publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_updated', data: { orderId } });
+    await publishGuestOrderChange(order, 'order_updated');
   }
   return getOrder(tenantId, orderId);
 }
@@ -547,6 +551,7 @@ async function cancelOrder(tenantId, orderId, { reason } = {}, actor) {
   await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: wasPaid ? 'cancel_paid' : 'cancel', before: { status: order.status, paymentStatus: order.payment_status }, reason });
   publish({ tenantId, branchId: order.branch_id, topic: 'orders', event: 'order_cancelled', data: { orderId } });
   publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_removed', data: { orderId } });
+  await publishGuestOrderChange(order, 'order_cancelled');
   return getOrder(tenantId, orderId);
 }
 
@@ -647,6 +652,14 @@ async function submitAllDraftsInSession(tenantId, sessionId, actor) {
     }
   }
   return { submitted, skipped };
+}
+
+// Aviso a la mesa (topic 'session') de un cambio que hizo el personal en un
+// pedido: así el celular del comensal muestra lo mismo que ven mozo y cocina.
+async function publishGuestOrderChange(order, event) {
+  if (!order.session_id) return;
+  publish({ tenantId: order.tenant_id, branchId: order.branch_id, topic: 'session', event,
+    data: { sessionId: await sessionPublicId(order.session_id), orderPublicId: order.public_id } });
 }
 
 async function sessionPublicId(sessionId) {

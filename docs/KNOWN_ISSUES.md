@@ -30,7 +30,24 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 1. ~~**Avisos de pedidos nuevos.**~~ **Hecho 2026-12-04** (`feat/avisos-pedidos`, `core/order-alerts.ts`): toda la empresa si no hay sucursal, sonido, vibración, título y notificación del navegador. Falta: push al celular (FCM) con la app cerrada. Detalle original: Hoy sólo existe un modal "hay pedidos nuevos" en el shell (`core/shell/shell.ts startOrderWatch`): sondea cada 20 s los pedidos QUEUED de **`defaultBranchId`** y requiere `orders:view`. Quien no tiene sucursal por defecto (superadmin, dueño "todas las sucursales") **nunca** lo ve. Sin sonido, sin notificación del navegador/celular, sólo si la app está abierta. Cocina ve los tickets (refresco cada 8 s) y Mesas la lista, pero sin marca de "nuevo". El dueño pidió por superadmin con empresa elegida un café y no se enteró hasta entrar a Mesas.
    Propuesta: (a) el aviso usa la sucursal elegida o todas las del usuario; (b) sonido + vibración + título de pestaña "(1) Nuevo pedido"; (c) Notificación del navegador (Notification API) con permiso; (d) más adelante push al celular (FCM, Firebase ya está) para la app Android.
 2. ~~**Menú/acceso al personal.**~~ **Hecho 2026-12-04**: sección "Trabajo" en el menú admin y "Administración" en el del personal. Detalle original: Desde el panel admin no hay un acceso claro a las pantallas de trabajo (Cocina, Mostrador, Mesas del mozo en `/staff/*`); el superadmin/dueño no "ve" el salón sin ir a Mesas. Propuesta: en el menú lateral, una sección "Trabajo" con Cocina, Mostrador y Salón, según permisos.
-3. **El mozo no puede cargar un pedido para una mesa.** El backend lo permite (`POST /api/tables/sessions` abre la mesa desde el salón con `tables:open_session`; `POST /api/orders` con `sessionId` y `channel: 'TABLE'`), pero la UI sólo tiene Mostrador (`staff/order-entry.ts`, `channel: 'COUNTER'`) y "+ agregar ítem" a pedidos YA existentes. Falta: en Mesas, "Abrir mesa" (elegir mesa libre) y "Nuevo pedido" para una mesa abierta, para clientes que no quieren usar el celular.
+3. ~~**El mozo no puede cargar un pedido para una mesa.**~~ **Hecho 2026-12-04** (`feat/mozo-pedido-mesa`): "+ Abrir mesa" y "+ Nuevo pedido para esta mesa" en Salón (`staff/table-order-composer.ts`). Sin aclaraciones por ítem ni extras (modificadores) todavía. Detalle original: El backend lo permite (`POST /api/tables/sessions` abre la mesa desde el salón con `tables:open_session`; `POST /api/orders` con `sessionId` y `channel: 'TABLE'`), pero la UI sólo tiene Mostrador (`staff/order-entry.ts`, `channel: 'COUNTER'`) y "+ agregar ítem" a pedidos YA existentes. Falta: en Mesas, "Abrir mesa" (elegir mesa libre) y "Nuevo pedido" para una mesa abierta, para clientes que no quieren usar el celular.
+
+## Recorrido del pedido: trabas y agujeros (análisis 2026-12-04, sin corregir)
+Criterio del dueño: que fluya — el personal se concentra en el cliente; ninguna pantalla debe dejar a alguien sin salida.
+"Reproducido" = test descartable contra la base local (`test-local.sh`), borrado después.
+
+**Trabas (el personal se queda sin salida):**
+- T1 (reproducido) Cancelar un pedido ya cobrado, o quitarle un ítem, deja `paid > total` (p. ej. 4500 contra 0, estado PARTIALLY_PAID). "Cerrar mesa" responde "queda un saldo pendiente" (`closeSession` exige `paid == total`), la mesa no se cierra sola (`hasBalance` usa `!==`) y a las 3 h queda colgada y rechaza QR nuevos. Sólo sale con cierre forzado.
+- T2 (código) Un pago de MercadoPago PENDING nunca vence; `payments_in_flight` impide para siempre el cierre automático de esa mesa, aunque la paguen en efectivo.
+- T3 (código) El cierre forzado no cancela ni saca de cocina los pedidos de la mesa: siguen en el tablero hasta entregarlos.
+- T4 (código) Cancelar o modificar cualquier pedido pone la mesa en "Pide la cuenta" (`syncSessionStatus` empuja OPEN/SERVING → BILL_REQUESTED) aunque nadie la pidió. El comensal no tiene botón de pedir la cuenta.
+- Ya anotados que traban: sin pantalla de cobro de mostrador; token del comensal de 2 h en Render. (Resueltos el 2026-12-04: el mozo carga pedido de mesa; todos ven los cambios en vivo.)
+
+**Agujeros de dinero/stock:**
+- A1 (reproducido) Un pedido con dos tickets (agregado del mozo, o varias estaciones) queda en QUEUED mientras uno siga en cola (`advanceTicket` usa el ticket menos avanzado). Con el primer ticket ya ENTREGADO, el comensal canceló todo: 200, mesa en $0. Por la misma razón el mozo puede quitar/cambiar ítems de un ticket ya en preparación.
+- A2 (código) Dos comensales pueden iniciar a la vez "pagar toda la mesa" por MP (no se mira si hay otro PENDING); si pagan los dos, el excedente queda como devolución pendiente (congeladas).
+- A3 (código) Si en un submit la receta reserva bien y falla el stock simple, el pedido pasa a REJECTED_STOCK sin liberar la reserva de ingredientes; al reenviar reserva de nuevo.
+- A4 (código, latente: no hay UI) `chargeOrder` no mira el estado: cobra un DRAFT (que se sigue editando) o un CANCELLED; un agregado del mozo a un pedido de mostrador ya pagado no se puede cobrar ("ya está pagado").
 
 ## Para el punto 8
 - ~~Interceptor del frontend pisa el Bearer del comensal con el de Firebase~~ Corregido 2026-12-04 (`fix/bearer-comensal`).
@@ -46,11 +63,11 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - Puntos de fidelización sólo en cobros de mostrador, no en mesas.
 - Sin lock: `forceCloseSession`, `completeOrder`, `cash.addMovement`, `advanceTicket`.
 - Comensal puede quitar a otros, agregar participantes sin límite y tomar otra identidad con "soy yo".
-- Quitar a alguien no lo veta (puede re-escanear el QR); SSE ya abierta no se corta; `session_closed` no llega al comensal.
+- Quitar a alguien no lo veta (puede re-escanear el QR); SSE ya abierta no se corta. (`session_closed` ya llega al comensal desde 2026-12-04.)
 - Firma del webhook opcional (mitigado por la re-consulta a MP).
 - Settings aceptadas pero que ningún código lee: `tips.*`, `loyalty.points_*`, `alcohol.min_age`, `cancellation.free_window_minutes`, `currency`.
 - `render.yaml` trae `SESSION_TOKEN_TTL_HOURS=2`; el default del código es 6 (verificar el valor real en Render).
-- Comensal: el estado del pedido (Preparando/Listo) no se actualiza solo; la SSE del comensal no escucha eventos de pedidos. Resto de la revisión UX en `AGENT_HANDOFF.md`.
+- ~~Comensal: el estado del pedido (Preparando/Listo) no se actualiza solo~~ Corregido 2026-12-04 (`feat/mozo-pedido-mesa`): escucha todos los eventos de su mesa, incluido el cierre. Resto de la revisión UX en `AGENT_HANDOFF.md`.
 - Mesas (2A, rama `wip/mesas-autocierre`): resuelto que el próximo cliente entre a una cuenta vieja con saldo; una mesa abierta SIN saldo y con actividad reciente sigue aceptando a quien escanee (contrato de mesa compartida).
 
 ## Vistos durante la falla 4 (no corregidos)
