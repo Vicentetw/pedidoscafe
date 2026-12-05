@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
@@ -27,12 +27,13 @@ import { ScreenHelp } from '../../core/help/screen-help';
       }
     </div>
 
-    <div class="quick">
-      <a class="qcard" routerLink="/admin/mesas"><span>🪑</span>Mesas</a>
-      <a class="qcard" routerLink="/admin/caja"><span>💳</span>Caja</a>
-      <a class="qcard" routerLink="/admin/analitica"><span>📊</span>Analítica</a>
-      <a class="qcard" routerLink="/admin/clientes"><span>👥</span>Clientes</a>
-    </div>
+    @if (shortcuts().length) {
+      <div class="quick">
+        @for (q of shortcuts(); track q.link) {
+          <a class="qcard" [routerLink]="q.link"><span>{{ q.icon }}</span>{{ q.label }}</a>
+        }
+      </div>
+    }
   `,
   styles: [`
     .warn { color: var(--warning); }
@@ -53,4 +54,19 @@ export class AdminHome {
   private readonly currentUser = inject(CurrentUserService);
   readonly profile = this.currentUser.profile;
   readonly selectedTenant = this.currentUser.selectedTenant;
+
+  // Accesos rápidos: sólo lo que esta persona puede abrir (auditoría A4).
+  private static readonly SHORTCUTS = [
+    { icon: '🪑', label: 'Salón', link: '/staff/mesas', permission: 'tables:view' },
+    { icon: '🧾', label: 'Mostrador', link: '/staff/mostrador', permission: 'orders:create' },
+    { icon: '🍳', label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view' },
+    { icon: '💳', label: 'Caja', link: '/admin/caja', permission: 'payments:view' },
+    { icon: '📋', label: 'Menú', link: '/admin/menu', permission: 'catalog:manage' },
+    { icon: '📊', label: 'Analítica', link: '/admin/analitica', permission: 'reports:view_sales' },
+    { icon: '👥', label: 'Clientes', link: '/admin/clientes', permission: 'crm:view' },
+  ];
+  readonly shortcuts = computed(() => {
+    this.profile(); // se recalcula al cargar el perfil
+    return AdminHome.SHORTCUTS.filter((q) => this.currentUser.hasPermission(q.permission));
+  });
 }

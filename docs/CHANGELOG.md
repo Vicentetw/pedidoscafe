@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-05 — Ola 1 de la auditoría de uso (rama `feat/ola1-ux`)
+- **G1 / K1 / A4, cada uno entra a su pantalla:** al iniciar sesión, el mozo va directo al Salón, la cocina y la barra a Cocina, el cajero al Mostrador. Dueño, encargado y administración siguen entrando a Inicio. Se decide por permisos (`core/home-route.ts`), así funciona también con roles a medida. Los accesos rápidos de Inicio muestran sólo lo que la persona puede abrir; se agregaron Salón, Mostrador, Cocina y Menú. Tutorial de Inicio actualizado. Sin cambios de backend.
+
 ## 2026-12-05 — cobro en Mostrador + tutorial en todas las pantallas (rama `feat/cobro-mostrador`)
 - **Tutoriales:** pedido del dueño, "todo debe tener tutorial". Nuevo `core/help/` (`tutorials.ts` con los textos, `screen-help.ts` el componente). 21 pantallas con su paso a paso (personal, administración, plataforma y comensal); se abre solo la primera vez y queda plegado tras "Entendido". Reemplaza la ayuda suelta de Caja. Regla nueva en `CLAUDE.md` y `SYSTEM_MAP.md` §14.
 - **A5 corregido:** si Mercado Pago aprueba un pedido de mostrador que ya estaba cobrado (p. ej. en efectivo después de generar el QR), el pago queda registrado y además una devolución PENDING por el total, visible en Caja → Conciliación. No se devuelve nada automáticamente ni se suman puntos dos veces. Test en `payments-flow.test.js`. Suite 347/347.

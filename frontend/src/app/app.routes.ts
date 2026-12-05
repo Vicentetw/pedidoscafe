@@ -1,13 +1,15 @@
 import { Routes } from '@angular/router';
 import { sessionGuard } from './core/session-guard';
 import { permissionGuard } from './core/permission-guard';
+import { homeGuard } from './core/home-route';
 
 // Tres superficies (ARQUITECTURA_V1 §16):
 //   /t/:token  -> comensal, sin login (Fase 3)
 //   /staff     -> mozo / cocina / caja
 //   /admin     -> back-office (dueño / admin) + plataforma
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'admin' },
+  // Cada uno entra a su pantalla (core/home-route.ts).
+  { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
 
   {
     path: 'login',
@@ -170,5 +172,5 @@ export const routes: Routes = [
     ],
   },
 
-  { path: '**', redirectTo: 'admin' },
+  { path: '**', redirectTo: '' },
 ];

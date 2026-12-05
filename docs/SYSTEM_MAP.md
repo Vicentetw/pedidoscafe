@@ -405,7 +405,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 | `caja` | `admin/payments-page.ts` | payments:view (el mozo lo ve con `staff.mozo_can_charge`) |
 
 **Admin** (`/admin`):
-- inicio;
+- inicio: accesos rápidos filtrados por permiso (Salón, Mostrador, Cocina, Caja, Menú, Analítica, Clientes);
 - sucursales (branches:view);
 - menu (catalog:view);
 - mesas (tables:view);
@@ -420,6 +420,8 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 - usuarios (staff:view): "Personal". Invitar (email, nombre, rol, sucursal → link de contraseña para copiar o mandar por WhatsApp), cambiar roles y dar de baja o reactivar, según `staff:manage`;
 - empresas (superadmin);
 - configuracion (settings:view).
+
+**Entrada (`/`):** `core/home-route.ts` (`homeGuard` + `homeUrlFor`) manda a cada uno a su pantalla según permisos, gana la primera regla: superadmin o quien tenga settings:view / staff:view / reports:view_sales → `/admin/inicio`; cash:open + orders:create (cajero) → `/staff/mostrador`; tables:open_session (mozo) → `/staff/mesas`; kitchen:advance_ticket (cocina, barra) → `/staff/cocina`; si no, tables:view → mesas, orders:create → mostrador, kitchen:view → cocina, y por último Inicio. El login navega a `/` y las rutas desconocidas (`**`) también.
 
 Además están `/login` (email y contraseña, o Google; recuperar contraseña) y `/acceso-denegado`.
 

@@ -45,7 +45,8 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Primera vez: cargá tus <strong>Sucursales</strong>, después el <strong>Menú</strong> (menú → categorías → productos con precio) y las <strong>Mesas</strong> (cada una trae su QR para imprimir).',
       'Invitá a tu equipo en <strong>Personal</strong> y dale a cada uno su rol (mozo, cocina, encargado…).',
       'Para cobrar en efectivo, abrí una caja en <strong>Cajas</strong> al empezar el turno.',
-      'Para trabajar en el día a día, usá la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador.',
+      'Para trabajar en el día a día, usá los accesos de abajo o la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador. Sólo ves lo que tu rol puede abrir.',
+      'Tu equipo no pasa por acá: al entrar, el mozo va directo al Salón, la cocina a Cocina y el cajero al Mostrador.',
     ],
   },
   'admin-sucursales': {
