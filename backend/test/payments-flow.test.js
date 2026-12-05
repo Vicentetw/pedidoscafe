@@ -223,6 +223,37 @@ test('mostrador: no se cobra un pedido sin confirmar ni uno cancelado', async ()
   assert.equal(n, 0, 'no queda ningún cobro registrado');
 });
 
+// A5: se genera el QR de MP de un pedido de mostrador, después se cobra en
+// efectivo ("Cobrar de otra forma") y el cliente IGUAL paga el QR. No se
+// devuelve nada solo: queda registrado como devolución pendiente (igual
+// que el excedente de una mesa) para que el encargado lo vea y lo resuelva.
+test('mostrador: QR de MP pagado después de cobrar en efectivo -> queda como devolución pendiente', async () => {
+  const mpProvider = require('../src/modules/payments/providers/mercadopago.provider');
+  const orig = { createCheckout: mpProvider.createCheckout, find: mpProvider.findPaymentByExternalReference };
+  mpProvider.createCheckout = async () => ({ initPoint: 'https://mp.test/checkout', providerRef: 'pref-a5' });
+  mpProvider.findPaymentByExternalReference = async (ref) => ({ id: 'mp-a5', status: 'approved', statusDetail: 'accredited', externalReference: ref, amount: 5000, currency: 'ARS' });
+  try {
+    const o = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, { kind: 'staff', actorId: null });
+    await orderSvc.addItem(T, o.id, { productCode: 'cafe', qty: 1 }, { kind: 'staff' });
+    await orderSvc.submitOrder(T, o.id, { kind: 'staff', actorId: null });
+
+    const mp = await paySvc.chargeOrder(T, o.id, { provider: 'MERCADOPAGO' }, staff);
+    assert.equal(mp.status, 'PENDING');
+    const cash = await paySvc.chargeOrder(T, o.id, { provider: 'CASH' }, staff);
+    assert.equal(cash.status, 'APPROVED');
+
+    const checked = await paySvc.checkPendingMpPayment(T, mp.id, staff);
+    assert.equal(checked.status, 'APPROVED', 'el pago de MP existe y se registra tal cual');
+    const [refunds] = await db.query('SELECT amount, status, reason FROM refunds WHERE tenant_id = ? AND payment_id = ?', [T, mp.id]);
+    assert.equal(refunds.length, 1, 'el cobro doble queda a la vista como devolución pendiente');
+    assert.equal(refunds[0].amount, '5000.00');
+    assert.equal(refunds[0].status, 'PENDING');
+  } finally {
+    mpProvider.createCheckout = orig.createCheckout;
+    mpProvider.findPaymentByExternalReference = orig.find;
+  }
+});
+
 test('el comensal SÓLO puede pagar online — sin MP_ACCESS_TOKEN configurado, el intento falla con MP_NOT_CONFIGURED (nunca CASH)', async () => {
   const table = await freshTable('GUEST');
   const j = await tablesSvc.startSession(table.qr, { displayName: 'Guest' }, {});

@@ -384,6 +384,16 @@ async function applyMpPaymentUpdate(tenantId, payment, real, conn) {
       }
     } else if (payment.order_id) {
       const order = await ordersRepo.lockOrder(tenantId, payment.order_id, conn);
+      // A5: ya lo habían cobrado por otro lado (p. ej. efectivo después de
+      // generar el QR). No se devuelve solo: queda a la vista como devolución
+      // pendiente, igual que el excedente de una mesa.
+      if (order.payment_status === 'PAID') {
+        await repo.createRefund(tenantId, payment.id, {
+          amount: payment.amount, status: 'PENDING',
+          reason: 'Pago duplicado: el pedido ya estaba cobrado por otro medio.',
+        }, conn);
+        return { mapped, sessionStatus };
+      }
       await ordersRepo.setOrderPaymentStatus(tenantId, payment.order_id, 'PAID', conn);
       await loyaltyService.earnForOrderPayment(tenantId, { customerId: order.customer_id, amountCents: toCents(payment.amount), orderId: payment.order_id }, conn);
     }
