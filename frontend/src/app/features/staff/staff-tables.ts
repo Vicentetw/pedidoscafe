@@ -6,6 +6,7 @@ import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { TableOrderComposer } from './table-order-composer';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Table { id: number; code: string; name: string | null; zone: string | null; current_session_id: number | null; }
@@ -23,12 +24,13 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
 // cada mesa (bug real encontrado en la aceptación).
 @Component({
   selector: 'app-staff-tables',
-  imports: [FormsModule, RouterLink, SessionOrderDetail, TableOrderComposer],
+  imports: [ScreenHelp, FormsModule, RouterLink, SessionOrderDetail, TableOrderComposer],
   template: `
     <div class="head">
       <h1>Mesas</h1>
       @if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }
     </div>
+    <app-screen-help id="staff-mesas" />
     @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
     @if (okMsg()) { <p class="ok" role="status">{{ okMsg() }}</p> }
 

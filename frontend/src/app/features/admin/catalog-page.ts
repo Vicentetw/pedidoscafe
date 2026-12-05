@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { thumbUrl } from '../../core/image-utils';
 import { PhotoCropper } from './photo-cropper';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
 interface Category { id: number; menu_id: number; code: string; name: string; }
@@ -16,9 +17,10 @@ interface Product {
 
 @Component({
   selector: 'app-catalog-page',
-  imports: [FormsModule, PhotoCropper],
+  imports: [ScreenHelp, FormsModule, PhotoCropper],
   template: `
     <h1>Menú</h1>
+    <app-screen-help id="admin-menu" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

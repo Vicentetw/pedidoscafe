@@ -1,0 +1,198 @@
+// Tutoriales de cada pantalla (pedido del dueño 2026-12-05: "todo debe
+// tener tutorial"). Un lugar único para todos los textos: al crear o
+// cambiar una pantalla, se actualiza su entrada acá en el mismo cambio.
+// Cada paso es una acción concreta, en el orden en que se hace.
+export interface Tutorial { title: string; steps: string[]; tip?: string; }
+
+export const TUTORIALS: Record<string, Tutorial> = {
+  // ---------------------------------------------------------------- personal
+  'staff-mesas': {
+    title: '¿Cómo se usa Salón?',
+    steps: [
+      'Arriba ves las mesas abiertas con su estado ("Pidiendo", "Pide la cuenta"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
+      'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',
+      'Para agregar algo a una mesa ya abierta: tocala y usá <strong>+ Nuevo pedido para esta mesa</strong>.',
+      'Si cerraste la carga sin enviar, el pedido queda "Sin confirmar": tocá <strong>Seguir cargando</strong> para terminarlo.',
+      'Cuando se van: cobrá en <strong>Caja</strong> y después <strong>Cerrar mesa</strong>. Si una mesa quedó colgada, el encargado puede usar <strong>Cierre forzado</strong>.',
+    ],
+    tip: 'Si los clientes escanean el QR después, entran a la misma mesa y ven lo que cargaste.',
+  },
+  'staff-mostrador': {
+    title: '¿Cómo se usa Mostrador?',
+    steps: [
+      'Tocá <strong>Nuevo pedido</strong> y agregá los productos del menú.',
+      'Si tiene un código de promoción, escribilo y tocá <strong>Aplicar</strong>. Si le das un buzzer, escribí su código y tocá <strong>Entregar dispositivo</strong>.',
+      'Tocá <strong>Confirmar y enviar a cocina</strong>.',
+      'Cobrá: <strong>💵 Efectivo</strong> (escribí con cuánto paga y te dice el vuelto) o <strong>📱 Mercado Pago</strong> (el cliente escanea el QR con su celular; se marca solo cuando paga).',
+      'Los pedidos sin cobrar quedan en <strong>Por cobrar</strong>: tocá uno para retomarlo.',
+    ],
+    tip: 'Si el cliente escaneó el QR pero termina pagando en efectivo y después igual paga el QR, el sistema lo deja como devolución pendiente en Caja → Conciliación.',
+  },
+  'staff-cocina': {
+    title: '¿Cómo se usa Cocina?',
+    steps: [
+      'Cada tarjeta es un pedido para preparar: dice la mesa (o "Mostrador") y hace cuántos minutos llegó. Los nuevos aparecen solos.',
+      'Al empezarlo tocá <strong>Empezar</strong>; cuando está hecho, <strong>Marcar listo</strong>.',
+      'Cuando sale de la cocina, tocá <strong>Entregar</strong> y desaparece del tablero.',
+    ],
+    tip: 'El cliente ve en su celular cuando su pedido pasa a "Preparando" y "Listo".',
+  },
+
+  // ---------------------------------------------------------------- administración
+  'admin-inicio': {
+    title: '¿Por dónde empiezo?',
+    steps: [
+      'Primera vez: cargá tus <strong>Sucursales</strong>, después el <strong>Menú</strong> (menú → categorías → productos con precio) y las <strong>Mesas</strong> (cada una trae su QR para imprimir).',
+      'Invitá a tu equipo en <strong>Personal</strong> y dale a cada uno su rol (mozo, cocina, encargado…).',
+      'Para cobrar en efectivo, abrí una caja en <strong>Cajas</strong> al empezar el turno.',
+      'Para trabajar en el día a día, usá la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador.',
+    ],
+  },
+  'admin-sucursales': {
+    title: '¿Cómo se cargan las sucursales?',
+    steps: [
+      'Escribí un <strong>código</strong> corto (sin espacios, p. ej. "centro"; aparece en el link del menú) y el <strong>nombre</strong>.',
+      'Tocá <strong>Agregar</strong>. Cada sucursal tiene sus mesas, su stock y sus cajas.',
+    ],
+  },
+  'admin-menu': {
+    title: '¿Cómo se arma el menú?',
+    steps: [
+      'Creá un <strong>menú</strong> (p. ej. "Principal") y tocalo.',
+      'Adentro creá las <strong>categorías</strong> (Cafetería, Panadería…) y tocá una.',
+      'Agregá los <strong>productos</strong> con código, nombre y precio. Podés subir una foto y ajustarla con <strong>Ajustar foto</strong>.',
+      'Si un producto tiene cantidad limitada, cargá la <strong>Cantidad disponible</strong> y desde cuánto avisar. Cuando se termina, el cliente lo ve como "No disponible".',
+    ],
+    tip: 'Usá el buscador para encontrar un producto por nombre o código.',
+  },
+  'admin-mesas': {
+    title: '¿Cómo se configuran las mesas?',
+    steps: [
+      'Elegí la sucursal y agregá cada mesa con su <strong>código</strong> (el número que ve el cliente) y los lugares.',
+      'Tocá <strong>Imprimir para la mesa</strong> para sacar el QR. El cliente lo escanea y pide desde su celular.',
+      'Si un QR se filtró o lo quieren cambiar, tocá <strong>Rotar</strong>: el viejo deja de andar y hay que imprimir el nuevo.',
+      'En <strong>Mesas abiertas</strong> ves las que están en uso. <strong>Cerrar</strong> pide que estén pagadas; <strong>Cierre forzado</strong> cierra igual y pide un motivo.',
+    ],
+  },
+  'admin-stock': {
+    title: '¿Cómo se lleva el stock?',
+    steps: [
+      'Elegí la sucursal. En <strong>Existencias</strong> ves cuánto queda de cada producto.',
+      'Para corregir una cantidad (llegó mercadería, se rompió algo), escribí el <strong>nuevo total</strong> y el motivo, y tocá <strong>Ajustar</strong>.',
+      'En <strong>Ingredientes</strong> cargás los insumos; si el producto tiene receta, al venderlo se descuentan solos.',
+      'En <strong>Últimos movimientos</strong> ves quién cambió qué y por qué.',
+    ],
+  },
+  'admin-caja': {
+    title: '¿Cómo se cobra?',
+    steps: [
+      'Al empezar el turno, abrí una caja en <strong>Cajas</strong> con el cambio inicial. Sin caja abierta no se puede cobrar en efectivo.',
+      'Elegí la mesa en <strong>Mesas abiertas</strong>: vas a ver el total, lo pagado y lo que falta.',
+      'Cobrá toda la mesa, a cada persona por separado, o dividí en partes iguales. Si te entregan de más, el sistema te calcula el vuelto.',
+      'Cada cobro en efectivo se suma a la caja abierta; al cerrarla, el sistema compara lo contado con lo esperado.',
+      'En <strong>Historial de pagos</strong> ves todos los cobros; en <strong>Conciliación</strong>, los pagos pendientes y las devoluciones a revisar.',
+    ],
+    tip: 'Los pedidos de mostrador se cobran desde Mostrador, no desde acá.',
+  },
+  'admin-cajas': {
+    title: '¿Cómo se usan las cajas?',
+    steps: [
+      'Creá una caja por cada cajón físico (<strong>Nueva caja</strong>: código y nombre).',
+      'Al empezar el turno, tocá <strong>Abrir</strong> y poné con cuánto cambio arranca.',
+      'Si sacás o ponés plata fuera de una venta (p. ej. pagar a un proveedor), registralo con monto y motivo.',
+      'Al terminar, contá el efectivo, escribí el <strong>monto contado</strong> y tocá <strong>Cerrar y arquear</strong>: te muestra si sobra o falta.',
+    ],
+  },
+  'admin-clientes': {
+    title: '¿Cómo se usan los clientes?',
+    steps: [
+      'Buscá por nombre, teléfono o email, o creá uno con <strong>Nuevo cliente</strong>.',
+      'Tocá un cliente para ver y editar sus datos, anotar preferencias (p. ej. "bebida: leche de almendras") y ver su historial de pedidos.',
+      'En <strong>Fidelización</strong> podés sumar, canjear o ajustar puntos, siempre con un motivo.',
+    ],
+  },
+  'admin-promociones': {
+    title: '¿Cómo se crea una promoción?',
+    steps: [
+      'En <strong>Nueva promoción</strong> poné un código (el que dice el cliente), un nombre, y si es % de descuento o un monto fijo.',
+      'Tocá <strong>Crear</strong> y después tocala en la lista.',
+      'Agregá condiciones si querés (monto mínimo, días, horario…). Sin condiciones, vale siempre que se use el código.',
+      'Para cortarla sin borrarla, tocá <strong>Pausar</strong>. En Mostrador se aplica escribiendo el código.',
+    ],
+  },
+  'admin-dispositivos': {
+    title: '¿Para qué son los dispositivos?',
+    steps: [
+      'Son los buzzers o carteles con número que se le dan al cliente de mostrador para avisarle cuando su pedido está listo.',
+      'Registrá cada uno con su código (p. ej. "B1").',
+      'Se entregan desde Mostrador. Si uno se rompe o se pierde, tocá <strong>Pausar</strong> para que nadie lo entregue.',
+    ],
+  },
+  'admin-analitica': {
+    title: '¿Qué muestra Analítica?',
+    steps: [
+      'Elegí la sucursal y las fechas (desde / hasta).',
+      'Arriba ves las ventas (bruto y neto), descuentos, devoluciones, cantidad de pedidos, ticket promedio, clientes y minutos de preparación.',
+      '<strong>Top productos</strong>: lo que más se vende. <strong>Por día</strong>: cómo fueron las ventas cada día.',
+    ],
+  },
+  'admin-comprobantes': {
+    title: '¿Cómo se emiten comprobantes?',
+    steps: [
+      'Primero, en <strong>Configuración</strong>, cargá el CUIT y el punto de venta de la sucursal, y las alícuotas.',
+      'Para emitir, escribí el número del pedido o de la mesa y tocá <strong>Emitir</strong>.',
+      'En <strong>Emitidos</strong> ves los comprobantes ya hechos.',
+    ],
+  },
+  'admin-personal': {
+    title: '¿Cómo se suma al equipo?',
+    steps: [
+      'En <strong>Invitar a una persona</strong> poné su email, su nombre, el rol y la sucursal, y tocá <strong>Invitar</strong>.',
+      'Te damos un link para que elija su contraseña: mandáselo por WhatsApp. Si usa Gmail, también puede entrar con <strong>Continuar con Google</strong>.',
+      'Para cambiarle tareas, usá <strong>Cambiar rol</strong>. Si deja de trabajar, <strong>Dar de baja</strong> (se puede reactivar).',
+    ],
+    tip: 'Cada rol ve sólo las pantallas que necesita: el mozo, Salón; cocina, Cocina; el encargado, casi todo.',
+  },
+  'admin-configuracion': {
+    title: '¿Qué se configura acá?',
+    steps: [
+      'Elegí la sucursal. Cada opción explica qué hace; tocá <strong>Guardar</strong> después de cambiarla.',
+      '<strong>El mozo puede cobrar</strong>: le habilita Caja a los mozos.',
+      '<strong>Cierre automático</strong>: cuánto esperar para cerrar solas las mesas sin consumo, las ya cobradas y las que quedan con saldo.',
+    ],
+  },
+  'platform-empresas': {
+    title: '¿Cómo se manejan las empresas?',
+    steps: [
+      'Para dar de alta un local nuevo, escribí el nombre y tocá <strong>Crear empresa</strong>.',
+      'Para ver o editar sus datos, tocá <strong>Operar como esta</strong>: todas las pantallas pasan a mostrar esa empresa.',
+      'Al terminar, <strong>Dejar de operar como esta empresa</strong>.',
+    ],
+  },
+
+  // ---------------------------------------------------------------- comensal
+  'cliente-mesa': {
+    title: '¿Cómo pido?',
+    steps: [
+      'En el menú tocá <strong>Elegir</strong> en lo que quieras. En <strong>Mis pedidos</strong> ajustás cantidades con + y −.',
+      'Cuando está todo, tocá <strong>Revisar y confirmar</strong>: recién ahí va a la cocina.',
+      'Vas a ver cuando tu pedido está "Preparando" y "Listo". Podés pedir más cuando quieras.',
+      'Para pagar con Mercado Pago: <strong>Pagar mi parte</strong> o <strong>Pagar todo</strong>. En efectivo, pedile la cuenta al personal.',
+    ],
+    tip: 'Compartí el link de la mesa para que los demás pidan desde su celular.',
+  },
+  'cliente-menu': {
+    title: '¿Cómo pido?',
+    steps: [
+      'Este es el menú del local, para mirar precios y fotos.',
+      'Para pedir desde tu celular, escaneá el código QR de tu mesa. Si estás en el mostrador, pedile al personal.',
+    ],
+  },
+  'cliente-seguimiento': {
+    title: '¿Qué es esta pantalla?',
+    steps: [
+      'Acá ves cómo va tu pedido; se actualiza sola, no hace falta recargar.',
+      'Cuando dice <strong>¡Listo para retirar!</strong>, acercate al mostrador.',
+    ],
+  },
+};

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 
@@ -11,9 +12,10 @@ interface Branch { id: number; name: string; }
 // aceptación en vez de sólo mostrar el JSON crudo.
 @Component({
   selector: 'app-settings-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Configuración</h1>
+    <app-screen-help id="admin-configuracion" />
     @if (error()) { <p class="err">{{ error() }}</p> }
     @if (msg()) { <p class="ok">{{ msg() }}</p> }
 

@@ -423,6 +423,7 @@ Además están `/login` (email y contraseña, o Google; recuperar contraseña) y
 - `auth-interceptor.ts`: agrega el Bearer de Firebase y el `?tenantId` del superadmin a toda llamada al backend. No pisa un `Authorization` que la request ya trae (el pase de la mesa del comensal; corregido 2026-12-04).
 - `order-alerts.ts` (servicio global): avisos de pedidos nuevos. Sondea cada 15 s `GET /api/orders?status=QUEUED` de la sucursal por defecto o de toda la empresa si no hay (superadmin con empresa elegida, dueño). Compara por id; la primera vuelta no avisa. Aviso: modal en el shell, sonido generado (WebAudio, se habilita con el primer toque), vibración, "(n) 🔔" en el título y Notification del navegador si la pestaña está oculta y el usuario tocó "Activar avisos de pedidos". Requiere `orders:view` (mozo, cocina y barra lo tienen). Sin push al celular todavía.
 - `shell/shell.ts`: menú lateral con secciones (`section`): en /admin, "Trabajo" (Salón, Cocina, Mostrador → /staff/*, por permiso) y "Administración"; en /staff, "Administración" (→ /admin/inicio) si tiene algún permiso de gestión (`anyPermission`).
+- `help/tutorials.ts` + `help/screen-help.ts`: tutorial de cada pantalla (`<app-screen-help id="…">` debajo del título). Todos los textos en `TUTORIALS`. Se abre solo la primera vez por navegador (`localStorage help-seen:<id>`); con "Entendido" queda plegado como "❓ ¿Cómo se usa…?". Las piezas internas (composer del mozo, cobro de mostrador, ficha del producto, recorte de foto) usan el tutorial de su pantalla.
 - `current-user.ts`: llama a `/users/me` y trae los permisos.
 - `permission-guard.ts`.
 - `table-session.ts`: guarda el JWT del comensal en localStorage por mesa. **Su SSE sólo escucha `participant_joined`, `order_mode_changed` y `session_closed`.** Por eso el estado del pedido no se actualiza solo para el comensal, aunque el backend sí publica `order_status`, `order_confirmed` y `balance_updated`.
@@ -554,7 +555,7 @@ Al terminar cualquier cambio, en el mismo commit:
 3. **Setting nueva:** `settings.routes.js KEYS` y §10, con el default y quién la consume.
 4. **Variable de entorno nueva:** `config.js`, `.env.example`, `render.yaml`, §11 y `DEPLOY.md`.
 5. **Job, evento SSE o domain event nuevo:** §12.
-6. **Pantalla nueva:** §8. **Permiso nuevo:** §9 y `shared/permissions.js`.
+6. **Pantalla nueva o cambiada:** §8 y su tutorial en `frontend/src/app/core/help/tutorials.ts` (toda pantalla lleva tutorial). **Permiso nuevo:** §9 y `shared/permissions.js`.
 7. **Cambio de flujo o de máquina de estados:** §7 y `BUSINESS_LOGIC.md`.
 8. Actualizar la línea "verificado contra el código" del encabezado con la fecha y el commit.
 9. Además, como siempre: `CHANGELOG.md`, `KNOWN_ISSUES.md` y `AGENT_HANDOFF.md`.

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Api } from '../../core/api';
 import { thumbUrl } from '../../core/image-utils';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface PublicVariant { code: string; name: string; price: string; isDefault: boolean; }
 interface PublicProduct {
@@ -16,6 +17,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
 // Menú público de vidriera — /m/:tenantSlug/:branchCode. Sin login.
 @Component({
   selector: 'app-menu-public-page',
+  imports: [ScreenHelp],
   template: `
     <div class="wrap">
       @if (loading()) {
@@ -26,6 +28,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
         <header>
           <h1>{{ d.branch.name }}</h1>
         </header>
+        <app-screen-help id="cliente-menu" />
         @for (menu of d.menus; track menu.code) {
           @for (cat of menu.categories; track cat.code) {
             <section>

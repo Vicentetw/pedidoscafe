@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Register { id: number; code: string; name: string; }
@@ -16,9 +17,10 @@ interface SessionDetail {
 // cobra mesas): acá se administra el arqueo. /admin/cajas.
 @Component({
   selector: 'app-cash-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Cajas físicas</h1>
+    <app-screen-help id="admin-cajas" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

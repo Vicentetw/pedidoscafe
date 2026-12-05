@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Tenant {
   id: number;
@@ -19,9 +20,10 @@ interface Tenant {
 // pedido. Sin elegir una, esas páginas van a fallar con "indicá la empresa".
 @Component({
   selector: 'app-tenants-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Empresas</h1>
+    <app-screen-help id="platform-empresas" />
     <p class="muted">Sólo el operador de la plataforma. Elegí una empresa para poder ver/editar sus datos en el resto del panel.</p>
 
     @if (selected(); as t) {

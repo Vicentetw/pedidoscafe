@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; }
@@ -23,18 +24,10 @@ const STATUS_LABEL: Record<string, string> = {
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
 @Component({
   selector: 'app-payments-page',
-  imports: [FormsModule, RouterLink],
+  imports: [ScreenHelp, FormsModule, RouterLink],
   template: `
     <h1>Caja</h1>
-    <details class="help">
-      <summary>¿Cómo se cobra?</summary>
-      <ol>
-        <li>Al empezar el turno, abrí una caja en <strong>Cajas</strong> con el cambio inicial. Sin caja abierta no se puede cobrar en efectivo.</li>
-        <li>Elegí la mesa en <strong>Mesas abiertas</strong>: vas a ver el total, lo pagado y lo que falta.</li>
-        <li>Cobrá toda la mesa, a cada persona por separado, o dividí en partes iguales. Si te entregan de más, el sistema te calcula el vuelto.</li>
-        <li>Cada cobro en efectivo se suma a la caja abierta; al cerrarla, el sistema compara lo contado con lo esperado.</li>
-      </ol>
-    </details>
+    <app-screen-help id="admin-caja" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

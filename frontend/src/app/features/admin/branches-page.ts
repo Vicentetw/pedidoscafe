@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch {
   id: number;
@@ -13,9 +14,10 @@ interface Branch {
 
 @Component({
   selector: 'app-branches-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Sucursales</h1>
+    <app-screen-help id="admin-sucursales" />
 
     @if (loading()) {
       <p class="muted">Cargando…</p>

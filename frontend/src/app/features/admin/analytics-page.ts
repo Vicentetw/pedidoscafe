@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Summary {
@@ -16,9 +17,10 @@ interface DailyRow { date: string; ordersCount: number; net: string; avgTicket: 
 // /admin/analitica.
 @Component({
   selector: 'app-analytics-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Analítica</h1>
+    <app-screen-help id="admin-analitica" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

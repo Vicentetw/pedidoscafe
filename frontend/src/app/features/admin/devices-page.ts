@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Device { id: number; branch_id: number; code: string; kind: string; status: string; }
@@ -11,9 +12,10 @@ interface Device { id: number; branch_id: number; code: string; kind: string; st
 // (order-entry), no acá. /admin/dispositivos.
 @Component({
   selector: 'app-devices-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Dispositivos</h1>
+    <app-screen-help id="admin-dispositivos" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

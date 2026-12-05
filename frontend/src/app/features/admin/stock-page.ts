@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Ingredient { id: number; code: string; name: string; unit: string; is_tracked: boolean; }
@@ -10,9 +11,10 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
 
 @Component({
   selector: 'app-stock-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Stock</h1>
+    <app-screen-help id="admin-stock" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

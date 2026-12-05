@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Customer {
   id: number; name: string; phone: string | null; email: string | null;
@@ -17,9 +18,10 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
 // crm:manage (sólo dueño/admin). /admin/clientes.
 @Component({
   selector: 'app-crm-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Clientes</h1>
+    <app-screen-help id="admin-clientes" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

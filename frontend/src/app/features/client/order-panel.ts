@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
 import { ProductSheet, SheetProduct } from './product-sheet';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
@@ -16,8 +17,9 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [FormsModule, ProductSheet],
+  imports: [ScreenHelp, FormsModule, ProductSheet],
   template: `
+    <app-screen-help id="cliente-mesa" />
     @if (visibleMine().length || orders()?.someoneElseOrdering?.length) {
       <div class="card">
         <h3>Mis pedidos</h3>

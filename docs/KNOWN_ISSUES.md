@@ -48,7 +48,7 @@ Criterio del dueño: que fluya — el personal se concentra en el cliente; ningu
 - A2 (código) Dos comensales pueden iniciar a la vez "pagar toda la mesa" por MP (no se mira si hay otro PENDING); si pagan los dos, el excedente queda como devolución pendiente (congeladas).
 - A3 (código) Si en un submit la receta reserva bien y falla el stock simple, el pedido pasa a REJECTED_STOCK sin liberar la reserva de ingredientes; al reenviar reserva de nuevo.
 - ~~A4 `chargeOrder` cobraba un DRAFT o un CANCELLED~~ Corregido 2026-12-05 (`feat/cobro-mostrador`). Sigue: un agregado del mozo a un pedido de mostrador ya pagado no se puede cobrar ("ya está pagado").
-- A5 (código, ahora alcanzable desde Mostrador) Si se genera el QR de MP de un pedido de mostrador y después se cobra en efectivo ("Cobrar de otra forma"), y el cliente igual paga el QR, el webhook aprueba sin mirar que el pedido ya estaba PAID: queda cobrado dos veces sin aviso. En mesas el excedente se registra como devolución pendiente; en mostrador no.
+- ~~A5~~ Corregido 2026-12-05: queda como devolución pendiente. Detalle original: Si se genera el QR de MP de un pedido de mostrador y después se cobra en efectivo ("Cobrar de otra forma"), y el cliente igual paga el QR, el webhook aprueba sin mirar que el pedido ya estaba PAID: queda cobrado dos veces sin aviso. En mesas el excedente se registra como devolución pendiente; en mostrador no.
 
 ## Para el punto 8
 - ~~Interceptor del frontend pisa el Bearer del comensal con el de Firebase~~ Corregido 2026-12-04 (`fix/bearer-comensal`).

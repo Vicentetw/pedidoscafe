@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { CounterCharge } from './counter-charge';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Pending { id: number; public_id: string; status: string; total: string; currency: string; created_at: string; }
@@ -14,9 +15,10 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
 // quedan sin cobrar se listan en "Por cobrar" (en vivo) para retomarlos.
 @Component({
   selector: 'app-order-entry',
-  imports: [FormsModule, CounterCharge],
+  imports: [ScreenHelp, FormsModule, CounterCharge],
   template: `
     <h1>Mostrador</h1>
+    <app-screen-help id="staff-mostrador" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">

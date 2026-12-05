@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Promotion {
   id: number; code: string; name: string; type: string; value: string | null;
@@ -16,9 +17,10 @@ interface Promotion {
 // /admin/promociones.
 @Component({
   selector: 'app-promotions-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Promociones</h1>
+    <app-screen-help id="admin-promociones" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

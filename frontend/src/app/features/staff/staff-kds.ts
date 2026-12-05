@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { environment } from '../../../environments/environment';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; name: string; }
 interface Station { id: number; name: string; type: string; }
@@ -15,9 +16,10 @@ interface Ticket {
 
 @Component({
   selector: 'app-staff-kds',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Cocina</h1>
+    <app-screen-help id="staff-cocina" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">

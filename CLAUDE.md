@@ -14,4 +14,5 @@ Contrastá la documentación con el código y `git status`/`git log` antes de co
 - No tocar producción ni datos reales. No correr tests con el `.env` real: crean usuarios en Firebase `restiapedidos` (producción). Ver `docs/TESTING_STRATEGY.md`.
 - Una falla por vez: reproducir con test que falle → causa raíz → propuesta → cambio mínimo → suite completa → informe. Esperar autorización entre fallas.
 - Sin refactors no pedidos. Todo comportamiento existente es contrato.
+- Toda pantalla lleva tutorial: al crear o cambiar una, actualizá su texto en `frontend/src/app/core/help/tutorials.ts` en el mismo cambio.
 - Al terminar: actualizar `docs/CHANGELOG.md`, `docs/KNOWN_ISSUES.md`, `docs/AGENT_HANDOFF.md` y la sección que corresponda de `docs/SYSTEM_MAP.md` (ver su §14). Si cambia algo del despliegue, también `DEPLOY.md`.

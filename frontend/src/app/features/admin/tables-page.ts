@@ -5,6 +5,7 @@ import * as QRCode from 'qrcode';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Branch { id: number; code: string; name: string; }
 interface Table {
@@ -25,9 +26,10 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
 // esto, el token opaco es todo lo que necesita el código QR.
 @Component({
   selector: 'app-tables-page',
-  imports: [FormsModule, RouterLink, SessionOrderDetail],
+  imports: [ScreenHelp, FormsModule, RouterLink, SessionOrderDetail],
   template: `
     <h1>Mesas</h1>
+    <app-screen-help id="admin-mesas" />
     @if (error()) { <p class="err">{{ error() }}</p> }
 
     <div class="card">

@@ -1,12 +1,14 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 @Component({
   selector: 'app-admin-home',
-  imports: [RouterLink],
+  imports: [ScreenHelp, RouterLink],
   template: `
     <h1>Inicio</h1>
+    <app-screen-help id="admin-inicio" />
     <div class="card">
       <p>Hola, <strong>{{ profile()?.displayName || profile()?.email }}</strong>.</p>
 

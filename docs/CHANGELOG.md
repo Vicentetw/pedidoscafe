@@ -2,7 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-05 — cobro en Mostrador (rama `feat/cobro-mostrador`)
+## 2026-12-05 — cobro en Mostrador + tutorial en todas las pantallas (rama `feat/cobro-mostrador`)
+- **Tutoriales:** pedido del dueño, "todo debe tener tutorial". Nuevo `core/help/` (`tutorials.ts` con los textos, `screen-help.ts` el componente). 21 pantallas con su paso a paso (personal, administración, plataforma y comensal); se abre solo la primera vez y queda plegado tras "Entendido". Reemplaza la ayuda suelta de Caja. Regla nueva en `CLAUDE.md` y `SYSTEM_MAP.md` §14.
+- **A5 corregido:** si Mercado Pago aprueba un pedido de mostrador que ya estaba cobrado (p. ej. en efectivo después de generar el QR), el pago queda registrado y además una devolución PENDING por el total, visible en Caja → Conciliación. No se devuelve nada automáticamente ni se suman puntos dos veces. Test en `payments-flow.test.js`. Suite 347/347.
 - **Mostrador:** al enviar a cocina aparece "Cobrar" con dos botones grandes: 💵 Efectivo (campo "Paga con" y vuelto; elige caja si hay varias) y 📱 Mercado Pago (QR del link de pago para que el cliente escanee, "Abrir link de pago" y "Ya pagó, verificar"; se marca solo cuando llega la aprobación por el canal en vivo). Lista "Por cobrar" de la sucursal (pedidos de mostrador confirmados sin cobrar), en vivo, para retomar uno. Sin caja abierta: el error ofrece "Abrir una caja" o "Pedile al encargado" + "Ya la abrí". Nuevo `staff/counter-charge.ts`.
 - **A4 corregido:** `chargeOrder` rechaza un pedido sin confirmar (`ORDER_NOT_CONFIRMED`: DRAFT, SUBMITTED, VALIDATING_STOCK, REJECTED_STOCK) y uno cancelado (`ORDER_CANCELLED`). Test en `payments-flow.test.js`. Suite 346/346. Pantalla verificada en Chrome headless a 390 px con API simulada.
 

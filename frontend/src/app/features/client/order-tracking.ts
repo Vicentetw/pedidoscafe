@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Api } from '../../core/api';
 import { environment } from '../../../environments/environment';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Status { status: string; channel: string; branchName: string | null; deviceCode: string | null; readyAt: string | null; }
 
@@ -18,6 +19,7 @@ const STEPS = ['CONFIRMED', 'PREPARING', 'READY'];
 // única credencial — mismo criterio que un código QR de mesa.
 @Component({
   selector: 'app-order-tracking',
+  imports: [ScreenHelp],
   template: `
     <div class="wrap">
       @if (error()) {
@@ -37,6 +39,7 @@ const STEPS = ['CONFIRMED', 'PREPARING', 'READY'];
             <div class="step" [class.done]="stepIndex(s.status) >= $index" [class.current]="stepIndex(s.status) === $index"></div>
           }
         </div>
+        <app-screen-help id="cliente-seguimiento" />
       } @else {
         <p class="muted center">Cargando…</p>
       }

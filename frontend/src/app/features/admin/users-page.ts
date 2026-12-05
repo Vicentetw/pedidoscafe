@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { ScreenHelp } from '../../core/help/screen-help';
 
 interface UserRole { roleId: number; code: string; name: string; branchId: number | null; }
 interface UserRow {
@@ -22,9 +23,10 @@ interface Branch { id: number; name: string; }
 // puede, para no mostrar opciones que después fallan.
 @Component({
   selector: 'app-users-page',
-  imports: [FormsModule],
+  imports: [ScreenHelp, FormsModule],
   template: `
     <h1>Personal</h1>
+    <app-screen-help id="admin-personal" />
 
     @if (canManage()) {
       <div class="card invite">
