@@ -14,20 +14,25 @@ const tablesRepo = require('../src/modules/tables/tables.repository');
 
 const { ok: RUN, skip: SKIP } = integrationEnv();
 const T = 998955;
+const T_OTRA = 998954; // otra empresa: no debe enterarse de nada de T
 const UID_MOZO = 'test-vivo-mozo';
 const UID_ENC = 'test-vivo-enc';
 const UID_SUPER = 'test-vivo-super';
+const UID_OTRA = 'test-vivo-otra';
 let srv;
 let mozoH;
 let encH;
 let superH;
+let otraH;
 const ctx = {};
 
 before(async () => {
   if (!RUN) return;
   srv = await startTestServer();
   await resetTenant(T);
+  await resetTenant(T_OTRA);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'En vivo', 'en-vivo-test']);
+  await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T_OTRA, 'Otra', 'en-vivo-otra-test']);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [T, 'centro', 'Centro']);
   ctx.branchId = b.insertId;
   const [m] = await db.query('INSERT INTO menus (tenant_id, branch_id, code, name) VALUES (?, NULL, ?, ?)', [T, 'ppal', 'Principal']);
@@ -39,16 +44,20 @@ before(async () => {
   ctx.table1 = t1.insertId;
   ctx.qr1 = await tablesRepo.createQrToken(T, ctx.branchId, t1.insertId);
   ctx.qr2 = await tablesRepo.createQrToken(T, ctx.branchId, t2.insertId);
+  const [t3] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'V3']);
+  ctx.qr3 = await tablesRepo.createQrToken(T, ctx.branchId, t3.insertId);
   mozoH = await getTestAuthHeaders(UID_MOZO, { isSuperadmin: false, tenantId: T, roleCodes: ['mozo'] });
   encH = await getTestAuthHeaders(UID_ENC, { isSuperadmin: false, tenantId: T, roleCodes: ['encargado'] });
   superH = await getTestAuthHeaders(UID_SUPER, { isSuperadmin: true });
+  otraH = await getTestAuthHeaders(UID_OTRA, { isSuperadmin: false, tenantId: T_OTRA, roleCodes: ['encargado'] });
 });
 
 after(async () => {
   if (!RUN) return;
   for (const s of ctx.streams ?? []) s.close();
-  for (const u of [UID_MOZO, UID_ENC, UID_SUPER]) await deleteTestUser(u).catch(() => {});
+  for (const u of [UID_MOZO, UID_ENC, UID_SUPER, UID_OTRA]) await deleteTestUser(u).catch(() => {});
   await resetTenant(T);
+  await resetTenant(T_OTRA);
   if (srv) await srv.close();
   await closeDb();
 });
@@ -163,14 +172,25 @@ test('el comensal se entera en vivo de lo que hace el personal y del cierre', { 
   assert.ok(closed.data.sessionId, 'trae el id público de la mesa');
 });
 
-test('el superadmin con empresa elegida recibe los eventos en vivo', { skip: SKIP }, async () => {
+test('el superadmin con empresa elegida recibe los eventos en vivo; otra empresa no se entera de nada', { skip: SKIP }, async () => {
   const live = await listen(`/api/stream?tenantId=${T}`, superH);
+  // personal de OTRA empresa que intenta escuchar a T por la query: se ignora,
+  // escucha sólo la suya (sale del login, no de la URL)
+  const otra = await listen(`/api/stream?tenantId=${T}&branchId=${ctx.branchId}`, otraH);
+  const otraPlain = await listen('/api/stream', otraH);
+  // un comensal de OTRA mesa de T tampoco recibe lo de esta mesa
+  const vecinoTok = (await scan(ctx.qr3, 'Eli')).token;
+  const vecino = await listen(`/api/session/stream?access_token=${encodeURIComponent(vecinoTok)}`);
   const tok = (await scan(ctx.qr2, 'Dani')).token;
   const o = await (await guest(tok, 'POST', '/api/session/orders', {})).json();
   await guest(tok, 'POST', `/api/session/orders/${o.id}/items`, { productCode: 'latte', qty: 1 });
   await guest(tok, 'POST', `/api/session/orders/${o.id}/submit`);
   await live.waitFor('order_confirmed');
   await live.waitFor('ticket_new');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(otra.events, [], 'otra empresa no recibe eventos de T');
+  assert.deepEqual(otraPlain.events, [], 'otra empresa no recibe eventos de T');
+  assert.ok(!vecino.events.some((e) => e.event === 'order_confirmed'), 'el comensal de otra mesa no ve el pedido');
 
   // sin empresa elegida, un aviso claro en vez de un stream mudo
   const none = await fetch(`${srv.baseUrl}/api/stream`, { headers: superH });
