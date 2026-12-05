@@ -174,7 +174,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'cliente-mesa': {
     title: '¿Cómo pido?',
     steps: [
-      'En el menú tocá <strong>Elegir</strong> en lo que quieras. En <strong>Mis pedidos</strong> ajustás cantidades con + y −.',
+      'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños). En <strong>Mis pedidos</strong> ajustás cantidades con + y −.',
       'Cuando está todo, tocá <strong>Revisar y confirmar</strong>: recién ahí va a la cocina.',
       'Vas a ver cuando tu pedido está "Preparando" y "Listo". Podés pedir más cuando quieras.',
       'Para pagar con Mercado Pago: <strong>Pagar mi parte</strong> o <strong>Pagar todo</strong>. En efectivo, pedile la cuenta al personal.',
