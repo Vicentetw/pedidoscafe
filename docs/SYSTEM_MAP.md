@@ -1,6 +1,6 @@
 # Mapa completo del sistema
 
-> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado contra el código el 2026-12-03 (commit `b885faf`).
+> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado contra el código el 2026-12-05 (commit `97d1fd8`).
 > El estado del trabajo en curso está en `AGENT_HANDOFF.md`; los bugs conocidos, en `KNOWN_ISSUES.md`.
 > **Regla:** quien cambie una ruta, tabla, setting, job, evento, permiso o pantalla actualiza la sección correspondiente de este archivo **en el mismo commit**. Ver §14.
 
@@ -352,6 +352,11 @@ CREATED ─► PENDING ─► APPROVED ─► SETTLED ─► (PARTIALLY_)REFUNDE
 4. Llega el webhook, o alguien toca "Verificar pago" (`check-mp-status`).
 5. `applyMpPaymentUpdate` vuelve a consultar el pago en MP y aplica la transición correspondiente.
 
+**Mostrador (pedido sin mesa, `chargeOrder`):**
+1. Sólo pedidos confirmados (no DRAFT/SUBMITTED/VALIDATING_STOCK/REJECTED_STOCK → `ORDER_NOT_CONFIRMED`) y no cancelados (`ORDER_CANCELLED`); uno ya PAID → `ALREADY_PAID`.
+2. Efectivo: aprobado en el acto, movimiento de caja, pedido PAID, puntos de fidelización.
+3. MP: PENDING + link de pago (la pantalla lo muestra como QR). Si al aprobarse el pedido ya estaba PAID por otro medio, el pago queda registrado y se crea una devolución `PENDING` por el total (A5), sin puntos.
+
 **Invariante:** lo pagado nunca supera el total. Un excedente queda como devolución `PENDING`.
 
 `getReconciliation` reúne pagos pendientes, diferencias, caja y mesas colgadas.
@@ -421,12 +426,12 @@ Además están `/login` (email y contraseña, o Google; recuperar contraseña) y
 **Piezas centrales de `core/`:**
 - `auth.ts`: Firebase Web SDK.
 - `auth-interceptor.ts`: agrega el Bearer de Firebase y el `?tenantId` del superadmin a toda llamada al backend. No pisa un `Authorization` que la request ya trae (el pase de la mesa del comensal; corregido 2026-12-04).
-- `order-alerts.ts` (servicio global): avisos de pedidos nuevos. Sondea cada 15 s `GET /api/orders?status=QUEUED` de la sucursal por defecto o de toda la empresa si no hay (superadmin con empresa elegida, dueño). Compara por id; la primera vuelta no avisa. Aviso: modal en el shell, sonido generado (WebAudio, se habilita con el primer toque), vibración, "(n) 🔔" en el título y Notification del navegador si la pestaña está oculta y el usuario tocó "Activar avisos de pedidos". Requiere `orders:view` (mozo, cocina y barra lo tienen). Sin push al celular todavía.
+- `order-alerts.ts` (servicio global): avisos de pedidos nuevos. Se dispara al instante con `order_confirmed` del canal en vivo (`live-events.ts`) y, de respaldo, sondea cada 30 s `GET /api/orders?status=QUEUED` de la sucursal por defecto o de toda la empresa si no hay (superadmin con empresa elegida, dueño). Compara por id; la primera vuelta no avisa. Aviso: modal en el shell, sonido generado (WebAudio, se habilita con el primer toque), vibración, "(n) 🔔" en el título y Notification del navegador si la pestaña está oculta y el usuario tocó "Activar avisos de pedidos". Requiere `orders:view` (mozo, cocina y barra lo tienen). Sin push al celular todavía.
 - `shell/shell.ts`: menú lateral con secciones (`section`): en /admin, "Trabajo" (Salón, Cocina, Mostrador → /staff/*, por permiso) y "Administración"; en /staff, "Administración" (→ /admin/inicio) si tiene algún permiso de gestión (`anyPermission`).
 - `help/tutorials.ts` + `help/screen-help.ts`: tutorial de cada pantalla (`<app-screen-help id="…">` debajo del título). Todos los textos en `TUTORIALS`. Se abre solo la primera vez por navegador (`localStorage help-seen:<id>`); con "Entendido" queda plegado como "❓ ¿Cómo se usa…?". Las piezas internas (composer del mozo, cobro de mostrador, ficha del producto, recorte de foto) usan el tutorial de su pantalla.
 - `current-user.ts`: llama a `/users/me` y trae los permisos.
 - `permission-guard.ts`.
-- `table-session.ts`: guarda el JWT del comensal en localStorage por mesa. **Su SSE sólo escucha `participant_joined`, `order_mode_changed` y `session_closed`.** Por eso el estado del pedido no se actualiza solo para el comensal, aunque el backend sí publica `order_status`, `order_confirmed` y `balance_updated`.
+- `table-session.ts`: guarda el JWT del comensal en localStorage por mesa. Su SSE escucha todos los eventos de la mesa (participantes, modo, `order_*`, `balance_updated`, `session_closed`, disponibilidad del menú) y sube `liveTick`; `order-panel.ts` recarga pedidos y saldo con cada cambio (desde 2026-12-04).
 
 **Builds** (`environment.*.ts`):
 - `environment.ts`, producción: `backendUrl` = `https://pedidoscafe.onrender.com`.
@@ -497,7 +502,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 **SSE (`http/sse.js`, en memoria):**
 - `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, payments, menu y stock. El superadmin escucha la empresa elegida (`?tenantId=`); sin empresa, 400 `TENANT_REQUIRED`.
-- Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Cocina y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
+- Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Cocina, Mostrador ("Por cobrar" y el cobro por MP) y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
 - Frontend del comensal: `core/table-session.ts openStream` sube `liveTick` con cada evento de su mesa; `order-panel.ts` recarga pedidos y saldo.
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
