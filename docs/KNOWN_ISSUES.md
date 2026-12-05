@@ -41,13 +41,14 @@ Criterio del dueño: que fluya — el personal se concentra en el cliente; ningu
 - T2 (código) Un pago de MercadoPago PENDING nunca vence; `payments_in_flight` impide para siempre el cierre automático de esa mesa, aunque la paguen en efectivo.
 - T3 (código) El cierre forzado no cancela ni saca de cocina los pedidos de la mesa: siguen en el tablero hasta entregarlos.
 - T4 (código) Cancelar o modificar cualquier pedido pone la mesa en "Pide la cuenta" (`syncSessionStatus` empuja OPEN/SERVING → BILL_REQUESTED) aunque nadie la pidió. El comensal no tiene botón de pedir la cuenta.
-- Ya anotados que traban: sin pantalla de cobro de mostrador; token del comensal de 2 h en Render. (Resueltos el 2026-12-04: el mozo carga pedido de mesa; todos ven los cambios en vivo.)
+- Ya anotados que traban: ~~sin pantalla de cobro de mostrador~~ (hecha 2026-12-05); token del comensal de 2 h en Render. (Resueltos el 2026-12-04: el mozo carga pedido de mesa; todos ven los cambios en vivo.)
 
 **Agujeros de dinero/stock:**
 - A1 (reproducido) Un pedido con dos tickets (agregado del mozo, o varias estaciones) queda en QUEUED mientras uno siga en cola (`advanceTicket` usa el ticket menos avanzado). Con el primer ticket ya ENTREGADO, el comensal canceló todo: 200, mesa en $0. Por la misma razón el mozo puede quitar/cambiar ítems de un ticket ya en preparación.
 - A2 (código) Dos comensales pueden iniciar a la vez "pagar toda la mesa" por MP (no se mira si hay otro PENDING); si pagan los dos, el excedente queda como devolución pendiente (congeladas).
 - A3 (código) Si en un submit la receta reserva bien y falla el stock simple, el pedido pasa a REJECTED_STOCK sin liberar la reserva de ingredientes; al reenviar reserva de nuevo.
-- A4 (código, latente: no hay UI) `chargeOrder` no mira el estado: cobra un DRAFT (que se sigue editando) o un CANCELLED; un agregado del mozo a un pedido de mostrador ya pagado no se puede cobrar ("ya está pagado").
+- ~~A4 `chargeOrder` cobraba un DRAFT o un CANCELLED~~ Corregido 2026-12-05 (`feat/cobro-mostrador`). Sigue: un agregado del mozo a un pedido de mostrador ya pagado no se puede cobrar ("ya está pagado").
+- A5 (código, ahora alcanzable desde Mostrador) Si se genera el QR de MP de un pedido de mostrador y después se cobra en efectivo ("Cobrar de otra forma"), y el cliente igual paga el QR, el webhook aprueba sin mirar que el pedido ya estaba PAID: queda cobrado dos veces sin aviso. En mesas el excedente se registra como devolución pendiente; en mostrador no.
 
 ## Para el punto 8
 - ~~Interceptor del frontend pisa el Bearer del comensal con el de Firebase~~ Corregido 2026-12-04 (`fix/bearer-comensal`).
@@ -71,7 +72,7 @@ Criterio del dueño: que fluya — el personal se concentra en el cliente; ningu
 - Mesas (2A, rama `wip/mesas-autocierre`): resuelto que el próximo cliente entre a una cuenta vieja con saldo; una mesa abierta SIN saldo y con actividad reciente sigue aceptando a quien escanee (contrato de mesa compartida).
 
 ## Vistos durante la falla 4 (no corregidos)
-- No hay pantalla para cobrar pedidos de mostrador (`POST /payments/orders/:id/charge` existe, ninguna UI lo llama).
+- ~~No hay pantalla para cobrar pedidos de mostrador~~ Hecha 2026-12-05 (`staff/counter-charge.ts`).
 - Un mozo con `staff.mozo_can_charge` no tiene `cash:view`: no ve las cajas; con una sola abierta funciona, con varias no puede elegir.
 
 ## Vistos durante la falla 8 (no corregidos)

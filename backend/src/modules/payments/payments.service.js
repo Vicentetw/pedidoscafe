@@ -303,6 +303,12 @@ async function chargeOrder(tenantId, orderId, input, actor) {
     if (!order) throw new NotFoundError('Ese pedido no existe.');
     if (order.session_id) throw new ValidationError('Ese pedido pertenece a una mesa; cobralo desde ahí.');
     if (order.payment_status === 'PAID') throw new ConflictError('Ese pedido ya está pagado.', { code: 'ALREADY_PAID' });
+    // A4: un DRAFT se puede seguir editando después de pagado; uno cancelado
+    // no se cobra. El mensaje dice qué hacer.
+    if (order.status === 'CANCELLED') throw new ConflictError('Ese pedido está cancelado; no se cobra.', { code: 'ORDER_CANCELLED' });
+    if (['DRAFT', 'SUBMITTED', 'VALIDATING_STOCK', 'REJECTED_STOCK'].includes(order.status)) {
+      throw new ConflictError('Primero confirmá el pedido (Enviar a cocina) y después cobralo.', { code: 'ORDER_NOT_CONFIRMED' });
+    }
 
     const amountCents = toCents(order.total);
     if (amountCents <= 0) throw new ValidationError('El pedido no tiene ítems.');

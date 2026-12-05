@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-05 — cobro en Mostrador (rama `feat/cobro-mostrador`)
+- **Mostrador:** al enviar a cocina aparece "Cobrar" con dos botones grandes: 💵 Efectivo (campo "Paga con" y vuelto; elige caja si hay varias) y 📱 Mercado Pago (QR del link de pago para que el cliente escanee, "Abrir link de pago" y "Ya pagó, verificar"; se marca solo cuando llega la aprobación por el canal en vivo). Lista "Por cobrar" de la sucursal (pedidos de mostrador confirmados sin cobrar), en vivo, para retomar uno. Sin caja abierta: el error ofrece "Abrir una caja" o "Pedile al encargado" + "Ya la abrí". Nuevo `staff/counter-charge.ts`.
+- **A4 corregido:** `chargeOrder` rechaza un pedido sin confirmar (`ORDER_NOT_CONFIRMED`: DRAFT, SUBMITTED, VALIDATING_STOCK, REJECTED_STOCK) y uno cancelado (`ORDER_CANCELLED`). Test en `payments-flow.test.js`. Suite 346/346. Pantalla verificada en Chrome headless a 390 px con API simulada.
+
 ## 2026-12-04 — el mozo carga pedidos de mesa + todo en vivo (rama `feat/mozo-pedido-mesa`)
 - **Salón:** "+ Abrir mesa" (grilla de mesas libres; abre y pasa directo a cargar) y "+ Nuevo pedido para esta mesa". Nuevo `staff/table-order-composer.ts`: buscador, +/− de 44 px, total y "Enviar a cocina" fijos abajo. Cada toque se guarda como borrador; si se cierra sin enviar, queda "Sin confirmar" con "Seguir cargando". Sin stock: el error aparece ahí mismo para corregir. Los pedidos del mozo quedan a nombre de la mesa ("Cargado por el personal"); si después alguien escanea el QR entra a esa misma mesa. Usa endpoints que ya existían.
 - **En vivo para todos:** nuevo `core/live-events.ts` (un canal SSE por pestaña con el token de Firebase vía `fetch`, reconexión con espera creciente). Mesas, el detalle de la mesa, Cocina y los avisos se actualizan al instante; el sondeo queda como respaldo cada 30 s (antes 8 s, y Mesas no se refrescaba con una mesa abierta). El comensal recarga pedidos y saldo con cada evento de su mesa.

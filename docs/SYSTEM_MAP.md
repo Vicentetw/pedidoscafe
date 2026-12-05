@@ -212,7 +212,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
   - POST `/sessions/:sid/split-equal`;
-  - POST `/orders/:oid/charge` (mostrador; hoy ninguna pantalla lo llama);
+  - POST `/orders/:oid/charge` (mostrador; lo usa `staff/counter-charge.ts` desde Mostrador; sólo pedidos confirmados y no cancelados);
   - POST `/:id/check-mp-status`;
   - POST `/:id/refund` [payments:refund]: **congelado por decisión del dueño, no tocar**.
 - **Comensal:** GET `/balance` y POST `/`, que paga con MP y devuelve `checkoutUrl`.
@@ -395,7 +395,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 | Ruta | Componente | Permiso |
 |---|---|---|
 | `mesas` | `staff/staff-tables.ts` (+ `shared/session-order-detail.ts`) | tables:view |
-| `mostrador` | `staff/order-entry.ts` | orders:create |
+| `mostrador` | `staff/order-entry.ts` (+ `counter-charge.ts`: cobro efectivo/MP y lista "Por cobrar", con payments:charge) | orders:create |
 | `cocina` | `staff/staff-kds.ts` | kitchen:view |
 | `caja` | `admin/payments-page.ts` | payments:view (el mozo lo ve con `staff.mozo_can_charge`) |
 

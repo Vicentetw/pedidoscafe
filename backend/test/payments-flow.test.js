@@ -200,6 +200,29 @@ test('cobro de un pedido de mostrador (sin mesa): efectivo lo paga directo, no s
   );
 });
 
+// A4 (KNOWN_ISSUES "Recorrido del pedido"): no se cobra un pedido que
+// todavía se está armando (DRAFT: se podría seguir editando después de
+// pagado) ni uno cancelado. Mensaje que dice qué hacer.
+test('mostrador: no se cobra un pedido sin confirmar ni uno cancelado', async () => {
+  const draft = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, { kind: 'staff', actorId: null });
+  await orderSvc.addItem(T, draft.id, { productCode: 'cafe', qty: 1 }, { kind: 'staff' });
+  await assert.rejects(
+    () => paySvc.chargeOrder(T, draft.id, { provider: 'CASH' }, staff),
+    (err) => { assert.equal(err.code, 'ORDER_NOT_CONFIRMED'); return true; }
+  );
+
+  const cancelled = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, { kind: 'staff', actorId: null });
+  await orderSvc.addItem(T, cancelled.id, { productCode: 'cafe', qty: 1 }, { kind: 'staff' });
+  await orderSvc.submitOrder(T, cancelled.id, { kind: 'staff', actorId: null });
+  await orderSvc.cancelOrder(T, cancelled.id, { reason: 'se fue' }, { kind: 'staff', actorId: null });
+  await assert.rejects(
+    () => paySvc.chargeOrder(T, cancelled.id, { provider: 'CASH' }, staff),
+    (err) => { assert.equal(err.code, 'ORDER_CANCELLED'); return true; }
+  );
+  const [[{ n }]] = await db.query('SELECT COUNT(*) n FROM payments WHERE tenant_id = ? AND order_id IN (?, ?)', [T, draft.id, cancelled.id]);
+  assert.equal(n, 0, 'no queda ningún cobro registrado');
+});
+
 test('el comensal SÓLO puede pagar online — sin MP_ACCESS_TOKEN configurado, el intento falla con MP_NOT_CONFIGURED (nunca CASH)', async () => {
   const table = await freshTable('GUEST');
   const j = await tablesSvc.startSession(table.qr, { displayName: 'Guest' }, {});
