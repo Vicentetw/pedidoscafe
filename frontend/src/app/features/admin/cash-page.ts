@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Register { id: number; code: string; name: string; }
@@ -23,12 +24,14 @@ interface SessionDetail {
     <app-screen-help id="admin-cajas" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
-    <div class="card">
-      <label>Sucursal</label>
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
-    </div>
+    @if (branches().length > 1) {
+      <div class="card">
+        <label>Sucursal</label>
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      </div>
+    }
 
     <div class="cols">
       <div class="card">
@@ -122,13 +125,14 @@ export class CashPage implements OnInit {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
   }
   private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
 
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.detail.set(null);
     this.load();

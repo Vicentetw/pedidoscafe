@@ -2,6 +2,8 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { CurrentUserService } from '../../core/current-user';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Summary {
@@ -25,9 +27,11 @@ interface DailyRow { date: string; ordersCount: number; net: string; avgTicket: 
 
     <div class="card">
       <div class="row">
-        <select [(ngModel)]="branchId" (ngModelChange)="load()">
-          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-        </select>
+        @if (branches().length > 1) {
+          <select [(ngModel)]="branchId" (ngModelChange)="onBranch($event)">
+            @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+          </select>
+        }
         <input type="date" [(ngModel)]="from" (ngModelChange)="load()" />
         <span class="muted">a</span>
         <input type="date" [(ngModel)]="to" (ngModelChange)="load()" />
@@ -86,6 +90,8 @@ interface DailyRow { date: string; ordersCount: number; net: string; avgTicket: 
 export class AnalyticsPage implements OnInit {
   private readonly api = inject(Api);
 
+  private readonly currentUser = inject(CurrentUserService);
+  onBranch(id: number) { rememberBranch(this.currentUser, id); this.load(); }
   readonly branches = signal<Branch[]>([]);
   readonly summary = signal<Summary | null>(null);
   readonly topProducts = signal<TopProduct[]>([]);
@@ -98,7 +104,7 @@ export class AnalyticsPage implements OnInit {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) { this.branchId = r.data[0].id; this.load(); } },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) { this.branchId = id; this.load(); } },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
   }

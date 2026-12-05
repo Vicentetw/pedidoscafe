@@ -47,6 +47,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para cobrar en efectivo, abrí una caja en <strong>Cajas</strong> al empezar el turno.',
       'Para trabajar en el día a día, usá los accesos de abajo o la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador. Sólo ves lo que tu rol puede abrir.',
       'Tu equipo no pasa por acá: al entrar, el mozo va directo al Salón, la cocina a Cocina y el cajero al Mostrador.',
+      'Con una sola sucursal no vas a ver el selector de sucursal: todo trabaja sobre esa. Con varias, cada pantalla arranca en la última que elegiste.',
     ],
   },
   'admin-sucursales': {
@@ -69,7 +70,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-mesas': {
     title: '¿Cómo se configuran las mesas?',
     steps: [
-      'Elegí la sucursal y agregá cada mesa con su <strong>código</strong> (el número que ve el cliente) y los lugares.',
+      'Si tenés más de una sucursal, elegila arriba. Agregá cada mesa con su <strong>código</strong> (el número que ve el cliente) y los lugares.',
       'Tocá <strong>Imprimir para la mesa</strong> para sacar el QR. El cliente lo escanea y pide desde su celular.',
       'Si un QR se filtró o lo quieren cambiar, tocá <strong>Rotar</strong>: el viejo deja de andar y hay que imprimir el nuevo.',
       'En <strong>Mesas abiertas</strong> ves las que están en uso. <strong>Cerrar</strong> pide que estén pagadas; <strong>Cierre forzado</strong> cierra igual y pide un motivo.',
@@ -78,7 +79,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-stock': {
     title: '¿Cómo se lleva el stock?',
     steps: [
-      'Elegí la sucursal. En <strong>Existencias</strong> ves cuánto queda de cada producto.',
+      'Si tenés más de una sucursal, elegila arriba. En <strong>Existencias</strong> ves cuánto queda de cada producto.',
       'Para corregir una cantidad (llegó mercadería, se rompió algo), escribí el <strong>nuevo total</strong> y el motivo, y tocá <strong>Ajustar</strong>.',
       'En <strong>Ingredientes</strong> cargás los insumos; si el producto tiene receta, al venderlo se descuentan solos.',
       'En <strong>Últimos movimientos</strong> ves quién cambió qué y por qué.',
@@ -132,7 +133,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-analitica': {
     title: '¿Qué muestra Analítica?',
     steps: [
-      'Elegí la sucursal y las fechas (desde / hasta).',
+      'Elegí las fechas (desde / hasta) y, si tenés más de una, la sucursal.',
       'Arriba ves las ventas (bruto y neto), descuentos, devoluciones, cantidad de pedidos, ticket promedio, clientes y minutos de preparación.',
       '<strong>Top productos</strong>: lo que más se vende. <strong>Por día</strong>: cómo fueron las ventas cada día.',
     ],

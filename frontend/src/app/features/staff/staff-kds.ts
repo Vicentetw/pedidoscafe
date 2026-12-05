@@ -4,6 +4,8 @@ import { Api } from '../../core/api';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { environment } from '../../../environments/environment';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { CurrentUserService } from '../../core/current-user';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Station { id: number; name: string; type: string; }
@@ -23,9 +25,11 @@ interface Ticket {
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
+      @if (branches().length > 1) {
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      }
       <select [ngModel]="stationId()" (ngModelChange)="pickStation($event)">
         <option [ngValue]="null">Todas las estaciones</option>
         @for (s of stations(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
@@ -94,6 +98,7 @@ export class StaffKds implements OnInit, OnDestroy {
 
   readonly branches = signal<Branch[]>([]);
   readonly stations = signal<Station[]>([]);
+  private readonly currentUser = inject(CurrentUserService);
   readonly branchId = signal<number | null>(null);
   readonly stationId = signal<number | null>(null);
   readonly tickets = signal<Ticket[]>([]);
@@ -108,13 +113,14 @@ export class StaffKds implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudieron cargar las sucursales.'),
     });
   }
   ngOnDestroy() { this.offLive(); clearInterval(this.clock); clearInterval(this.poll); }
 
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.stationId.set(null);
     this.api.get<{ data: Station[] }>(`/api/kitchen/stations?branchId=${id}`).subscribe({ next: (r) => this.stations.set(r.data), error: () => this.stations.set([]) });

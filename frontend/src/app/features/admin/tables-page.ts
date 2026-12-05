@@ -6,6 +6,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; code: string; name: string; }
 interface Table {
@@ -32,12 +33,14 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
     <app-screen-help id="admin-mesas" />
     @if (error()) { <p class="err">{{ error() }}</p> }
 
-    <div class="card">
-      <label>Sucursal</label>
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
-    </div>
+    @if (branches().length > 1) {
+      <div class="card">
+        <label>Sucursal</label>
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      </div>
+    }
 
     @if (branchId()) {
       <div class="card">
@@ -197,7 +200,7 @@ export class TablesPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
     // Sin esto, una mesa nueva (alguien entró por QR) sólo se veía al
@@ -208,6 +211,7 @@ export class TablesPage implements OnInit, OnDestroy {
   private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
 
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.loadTables();
     this.loadSessions();

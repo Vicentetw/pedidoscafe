@@ -5,6 +5,7 @@ import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { CounterCharge } from './counter-charge';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Pending { id: number; public_id: string; status: string; total: string; currency: string; created_at: string; }
@@ -22,9 +23,11 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
+      @if (branches().length > 1) {
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      }
       @if (!order()) { <button class="primary" (click)="startOrder()">Nuevo pedido</button> }
     </div>
 
@@ -143,7 +146,7 @@ export class OrderEntry implements OnInit, OnDestroy {
       this.loadMenu();
     });
     this.api.get<{ data: (Branch & { code: string })[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudieron cargar las sucursales.'),
     });
   }
@@ -152,6 +155,7 @@ export class OrderEntry implements OnInit, OnDestroy {
 
   private branchCode = '';
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     const b = this.branches().find((x) => x.id === id) as any;
     this.branchCode = b?.code ?? '';

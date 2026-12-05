@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; }
@@ -30,12 +31,14 @@ const STATUS_LABEL: Record<string, string> = {
     <app-screen-help id="admin-caja" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
-    <div class="card">
-      <label>Sucursal</label>
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
-    </div>
+    @if (branches().length > 1) {
+      <div class="card">
+        <label>Sucursal</label>
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      </div>
+    }
 
     <div class="tabs">
       <button [class.active]="mode() === 'mesas'" (click)="mode.set('mesas')">Mesas abiertas</button>
@@ -326,7 +329,7 @@ export class PaymentsPage implements OnInit {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
       next: (r) => {
         this.branches.set(r.data);
-        const target = qBranch && r.data.some((b) => b.id === qBranch) ? qBranch : r.data[0]?.id;
+        const target = qBranch && r.data.some((b) => b.id === qBranch) ? qBranch : defaultBranchId(r.data, this.currentUser);
         if (target) this.pickBranch(target);
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
@@ -335,6 +338,7 @@ export class PaymentsPage implements OnInit {
   private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
 
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.selected.set(null);
     this.balance.set(null);

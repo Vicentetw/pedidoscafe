@@ -7,6 +7,7 @@ import { SessionOrderDetail } from '../shared/session-order-detail';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { TableOrderComposer } from './table-order-composer';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Table { id: number; code: string; name: string | null; zone: string | null; current_session_id: number | null; }
@@ -34,12 +35,14 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
     @if (okMsg()) { <p class="ok" role="status">{{ okMsg() }}</p> }
 
-    <div class="card">
-      <label>Sucursal</label>
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
-    </div>
+    @if (branches().length > 1) {
+      <div class="card">
+        <label>Sucursal</label>
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      </div>
+    }
 
     <div class="card">
       <div class="head">
@@ -173,7 +176,7 @@ export class StaffTables implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
     this.poll = setInterval(() => { if (this.branchId()) this.loadSessions(); }, 30000); // respaldo si el canal en vivo se corta
@@ -182,6 +185,7 @@ export class StaffTables implements OnInit, OnDestroy {
   private fail(e: any, m: string) { this.error.set(e?.error?.error ?? m); }
 
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.selected.set(null);
     this.loadSessions();

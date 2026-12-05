@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Ingredient { id: number; code: string; name: string; unit: string; is_tracked: boolean; }
@@ -17,12 +18,14 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
     <app-screen-help id="admin-stock" />
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
-    <div class="card">
-      <label>Sucursal</label>
-      <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
-        @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-      </select>
-    </div>
+    @if (branches().length > 1) {
+      <div class="card">
+        <label>Sucursal</label>
+        <select [ngModel]="branchId()" (ngModelChange)="pickBranch($event)">
+          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+        </select>
+      </div>
+    }
 
     <div class="card">
       <h3>Existencias</h3>
@@ -112,7 +115,7 @@ export class StockPage implements OnInit {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) this.pickBranch(r.data[0].id); },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
     this.loadIngredients();
@@ -123,6 +126,7 @@ export class StockPage implements OnInit {
     this.api.get<{ data: Ingredient[] }>('/api/inventory/ingredients').subscribe({ next: (r) => this.ingredients.set(r.data), error: () => {} });
   }
   pickBranch(id: number) {
+    rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.api.get<{ data: StockRow[] }>(`/api/inventory/stock?branchId=${id}`).subscribe({ next: (r) => this.stock.set(r.data), error: (e) => this.fail(e, 'No se pudo cargar el stock.') });
     this.api.get<{ data: Movement[] }>(`/api/inventory/movements?branchId=${id}`).subscribe({ next: (r) => this.movements.set(r.data), error: () => {} });

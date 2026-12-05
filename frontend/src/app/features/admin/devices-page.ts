@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 
 interface Branch { id: number; name: string; }
 interface Device { id: number; branch_id: number; code: string; kind: string; status: string; }
@@ -21,9 +22,11 @@ interface Device { id: number; branch_id: number; code: string; kind: string; st
 
     <div class="card">
       <div class="row">
-        <select [(ngModel)]="branchId" (ngModelChange)="load()">
-          @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
-        </select>
+        @if (branches().length > 1) {
+          <select [(ngModel)]="branchId" (ngModelChange)="onBranch($event)">
+            @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
+          </select>
+        }
       </div>
       <table>
         <thead><tr><th>Código</th><th>Tipo</th><th>Estado</th>@if (canManage()) { <th></th> }</tr></thead>
@@ -68,6 +71,7 @@ export class DevicesPage implements OnInit {
   private readonly api = inject(Api);
   private readonly currentUser = inject(CurrentUserService);
 
+  onBranch(id: number) { rememberBranch(this.currentUser, id); this.load(); }
   readonly branches = signal<Branch[]>([]);
   readonly devices = signal<Device[]>([]);
   readonly error = signal('');
@@ -80,7 +84,7 @@ export class DevicesPage implements OnInit {
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); if (r.data[0]) { this.branchId = r.data[0].id; this.load(); } },
+      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) { this.branchId = id; this.load(); } },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
   }
