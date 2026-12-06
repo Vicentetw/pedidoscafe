@@ -29,6 +29,20 @@ import { label } from '../../core/labels';
             <div class="card"><p>{{ error() }}</p></div>
           }
         </div>
+      } @else if (idle()) {
+        <!-- Acceso vencido por inactividad: para seguir pidiendo hay que volver
+             a entrar (pedido del dueño 2026-12-06: que el que se fue no siga
+             pidiendo a la mesa que dejó). Mirar y pagar no se frenan. -->
+        <div class="closed-screen">
+          <div class="closed-icon" aria-hidden="true">⏱️</div>
+          <h1>Pasó un rato sin que uses la mesa</h1>
+          <p class="closed-text">Para seguir pidiendo en {{ place().table }}, volvé a entrar. Si te fuiste del local, ya no hace falta: tu pedido quedó en la cuenta de la mesa.</p>
+          @if (viaInvite()) {
+            <p class="closed-text">Escaneá el <strong>código QR de la mesa</strong>.</p>
+          } @else {
+            <button type="button" class="primary block again" (click)="reenter()">Sigo en la mesa: volver a entrar</button>
+          }
+        </div>
       } @else if (closed(); as c) {
         <!-- La mesa se cerró (se pagó todo, la cerró el personal) o a esta
              persona la quitaron: este link ya no sirve para pedir. -->
@@ -277,6 +291,19 @@ export class TableSession implements OnInit, OnDestroy {
   readonly actionError = signal('');
   readonly shareCopied = signal(false);
   readonly inviteGone = signal(false);
+  readonly idle = this.svc.idle;
+  /** Volver a entrar tras la inactividad: pantalla del nombre con su nombre puesto ("sí, soy yo"). */
+  async reenter() {
+    this.closeStream();
+    this.name = this.svc.idleName || this.name;
+    this.svc.idle.set(false);
+    this.sessionClosedNote.set(false);
+    this.nameTaken.set(false);
+    this.joined.set(false);
+    // Con su nombre de antes entra directo como la misma persona (mismo
+    // criterio que "sí, soy yo"); sin nombre, queda en la pantalla del nombre.
+    if (this.name.trim()) await this.join(true);
+  }
   viaInvite() { return this.qrToken.startsWith('i:'); }
   readonly sharing = signal(false);
   readonly shareError = signal('');

@@ -100,7 +100,7 @@ Toda tabla de negocio lleva `tenant_id`, y cada consulta del repositorio filtra 
 | Superficie | Rutas | Cómo se identifica | Dónde se valida |
 |---|---|---|---|
 | Staff / admin | `/api/*` (salvo las públicas) | 1) `x-api-key` (opcional; hoy vacío) 2) Firebase ID token (`Authorization: Bearer`) 3) fila en `app_users`, con roles y overrides | `http/security.js` → `auth/firebase.js` → `auth/appUserMiddleware.js`; en cada ruta, `requireTenantId` + `requirePermission('x:y')` |
-| Comensal | `/api/session/*` | JWT `table_session_token` (claims: sid, spid, tid, bid, tbl, pid; TTL `SESSION_TOKEN_TTL_HOURS`, default 6 h). En SSE va como `?access_token=` | `auth/sessionToken.js tableSessionMiddleware`: **se revalida contra la base en cada request**. A un participante quitado se le corta todo (401); con la mesa terminal sólo se puede leer |
+| Comensal | `/api/session/*` | JWT `table_session_token` (claims: sid, spid, tid, bid, tbl, pid; TTL `SESSION_TOKEN_TTL_HOURS`, default 6 h). En SSE va como `?access_token=` | `auth/sessionToken.js tableSessionMiddleware`: **se revalida contra la base en cada request**. A un participante quitado se le corta todo (401); con la mesa terminal sólo se puede leer; sin movimiento `tables.guest_idle_minutes` (45) no puede pedir ni tocar la mesa (409 `GUEST_IDLE`), sí leer y pagar |
 | Público | `/api/public/*` | QR opaco (`qr_tokens`), slug de empresa + código de sucursal, o `public_id` (ULID) del pedido | Firewall por país (`COUNTRY_ALLOWLIST`, geoip) y Turnstile opcional al crear la sesión |
 | Webhook | `/webhooks/mercadopago` | Firma opcional (`MP_WEBHOOK_SECRET`) **y además se vuelve a consultar el pago a la API de MP** | `payments/webhook.routes.js` (body crudo) |
 
@@ -475,6 +475,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 | `tables.housekeeping_enabled` | true | `tables.housekeeping` |
 | `tables.auto_release_minutes` | 60 | idem |
 | `tables.paid_autoclose_minutes` | 30 | idem |
+| `tables.guest_idle_minutes` | 45 | sin movimiento (entrada o cambio de sus pedidos) → el comensal no puede pedir ni tocar la mesa (409 `GUEST_IDLE`); mirar y pagar sí. Lo lee `auth/sessionToken.js` |
 | `tables.invite_minutes` | 60 | cuánto dura el link de 📤 Invitar (10–1440); igual vence al cerrarse la mesa. Lo lee `tables.service createInvite` |
 | `tables.stale_hours` | 3 | idem |
 | `tables.day_close_hour` | 4 (null = sin cierre) | idem |

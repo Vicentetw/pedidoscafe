@@ -33,6 +33,23 @@ export class TableSessionService {
 
   readonly token = signal<string | null>(null);
   readonly state = signal<GuestSessionState | null>(null);
+  // Acceso vencido por inactividad (GUEST_IDLE, ver backend sessionToken.js):
+  // hay que volver a entrar. `idleName` = el nombre con el que estaba, para
+  // que al volver sólo confirme "sí, soy yo".
+  readonly idle = signal(false);
+  idleName = '';
+
+  /** Envuelve las acciones que suman a la mesa: si el acceso venció por inactividad, lo olvida y avisa. */
+  private w<T>(p: Promise<T>): Promise<T> {
+    return p.catch((e: any) => {
+      if (e?.error?.code === 'GUEST_IDLE') {
+        this.idleName = this.state()?.participants?.find((x) => x.isYou)?.name ?? '';
+        this.clear();
+        this.idle.set(true);
+      }
+      throw e;
+    });
+  }
   /** Sube con cada evento en vivo de la mesa; las pantallas lo miran para recargar. */
   readonly liveTick = signal(0);
 
@@ -73,9 +90,9 @@ export class TableSessionService {
 
   /** Link de invitación de la mesa de hoy: vence a los minutos configurados o al cerrarse la mesa. */
   createInvite() {
-    return firstValueFrom(
+    return this.w(firstValueFrom(
       this.http.post<{ token: string; minutes: number; expiresAt: string }>(`${this.base}/api/session/invite`, {}, { headers: this.authHeaders() })
-    );
+    ));
   }
 
   async startSession(qrToken: string, displayName: string, turnstileToken?: string, claim = false) {
@@ -87,6 +104,7 @@ export class TableSessionService {
       )
     );
     this.saveToken(qrToken, res.token);
+    this.idle.set(false);
     await this.refresh();
     return res;
   }
@@ -120,23 +138,23 @@ export class TableSessionService {
   }
 
   async addParticipant(displayName: string) {
-    await firstValueFrom(
+    await this.w(firstValueFrom(
       this.http.post(`${this.base}/api/session/participants`, { displayName }, { headers: this.authHeaders() })
-    );
+    ));
     return this.refresh();
   }
 
   async removeParticipant(participantPublicId: string) {
-    await firstValueFrom(
+    await this.w(firstValueFrom(
       this.http.delete<{ removed: boolean }>(`${this.base}/api/session/participants/${participantPublicId}`, { headers: this.authHeaders() })
-    );
+    ));
     return this.refresh();
   }
 
   async setOrderMode(orderMode: 'INDIVIDUAL' | 'GROUP') {
-    await firstValueFrom(
+    await this.w(firstValueFrom(
       this.http.put(`${this.base}/api/session/order-mode`, { orderMode }, { headers: this.authHeaders() })
-    );
+    ));
     return this.refresh();
   }
 
@@ -148,7 +166,7 @@ export class TableSessionService {
     return firstValueFrom(this.http.get<any>(`${this.base}/api/session/orders`, { headers: this.authHeaders() }));
   }
   createOrder() {
-    return firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders`, {}, { headers: this.authHeaders() }));
+    return this.w(firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders`, {}, { headers: this.authHeaders() })));
   }
   // orderId es SIEMPRE el id numérico interno del pedido (no public_id): el
   // backend gatea estas rutas por table_session_token + dueño del pedido,
@@ -156,23 +174,23 @@ export class TableSessionService {
   // el mismo contrato que usan las rutas de staff. Pasar public_id rompía
   // con "Unknown column 'NaN'" (bug real encontrado en aceptación).
   addOrderItem(orderId: number, body: { productCode: string; variantCode?: string | null; modifierCodes?: string[]; qty: number; note?: string }) {
-    return firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders/${orderId}/items`, body, { headers: this.authHeaders() }));
+    return this.w(firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders/${orderId}/items`, body, { headers: this.authHeaders() })));
   }
   updateOrderItem(orderId: number, itemId: number, qty: number) {
-    return firstValueFrom(this.http.patch<any>(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { qty }, { headers: this.authHeaders() }));
+    return this.w(firstValueFrom(this.http.patch<any>(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { qty }, { headers: this.authHeaders() })));
   }
   removeOrderItem(orderId: number, itemId: number) {
-    return firstValueFrom(this.http.delete(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { headers: this.authHeaders() }));
+    return this.w(firstValueFrom(this.http.delete(`${this.base}/api/session/orders/${orderId}/items/${itemId}`, { headers: this.authHeaders() })));
   }
   submitOrder(orderId: number) {
-    return firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders/${orderId}/submit`, {}, { headers: this.authHeaders() }));
+    return this.w(firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders/${orderId}/submit`, {}, { headers: this.authHeaders() })));
   }
   // "Ya terminamos de pedir" — confirma TODOS los pedidos sin confirmar de
   // la mesa de una vez (no sólo los míos), para avisarle a cocina.
   closeAllOrders() {
-    return firstValueFrom(this.http.post<{ submitted: number[]; skipped: { orderId: number; participant: string | null; reason: string }[] }>(
+    return this.w(firstValueFrom(this.http.post<{ submitted: number[]; skipped: { orderId: number; participant: string | null; reason: string }[] }>(
       `${this.base}/api/session/orders/close-all`, {}, { headers: this.authHeaders() }
-    ));
+    )));
   }
 
   // -------- pagos del comensal (Fase 6) — sólo online; el efectivo lo cobra el mostrador

@@ -118,6 +118,10 @@ interface Branch { id: number; name: string; }
             <input type="number" min="10" max="1440" [(ngModel)]="inviteMinutes" style="width:70px" /> min
             <span class="muted">(y deja de servir apenas se cierra la mesa, lo que pase primero).</span>
           </label>
+          <label class="small">Un cliente que no usa la mesa durante
+            <input type="number" min="10" max="360" [(ngModel)]="guestIdleMinutes" style="width:70px" /> min
+            <span class="muted">tiene que volver a entrar para seguir pidiendo (así el que se fue no sigue pidiendo a la mesa). Mirar y pagar no se frenan.</span>
+          </label>
           <label class="small">Mesa con saldo: se marca como "cuenta colgada" tras
             <input type="number" min="1" max="48" [(ngModel)]="staleHours" style="width:60px" /> h sin movimiento
           </label>
@@ -193,8 +197,9 @@ export class SettingsPage implements OnInit {
   staleMinutes = 120;
   private readonly MOZO_KEY = 'staff.mozo_can_charge';
   // Mantenimiento de mesas (backend: tables.housekeeping.js). Mismos defaults que el backend.
-  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes'];
+  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes'];
   inviteMinutes = 60;
+  guestIdleMinutes = 45;
   readonly hkEnabled = signal(true);
   autoRelease = 60;
   paidClose = 30;
@@ -222,6 +227,7 @@ export class SettingsPage implements OnInit {
       ['tables.stale_hours', Number(this.staleHours)],
       ['tables.day_close_hour', this.dayCloseHour],
       ['tables.invite_minutes', Number(this.inviteMinutes)],
+      ['tables.guest_idle_minutes', Number(this.guestIdleMinutes)],
     ];
     const next = (i: number) => {
       if (i >= pairs.length) { this.msg.set('Guardado.'); this.load(); return; }
@@ -276,6 +282,7 @@ export class SettingsPage implements OnInit {
         this.hkEnabled.set(typeof d['tables.housekeeping_enabled'] === 'boolean' ? d['tables.housekeeping_enabled'] as boolean : true);
         this.autoRelease = typeof d['tables.auto_release_minutes'] === 'number' ? d['tables.auto_release_minutes'] as number : 60;
         this.paidClose = typeof d['tables.paid_autoclose_minutes'] === 'number' ? d['tables.paid_autoclose_minutes'] as number : 30;
+        this.guestIdleMinutes = typeof d['tables.guest_idle_minutes'] === 'number' ? d['tables.guest_idle_minutes'] as number : 45;
         this.inviteMinutes = typeof d['tables.invite_minutes'] === 'number' ? d['tables.invite_minutes'] as number : 60;
         this.staleHours = typeof d['tables.stale_hours'] === 'number' ? d['tables.stale_hours'] as number : 3;
         this.dayCloseHour = d['tables.day_close_hour'] === null ? null : typeof d['tables.day_close_hour'] === 'number' ? d['tables.day_close_hour'] as number : 4;

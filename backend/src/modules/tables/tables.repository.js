@@ -328,14 +328,20 @@ async function removeParticipant(tenantId, sessionId, id, conn = pool) {
 // null = la sesión no existe. participantActive = false si no está o ya se fue.
 async function findGuestAccess(tenantId, sessionId, participantId, conn = pool) {
   const [[row]] = await conn.query(
-    `SELECT s.status, (p.id IS NOT NULL AND p.left_at IS NULL) AS participant_active
+    `SELECT s.status, (p.id IS NOT NULL AND p.left_at IS NULL) AS participant_active,
+            (SELECT TIMESTAMPDIFF(SECOND, MAX(o.updated_at), CURRENT_TIMESTAMP) FROM orders o
+              WHERE o.tenant_id = s.tenant_id AND o.session_id = s.id AND o.participant_id = :participantId) AS since_order_sec
        FROM table_sessions s
        LEFT JOIN session_participants p
          ON p.tenant_id = s.tenant_id AND p.session_id = s.id AND p.id = :participantId
       WHERE s.tenant_id = :tenantId AND s.id = :sessionId`,
     { tenantId, sessionId, participantId }
   );
-  return row ? { status: row.status, participantActive: !!row.participant_active } : null;
+  // since_order_sec: segundos desde el último movimiento de SUS pedidos (null = no pidió).
+  return row ? {
+    status: row.status, participantActive: !!row.participant_active,
+    sinceOrderSec: row.since_order_sec == null ? null : Number(row.since_order_sec),
+  } : null;
 }
 
 module.exports = {

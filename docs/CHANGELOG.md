@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — el acceso del comensal vence por inactividad (rama `feat/ola1-ux`)
+- Pedido del dueño: "que los que se fueron no puedan seguir pidiendo en la mesa que dejaron". Antes el pase del comensal duraba 6 h fijas desde que entró, aunque se hubiera ido y sus amigos siguieran en la mesa.
+- **Servidor** (`auth/sessionToken.js tableSessionMiddleware`): si pasaron `tables.guest_idle_minutes` (nueva clave, default 45, 10–360, por sucursal) sin movimiento, las acciones que suman a la cuenta o cambian la mesa (pedidos, ítems, confirmar, personas, modo, invitar) responden 409 `GUEST_IDLE`. **Mirar y pagar no se frenan.** Movimiento = cuándo entró o volvió a entrar (`iat` del pase) o el último cambio de **sus** pedidos (`orders.updated_at`, incluye avances de cocina). Sin migración. Test `session-guest-idle.test.js` (6). Suite 363/363.
+- **Comensal:** "⏱️ Pasó un rato sin que uses la mesa" con **Sigo en la mesa: volver a entrar** (un toque: vuelve a entrar como la misma persona, pase nuevo). Si había entrado por invitación, se le pide escanear el QR.
+- **Configuración:** campo "Un cliente que no usa la mesa durante N min tiene que volver a entrar". Tutoriales del comensal y de Configuración actualizados.
+- **Límite honesto:** quien entró escaneando el QR conserva el link de la mesa en el celular y puede volver a entrar con un toque desde cualquier lado mientras la mesa esté abierta. Esto frena el pedido "olvidado" y las invitaciones, no a alguien decidido. Lo cierra el paso siguiente acordado: reconocer el celular y que la mesa (o el mozo) acepte a quien vuelve o llega.
+
 ## 2026-12-06 — link de invitación sólo para la mesa de hoy (rama `feat/ola1-ux`)
 - Pedido del dueño: "el link de invitación debería ser personalizado en el tiempo y sólo para la mesa de hoy; que los que se fueron no puedan seguir pidiendo en la mesa que dejaron". Antes **📤 Invitar** compartía el QR fijo de la mesa (`/t/<qr>`): quien lo recibía por WhatsApp podía entrar a esa mesa cualquier otro día.
 - **Servidor:** `POST /api/session/invite` (comensal en la mesa) emite un pase firmado (JWT, audience `table-invite`, mismo secreto que el de la mesa) con empresa, mesa y **cuenta de hoy**; vence a los `tables.invite_minutes` minutos (nueva clave, default 60, 10–1440, por sucursal). `GET /api/public/invite/:token/resolve` y `POST /api/public/table-sessions` con `inviteToken` (en vez de `qrToken`) entran **sólo a esa cuenta**: si venció → `INVITE_EXPIRED`; si esa mesa ya se cerró, aunque haya otra cuenta abierta en la misma mesa → `INVITE_CLOSED`; firma ajena u otro tipo de pase → `INVITE_INVALID`. La invitación nunca contiene ni devuelve el token del QR. Test `session-invite.test.js` (6). Suite 357/357.

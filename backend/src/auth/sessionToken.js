@@ -72,10 +72,19 @@ function verifyTableSessionToken(token) {
       branchId: p.bid,
       tableId: p.tbl,
       participantId: p.pid,
+      issuedAt: p.iat, // segundos epoch: cuándo entró (o volvió a escanear)
     };
   } catch {
     throw new UnauthorizedError('Tu sesión de mesa venció o no es válida. Escaneá el código otra vez.');
   }
+}
+
+// Minutos sin movimiento tras los que el comensal tiene que volver a
+// escanear para seguir pidiendo (`tables.guest_idle_minutes`, default 45).
+const GUEST_IDLE_DEFAULT = 45;
+async function guestIdleMinutes(tenantId, branchId) {
+  const v = await require('../modules/platform/settings.repository').get(tenantId, 'tables.guest_idle_minutes', branchId);
+  return Number.isInteger(v) && v > 0 ? v : GUEST_IDLE_DEFAULT;
 }
 
 // Middleware para la superficie del comensal. El token viene por
@@ -100,8 +109,20 @@ async function tableSessionMiddleware(req, res, next) {
     const access = await tablesRepo.findGuestAccess(scope.tenantId, scope.sessionId, scope.participantId);
     if (!access) throw new NotFoundError('Tu sesión de mesa ya no existe.');
     if (!access.participantActive) throw new UnauthorizedError('Ya no estás en esta mesa. Escaneá el código para volver a sumarte.');
-    if (TERMINAL.has(access.status) && !['GET', 'HEAD'].includes(req.method)) {
+    const isWrite = !['GET', 'HEAD'].includes(req.method);
+    if (TERMINAL.has(access.status) && isWrite) {
       throw new ConflictError('Esta mesa ya se cerró. Si volviste a la mesa, escaneá el código de nuevo.', { code: 'SESSION_CLOSED' });
+    }
+    // Acceso vencido por inactividad (pedido del dueño 2026-12-06: que el que
+    // se fue no siga pidiendo a la mesa que dejó). Sólo frena lo que suma a
+    // la cuenta o cambia la mesa; mirar y PAGAR siempre se puede.
+    if (isWrite && !`${req.baseUrl}${req.path}`.startsWith('/api/session/payments')) {
+      const limitMin = await guestIdleMinutes(scope.tenantId, scope.branchId);
+      const sinceJoinSec = Math.max(0, Math.floor(Date.now() / 1000) - Number(scope.issuedAt || 0));
+      const idleSec = access.sinceOrderSec == null ? sinceJoinSec : Math.min(sinceJoinSec, access.sinceOrderSec);
+      if (limitMin && idleSec >= limitMin * 60) {
+        throw new ConflictError('Pasó un rato sin que uses la mesa. Para seguir pidiendo, volvé a escanear el código QR de la mesa.', { code: 'GUEST_IDLE' });
+      }
     }
     req.tableSession = scope;
     return next();
