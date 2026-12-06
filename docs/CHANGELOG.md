@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — la mesa se cierra al quedar paga (rama `feat/ola1-ux`)
+- Pedido del dueño: "una vez que se paga o se cierra la mesa, que esos links sean inválidos y avise; se debe renovar la mesa". Antes, una mesa saldada quedaba abierta hasta 30 min sin actividad: los que ya se habían ido seguían pudiendo pedir a esa cuenta, y el grupo siguiente que escaneaba el QR caía en la cuenta vieja.
+- **Servidor:** al quedar el saldo en 0 (efectivo, partes iguales, cada uno su parte, Mercado Pago por webhook o "Verificar pago"), la mesa pasa a CLOSED en el momento y queda libre (`notifySession` → `autoFinishSession(..., { settledNow: true })`; regla en `tables.housekeeping decideAutoFinish`). No se cierra si hay un pago de Mercado Pago en curso (lo cierra después el job de siempre). Lo que está en cocina no se toca: se prepara y entrega igual. Escanear de nuevo abre una cuenta nueva.
+- **Comensal:** cada celular de esa mesa pasa en vivo a "✅ ¡Mesa pagada, gracias! Este link ya no sirve para pedir", con el estado de sus pedidos ("Preparando", "Entregado"…) y el botón **Pedir de nuevo en esta mesa** (cuenta nueva). Lo mismo si la cerró el personal ("Esta mesa se cerró"), si vuelve después (p. ej. desde Mercado Pago) o si lo quitaron de la mesa ("Ya no estás en esta mesa").
+- **Contrato que cambia (decisión del dueño):** "pagó y después pide un postre a la misma cuenta" ya no existe: es una cuenta nueva. Una devolución sobre una mesa ya cerrada queda en el pago y no reabre la mesa (regla que ya tenía `refundPayment`, sin tocar). Tests ajustados en `payments-flow` y `tables-housekeeping`; test nuevo `session-close-on-paid.test.js` (4). Suite 351/351.
+- Tutoriales de Salón y del comensal actualizados.
+
 ## 2026-12-06 — comensal: aviso al entrar a una mesa con gente (rama `feat/ola1-ux`)
 - Pedido del dueño tras una prueba: quien entró después vio el total de la mesa con un pedido que no era suyo y no sabía que otro ya había pedido. Ahora, al entrar a una mesa donde ya hay otras personas, aparece un panel con letra grande: quiénes están, cuántos pedidos hicieron y por cuánto ("son de ellos: en Mis pedidos ves sólo lo tuyo"), que piden juntos y todo suma a la cuenta de la mesa, y cómo se paga (su parte o la mesa entera si `orders.allow_individual_payment` está prendido; si no, la mesa entera). Se muestra una vez por persona (`localStorage pc.mesa-aviso:<sesión>:<participante>`). En Mis pedidos se agrega la línea "Los demás de la mesa pidieron N pedido(s) · $X" sobre el total. Usa `othersSummary`, que el servidor ya devolvía. Tutorial del comensal actualizado. Sin cambios de backend. Verificado con capturas a 390 px.
 

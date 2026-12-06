@@ -37,6 +37,12 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 - **Pedido duplicado por toques rápidos:** el primer producto crea el pedido del comensal (`ensureDraft` en `order-panel.ts`); mientras tanto los botones **+** y de tamaño siguen activos, y el servidor (`POST /api/session/orders`) crea un borrador nuevo cada vez, sin reusar el abierto de esa persona. Dos toques seguidos con mala señal dejan dos pedidos "Sin confirmar". No se reprodujo con test.
 - El cartel "👋 Ya hay N persona(s) en esta mesa" de la pantalla de nombre nunca se ve: `othersPresent` se carga recién después de unirse. Lo cubre el aviso nuevo de adentro de la mesa.
 - "Pagar mi parte" aparece y funciona aunque `orders.allow_individual_payment` esté apagado (el servidor no lo mira al pagar). El aviso nuevo sí respeta la configuración.
+5. **Registro y seguimiento de clientes, cupones y premios** (pedido 2026-12-06). Que el local conozca a sus clientes y los haga volver:
+   - registro del cliente (nombre, teléfono o mail; desde la mesa, el mostrador o el login) y su historial de visitas y consumos;
+   - **cupones de descuento para la próxima visita** (p. ej. al pagar: "10 % en tu próxima visita", con vencimiento y uso único);
+   - **premios acumulativos** (puntos o sellos: "el 10.º café gratis");
+   - **todo configurable** por empresa y sucursal (si está prendido, cuánto, cuándo vence, qué productos) y **aislado por empresa** (con test de aislamiento, como el resto).
+   Ya existe la base: `crm` (clientes, historial, vincular participante), `loyalty` (cuentas, puntos, niveles, reglas) y `promotions` (códigos con condiciones), con pantallas de Clientes y Promociones. Falta: que el comensal se registre o se identifique, cupones personales emitidos al pagar, canje desde el celular, y las claves `loyalty.points_per_amount` y `loyalty.points_expire_days`, que hoy se guardan pero nadie las lee (SYSTEM_MAP §settings). Hacer después de las Olas 1 y 2, con diseño aprobado por el dueño.
 
 ## Recorrido del pedido: trabas y agujeros (análisis 2026-12-04, sin corregir)
 Criterio del dueño: que fluya — el personal se concentra en el cliente; ninguna pantalla debe dejar a alguien sin salida.

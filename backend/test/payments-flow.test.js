@@ -81,7 +81,8 @@ test('CASO OBLIGATORIO 7: tres personas pagan parcialmente -> la cuenta queda co
 
   const [[after1]] = await db.query('SELECT paid_amount, total_amount, status FROM table_sessions WHERE id = ?', [sessId]);
   assert.equal(after1.paid_amount, after1.total_amount);
-  assert.equal(after1.status, 'PAID');
+  // Saldada → se cierra en el momento (pedido del dueño 2026-12-06; ver session-close-on-paid.test.js).
+  assert.equal(after1.status, 'CLOSED');
   ctx.session7 = sessId;
 
   // Bug real de la aceptación: un cobro INDIVIDUAL sólo tocaba el total de
@@ -96,7 +97,8 @@ test('un 4º intento de pago individual sobre una cuenta ya saldada -> rechazado
   const [[p]] = await db.query('SELECT public_id FROM session_participants WHERE tenant_id = ? AND session_id = ? LIMIT 1', [T, ctx.session7]);
   await assert.rejects(
     () => paySvc.chargeSession(T, ctx.session7, { mode: 'INDIVIDUAL', participantId: p.public_id, provider: 'CASH' }, staff),
-    (err) => { assert.equal(err.code, 'ALREADY_PAID'); return true; }
+    // La mesa ya se cerró al saldarse: el rechazo es "mesa cerrada".
+    (err) => { assert.match(err.message, /cerrada/); return true; }
   );
 });
 
@@ -124,7 +126,7 @@ test('CASO OBLIGATORIO 2: dos cobros GRUPALES simultáneos sobre la misma mesa -
   const [[sess]] = await db.query('SELECT paid_amount, total_amount, status FROM table_sessions WHERE id = ?', [sessId]);
   assert.equal(sess.paid_amount, '5000.00');
   assert.equal(sess.paid_amount, sess.total_amount, 'NUNCA se pasa del total (no hay doble cobro)');
-  assert.equal(sess.status, 'PAID');
+  assert.equal(sess.status, 'CLOSED');
   ctx.session2 = sessId;
 });
 
@@ -143,7 +145,7 @@ test('dividir en partes iguales (efectivo): la suma de las partes == el total, l
   assert.equal(sum.toFixed(2), '10000.00');
   const [[sess]] = await db.query('SELECT paid_amount, status FROM table_sessions WHERE id = ?', [sessId]);
   assert.equal(sess.paid_amount, '10000.00');
-  assert.equal(sess.status, 'PAID');
+  assert.equal(sess.status, 'CLOSED');
 });
 
 // Bug real encontrado en aceptación: una mesa YA saldada (PAID) que sigue
@@ -151,7 +153,10 @@ test('dividir en partes iguales (efectivo): la suma de las partes == el total, l
 // para siempre — recomputeSessionTotal subía total_amount pero nada volvía
 // a bajar el status de PAID. PAID -> PARTIALLY_PAID es una transición
 // válida de la máquina de estados justo para esto.
-test('una mesa ya PAID que pide algo más dejar de figurar como saldada (vuelve a PARTIALLY_PAID)', async () => {
+// Contrato cambiado el 2026-12-06 (pedido del dueño): la mesa se cierra al
+// saldarse, así que "pedir algo más después de pagar" ya no suma a la
+// cuenta vieja: se rechaza y, escaneando de nuevo, se abre una cuenta nueva.
+test('una mesa que ya pagó no acepta más pedidos en esa cuenta; escaneando de nuevo arranca otra', async () => {
   const table = await freshTable('POSTPAID');
   const j = await tablesSvc.startSession(table.qr, { displayName: 'Tarde' }, {});
   const [[pRow]] = await db.query('SELECT id FROM session_participants WHERE public_id = ?', [j.participant.id]);
@@ -161,27 +166,29 @@ test('una mesa ya PAID que pide algo más dejar de figurar como saldada (vuelve 
   await orderSvc.addItem(T, o1.id, { productCode: 'cafe', qty: 1 }, { kind: 'guest' }); // 5000
   await orderSvc.submitOrder(T, o1.id, { kind: 'guest' });
   await paySvc.chargeSession(T, sessId, { mode: 'GROUP', provider: 'CASH' }, staff);
-  let [[sess]] = await db.query('SELECT status, paid_amount, total_amount FROM table_sessions WHERE id = ?', [sessId]);
-  assert.equal(sess.status, 'PAID');
+  const [[sess]] = await db.query('SELECT status, paid_amount, total_amount FROM table_sessions WHERE id = ?', [sessId]);
+  assert.equal(sess.status, 'CLOSED');
 
-  // pide una gaseosa más, después de haber pagado
-  const o2 = await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: sessId, participantId: pRow.id, channel: 'TABLE' }, { kind: 'guest' });
-  await orderSvc.addItem(T, o2.id, { productCode: 'cafe', qty: 1 }, { kind: 'guest' });
-  await orderSvc.submitOrder(T, o2.id, { kind: 'guest' }); // dispara recomputeSessionTotal
-
-  [[sess]] = await db.query('SELECT status, paid_amount, total_amount FROM table_sessions WHERE id = ?', [sessId]);
-  assert.equal(sess.total_amount, '10000.00');
-  assert.equal(sess.paid_amount, '5000.00');
-  assert.equal(sess.status, 'PARTIALLY_PAID', 'ya no puede seguir diciendo "saldada": hay $5000 de saldo real');
+  // pide una gaseosa más, después de haber pagado → esa cuenta ya no existe
+  await assert.rejects(
+    () => orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: sessId, participantId: pRow.id, channel: 'TABLE' }, { kind: 'guest' }),
+    (err) => { assert.equal(err.code, 'SESSION_CLOSED'); return true; }
+  );
+  const again = await tablesSvc.startSession(table.qr, { displayName: 'Tarde' }, {});
+  assert.notEqual(again.session.id, j.session.id, 'cuenta nueva');
 });
 
-test('devolución parcial: baja el saldo pagado y la mesa vuelve a PARTIALLY_PAID', async () => {
+// Desde el 2026-12-06 la mesa saldada ya está cerrada cuando llega la
+// devolución. Regla que ya tenía refundPayment (código congelado por
+// decisión del dueño, sin tocar): en una mesa cerrada no se recalcula lo
+// pagado ni se reabre; la devolución queda registrada en el pago.
+test('devolución parcial sobre una mesa ya cerrada: queda en el pago, la mesa no se reabre', async () => {
   const [[payment]] = await db.query("SELECT id FROM payments WHERE tenant_id = ? AND session_id = ? AND status = 'APPROVED' LIMIT 1", [T, ctx.session2]);
   const refunded = await paySvc.refundPayment(T, payment.id, { amount: '2000.00', reason: 'se cobró de más' }, staff);
   assert.equal(refunded.status, 'PARTIALLY_REFUNDED');
   const [[sess]] = await db.query('SELECT paid_amount, status FROM table_sessions WHERE id = ?', [ctx.session2]);
-  assert.equal(sess.paid_amount, '3000.00');
-  assert.equal(sess.status, 'PARTIALLY_PAID');
+  assert.equal(sess.paid_amount, '5000.00');
+  assert.equal(sess.status, 'CLOSED');
 });
 
 test('cobro de un pedido de mostrador (sin mesa): efectivo lo paga directo, no se puede cobrar dos veces', async () => {

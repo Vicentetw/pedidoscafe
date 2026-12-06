@@ -374,7 +374,8 @@ Lo corre el job `tableHousekeeping` cada 5 minutos. Las reglas están en `tables
 | Situación | Qué pasa |
 |---|---|
 | Sin consumo y saldo 0, inactiva `auto_release_minutes` (60) | Pasa a `ABANDONED` y la mesa queda libre |
-| Saldada, inactiva `paid_autoclose_minutes` (30) | Pasa a `CLOSED`. **Nunca** si cocina tiene algo pendiente o hay un pago en curso (CREATED/PENDING) |
+| **Recién saldada** (desde 2026-12-06, no lo corre el job: lo dispara cada pago aprobado en `payments.service notifySession`) | Pasa a `CLOSED` **en el momento** y la mesa queda libre, aunque cocina tenga algo (se entrega igual). No si hay un pago en curso. Los celulares de esa mesa ven "¡Mesa pagada, gracias!" y ya no pueden pedir (sí leer); escanear de nuevo abre una cuenta nueva |
+| Saldada, inactiva `paid_autoclose_minutes` (30) | Pasa a `CLOSED`. **Nunca** si cocina tiene algo pendiente o hay un pago en curso (CREATED/PENDING). Desde 2026-12-06 sólo queda para las que no se cerraron al pagar (había un pago de MP en curso) |
 | Con saldo | **Nunca** se cierra sola. Pasadas `stale_hours` (3) queda "colgada": la mesa la muestra, Conciliación la lista y un QR nuevo recibe `SESSION_STALE`. El mozo puede tocar "Sigue ocupada" (`reactivate`) |
 | Pasada la `day_close_hour` (4, hora local de la sucursal; null = sin cierre) | Lo que no se movió desde esa hora se trata como inactivo |
 
@@ -390,7 +391,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 
 | Ruta | Componente | Endpoints |
 |---|---|---|
-| `/t/:token` | `client/table-session.ts` + `client/order-panel.ts` (orden: título de la mesa + 📤 Invitar, menú, Mis pedidos, Pagar y, plegado al final, "👥 La mesa" con personas y modo de pedido; barra fija abajo con el pedido en curso → "Ver pedido"; al entrar a una mesa con otras personas, panel "👥 Ya hay gente en esta mesa" una vez por persona, y en Mis pedidos la línea con lo que pidieron los demás) | `core/table-session.ts`: resolve, table-sessions, /api/session/*, órdenes, pagos y SSE `/api/session/stream` |
+| `/t/:token` | `client/table-session.ts` + `client/order-panel.ts` (orden: título de la mesa + 📤 Invitar, menú, Mis pedidos, Pagar y, plegado al final, "👥 La mesa" con personas y modo de pedido; barra fija abajo con el pedido en curso → "Ver pedido"; si la mesa se cierra o lo quitan, pantalla "¡Mesa pagada, gracias!" / "Esta mesa se cerró" / "Ya no estás en esta mesa" con sus pedidos y "Pedir de nuevo en esta mesa"; al entrar a una mesa con otras personas, panel "👥 Ya hay gente en esta mesa" una vez por persona, y en Mis pedidos la línea con lo que pidieron los demás) | `core/table-session.ts`: resolve, table-sessions, /api/session/*, órdenes, pagos y SSE `/api/session/stream` |
 | (dentro de `/t/:token`) | `client/product-sheet.ts` | Detalle del producto al tocar la tarjeta: foto grande, descripción, variante, aclaración (`note`), cantidad − n + y "Agregar" (POST ítem con `qty` y `note`). Las líneas del borrador tienen − n + / 🗑 de 44 px (PATCH ítem `qty`, DELETE ítem). Estilos compartidos `.qty` / `.dline` en `styles.css` |
 | `/m/:tenantSlug/:branchCode` | `client/menu-public-page.ts` | `/api/public/menu/…` (vidriera, sólo lectura) |
 | `/pedido/:publicId` | `client/order-tracking.ts` | `/api/public/orders/:id/status` y su stream |

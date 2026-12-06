@@ -88,7 +88,10 @@ test('mesa sin consumo e inactiva 60 min se libera sola; con menos, no', async (
   assert.ok(audit, 'queda auditado');
 });
 
-test('mesa saldada e inactiva 30 min se cierra sola; con cocina pendiente no', async () => {
+// Desde el 2026-12-06 la mesa saldada se cierra en el momento del pago,
+// aunque cocina siga preparando (lo pagado se entrega igual). Ver
+// session-close-on-paid.test.js.
+test('mesa saldada se cierra al pagar, también con cocina pendiente (que no se cancela)', async () => {
   const done = await newSession();
   const oDone = await withConfirmedOrder(done);
   await db.query("UPDATE orders SET status = 'DELIVERED' WHERE id = ?", [oDone]);
@@ -102,7 +105,9 @@ test('mesa saldada e inactiva 30 min se cierra sola; con cocina pendiente no', a
   await idle(cooking.sessionId, 31);
   await tablesSvc.runHousekeeping();
   assert.equal(await status(done.sessionId), 'CLOSED');
-  assert.notEqual(await status(cooking.sessionId), 'CLOSED', 'la comida todavía no salió');
+  assert.equal(await status(cooking.sessionId), 'CLOSED');
+  const [[o]] = await db.query("SELECT status FROM orders WHERE session_id = ? LIMIT 1", [cooking.sessionId]);
+  assert.equal(o.status, 'QUEUED', 'la comida sigue en cocina');
 });
 
 test('mesa con saldo nunca se cierra sola: queda colgada, aparece en Conciliación y un QR nuevo no entra', async () => {

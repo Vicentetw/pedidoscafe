@@ -63,7 +63,15 @@ function isStale(s, idleMinutes, policy, tz, now = new Date()) {
 }
 
 // Con la mesa YA lockeada y los hechos re-leídos: qué hacer. null = nada.
-function decideAutoFinish(s, facts, policy, tz, now = new Date()) {
+// `settledNow`: se acaba de saldar la cuenta (pedido del dueño 2026-12-06:
+// "una vez que se paga, la mesa se cierra y se debe renovar"). Se cierra
+// en el momento, sin esperar inactividad ni a cocina (lo pagado se sigue
+// preparando y entregando igual), salvo un pago de MP todavía en curso.
+function decideAutoFinish(s, facts, policy, tz, now = new Date(), { settledNow = false } = {}) {
+  if (settledNow) {
+    if (hasBalance(s) || facts.paymentsInFlight > 0 || facts.consumedOrders === 0) return null;
+    return { kind: 'settled' };
+  }
   if (!policy.enabled) return null;
   if (hasBalance(s)) return null;                  // regla 3: con saldo nunca
   if (facts.paymentsInFlight > 0) return null;     // un pago de MP en curso

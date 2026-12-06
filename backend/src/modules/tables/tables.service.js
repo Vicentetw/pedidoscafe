@@ -135,20 +135,22 @@ async function reactivateSession(tenantId, sessionId, req) {
 // Cierre automático de UNA mesa (lo llama runHousekeeping). Todo se
 // re-verifica con la fila lockeada: si algo cambió (entró un pedido, un
 // pago), no se cierra. Devuelve 'released' | 'closed' | null.
-async function autoFinishSession(tenantId, sessionId) {
+async function autoFinishSession(tenantId, sessionId, opts = {}) {
   const done = await withTransaction(async (conn) => {
     const cur = await repo.lockSession(tenantId, sessionId, conn);
     if (!cur || TERMINAL.has(cur.status)) return null;
     const branch = await branchRepo.findById(tenantId, cur.branch_id, conn);
     const policy = await housekeeping.getPolicy(tenantId, cur.branch_id, conn);
     const facts = await repo.housekeepingFacts(tenantId, sessionId, conn);
-    const decision = housekeeping.decideAutoFinish(cur, facts, policy, branch?.timezone);
+    const decision = housekeeping.decideAutoFinish(cur, facts, policy, branch?.timezone, new Date(), opts);
     if (!decision) return null;
     let target = decision.kind === 'release' && canTransition(cur.status, 'ABANDONED') ? 'ABANDONED' : 'CLOSED';
     if (target === 'CLOSED' && cur.status !== 'PAID' && !canTransition(cur.status, 'CLOSED')) return null;
     const reason = decision.kind === 'release'
       ? `Automático: sin consumo y sin actividad (${facts.idleMinutes} min)`
-      : `Automático: cuenta saldada y sin actividad (${facts.idleMinutes} min)`;
+      : decision.kind === 'settled'
+        ? 'Automático: cuenta saldada'
+        : `Automático: cuenta saldada y sin actividad (${facts.idleMinutes} min)`;
     await repo.setSessionStatus(tenantId, sessionId, target, { closeReason: reason, closed: true }, conn);
     await repo.setTableStatus(tenantId, cur.table_id, 'FREE', null, conn);
     await enqueue(conn, { tenantId, branchId: cur.branch_id, type: 'TableSessionClosed', payload: { sessionId, reason: target === 'ABANDONED' ? 'auto_released' : 'auto_closed' } });

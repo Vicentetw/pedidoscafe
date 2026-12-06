@@ -257,6 +257,16 @@ async function notifySession(tenantId, sessionId, branchId) {
     data: { sessionId: session?.public_id, paid: session?.paid_amount, total: session?.total_amount, status: session?.status },
   });
   publish({ tenantId, branchId, topic: 'payments', event: 'balance_updated', data: { sessionId } });
+  // Cuenta saldada → la mesa se cierra en el momento y queda libre; los
+  // accesos de esa mesa ya no pueden pedir (ver tables.housekeeping
+  // decideAutoFinish, `settledNow`). Nunca hace fallar el cobro ya hecho.
+  if (session?.status === 'PAID') {
+    try {
+      await require('../tables/tables.service').autoFinishSession(tenantId, sessionId, { settledNow: true });
+    } catch (err) {
+      require('../../logger').logger.error('close_on_paid_failed', { sessionId, message: err.message });
+    }
+  }
 }
 
 // Dividir en partes iguales — sólo efectivo (liquida en el momento). Para

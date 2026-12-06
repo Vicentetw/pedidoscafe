@@ -5,6 +5,7 @@ import { TableSessionService } from '../../core/table-session';
 import { OrderPanel } from './order-panel';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { LoadingBarista } from '../../core/loading-barista/loading-barista';
+import { label } from '../../core/labels';
 
 // Superficie del comensal DESDE LA MESA — /t/:token (el token del QR).
 // 1) resuelve el QR  2) el comensal pone su nombre y se une  3) ve la
@@ -20,6 +21,37 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
         <div class="center-msg">
           <div class="card"><p>{{ error() }}</p></div>
         </div>
+      } @else if (closed(); as c) {
+        <!-- La mesa se cerró (se pagó todo, la cerró el personal) o a esta
+             persona la quitaron: este link ya no sirve para pedir. -->
+        <div class="closed-screen">
+          <div class="closed-icon" aria-hidden="true">{{ c.kind === 'paid' ? '✅' : c.kind === 'removed' ? '👋' : '🔒' }}</div>
+          <h1>{{ c.kind === 'paid' ? '¡Mesa pagada, gracias!' : c.kind === 'removed' ? 'Ya no estás en esta mesa' : 'Esta mesa se cerró' }}</h1>
+          <p class="closed-text">
+            @if (c.kind === 'removed') {
+              Alguien de la mesa te quitó de la lista. Si seguís acá, podés volver a sumarte.
+            } @else {
+              La cuenta de {{ place().table }} ya está cerrada: <strong>este link ya no sirve para pedir.</strong>
+            }
+          </p>
+          @if (closedOrders().length) {
+            <div class="card closed-orders">
+              <h3>Tus pedidos</h3>
+              <ul>
+                @for (o of closedOrders(); track o.public_id) {
+                  <li><span>#{{ o.public_id.slice(-5) }}</span><strong>{{ orderLabel(o.status) }}</strong></li>
+                }
+              </ul>
+              @if (stillCooking()) {
+                <p class="muted small">Lo que está en cocina se sigue preparando: te lo traen igual.</p>
+              }
+            </div>
+          }
+          <button type="button" class="primary block again" (click)="startOver()">
+            {{ c.kind === 'removed' ? 'Volver a sumarme' : 'Pedir de nuevo en esta mesa' }}
+          </button>
+          @if (c.kind !== 'removed') { <p class="muted small">Empieza una cuenta nueva.</p> }
+        </div>
       } @else if (!joined()) {
         <div class="join-screen">
           <p class="eyebrow">Estás en</p>
@@ -27,7 +59,7 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
           <p class="muted branch">{{ place().branch }}</p>
 
           @if (sessionClosedNote()) {
-            <p class="muted small closed-note">La mesa anterior ya se cerró — entrá de nuevo.</p>
+            <p class="muted small closed-note">La cuenta anterior de esta mesa ya se cerró. Para pedir, poné tu nombre: empieza una cuenta nueva.</p>
           }
           <div class="card join-card">
             @if (!nameTaken()) {
@@ -184,6 +216,16 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
     .mode { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
     .footer-link { text-align: center; margin: 0; }
 
+    .closed-screen { text-align: center; padding-top: 6vh; display: flex; flex-direction: column; gap: var(--space-3); }
+    .closed-icon { font-size: 3rem; line-height: 1; }
+    .closed-screen h1 { margin: 0; font-size: 1.6rem; }
+    .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    .closed-orders { text-align: left; }
+    .closed-orders h3 { margin: 0; }
+    .closed-orders ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 1.05rem; }
+    .closed-orders li { display: flex; justify-content: space-between; gap: 8px; }
+    .again { min-height: 52px; font-size: 1.1rem; }
+
     .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; }
     .welcome-sheet {
       position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 101;
@@ -222,6 +264,13 @@ export class TableSession implements OnInit, OnDestroy {
   readonly sessionClosedNote = signal(false);
   // Aviso "ya hay gente en esta mesa" (pedido del dueño 2026-12-06: quien
   // entra después no sabía que otro ya había pedido). Una vez por persona.
+  // Mesa cerrada mientras la persona la tenía abierta (pedido del dueño
+  // 2026-12-06: "una vez que se paga o se cierra, que esos links sean
+  // inválidos y avise"). El token sigue sirviendo para LEER (el backend
+  // sólo rechaza escrituras en una mesa terminal), así se ve cómo van los
+  // pedidos que siguen en cocina.
+  readonly closed = signal<{ kind: 'paid' | 'closed' | 'removed' } | null>(null);
+  readonly closedOrders = signal<any[]>([]);
   readonly welcome = signal<{ others: string[]; orders: number; total: string; currency: string; canPayOwn: boolean } | null>(null);
 
   name = '';
@@ -241,12 +290,21 @@ export class TableSession implements OnInit, OnDestroy {
       // ¿ya hay un token guardado PARA ESTA MESA (de una visita anterior,
       // aunque haya cerrado la app)? Si sigue vigente, recupera el mismo
       // participante en vez de sumar uno nuevo.
-      if (this.svc.loadStoredToken(this.qrToken)) {
+      const stored = this.svc.loadStoredToken(this.qrToken);
+      if (stored) {
+        let closedNow = false;
         const s = await this.svc.refresh().catch((e: any) => {
-          if (e?.error?.code === 'SESSION_CLOSED') this.sessionClosedNote.set(true);
+          if (e?.error?.code === 'SESSION_CLOSED') closedNow = true;
           return null;
         });
         if (s) { this.joined.set(true); this.subscribe(); this.maybeWelcome(); }
+        else if (closedNow) {
+          // Volvió a una mesa que ya se cerró (p. ej. de pagar con Mercado
+          // Pago): mismo aviso que en vivo. refresh() ya borró el token
+          // guardado; se usa sólo en memoria para leer cómo quedó.
+          this.svc.token.set(stored);
+          await this.showClosed();
+        }
       }
     } catch (e: any) {
       this.error.set(e?.error?.error ?? 'Este código no es válido. Pedile al personal uno actualizado.');
@@ -311,7 +369,52 @@ export class TableSession implements OnInit, OnDestroy {
   }
 
   private subscribe() {
-    this.closeStream = this.svc.openStream(() => this.svc.refresh());
+    this.closeStream = this.svc.openStream((type) => this.onLive(type));
+  }
+
+  private onLive(type: string) {
+    if (this.closed()) { if (type.startsWith('order_')) this.loadClosedOrders(); return; }
+    if (type === 'session_closed') { this.showClosed(); return; }
+    this.svc.refresh().catch((e: any) => this.handleGone(e));
+  }
+
+  /** La mesa ya no acepta a esta persona: cerrada (SESSION_CLOSED) o la quitaron (401). */
+  private handleGone(e: any) {
+    if (e?.error?.code === 'SESSION_CLOSED') this.showClosed();
+    else if (e?.status === 401) { this.closeStream(); this.closed.set({ kind: 'removed' }); }
+  }
+
+  private async showClosed() {
+    if (this.closed()) return;
+    this.welcome.set(null);
+    let paid = false;
+    try {
+      const b: any = await this.svc.balance();
+      paid = Number(b?.total ?? 0) > 0 && Number(b?.remaining ?? 0) === 0;
+    } catch { /* sin saldo: se avisa como cerrada */ }
+    this.closed.set({ kind: paid ? 'paid' : 'closed' });
+    await this.loadClosedOrders();
+  }
+
+  private async loadClosedOrders() {
+    try {
+      const r = await this.svc.myOrders();
+      this.closedOrders.set((r.mine ?? []).filter((o: any) => !['DRAFT', 'CANCELLED'].includes(o.status)));
+    } catch { /* sin pedidos para mostrar */ }
+  }
+
+  orderLabel(s: string) { return label('order', s); }
+  stillCooking() { return this.closedOrders().some((o) => ['CONFIRMED', 'QUEUED', 'PREPARING', 'READY'].includes(o.status)); }
+
+  /** "Pedir de nuevo": olvida la cuenta cerrada y vuelve a la pantalla del nombre (cuenta nueva). */
+  startOver() {
+    this.sessionClosedNote.set(this.closed()?.kind !== 'removed');
+    this.closeStream();
+    this.svc.clear();
+    this.closed.set(null);
+    this.closedOrders.set([]);
+    this.joined.set(false);
+    this.nameTaken.set(false);
   }
 
   async shareLink() {
