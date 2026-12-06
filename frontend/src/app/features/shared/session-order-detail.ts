@@ -69,14 +69,6 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
               <div class="ord-head">
                 <span class="badge" [class]="badgeClass(o.status)">{{ statusLabel(o.status) }}</span>
                 <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
-                @if (allowCompose && o.status === 'DRAFT' && o.participant_id == null) {
-                  <button class="link" (click)="continueDraft.emit(o.id)">Seguir cargando</button>
-                }
-                @if (canCancel() && !notCancellable(o.status)) {
-                  <button class="link danger-link" [disabled]="cancelling() === o.id" (click)="cancel(o)">
-                    {{ cancelling() === o.id ? 'Cancelando…' : 'Cancelar pedido' }}
-                  </button>
-                }
               </div>
               <ul>
                 @for (it of o.items; track it.id) {
@@ -90,6 +82,20 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                   </li>
                 } @empty { <li class="muted">Sin ítems.</li> }
               </ul>
+              @if ((allowCompose && o.status === 'DRAFT' && o.participant_id == null) || (canCancel() && !notCancellable(o.status))) {
+                <!-- Acciones como botones de verdad, en su propia fila (antes eran
+                     textos sueltos al lado del total y se encimaban en el celular). -->
+                <div class="ord-actions">
+                  @if (allowCompose && o.status === 'DRAFT' && o.participant_id == null) {
+                    <button class="primary" (click)="continueDraft.emit(o.id)">✏️ Seguir cargando</button>
+                  }
+                  @if (canCancel() && !notCancellable(o.status)) {
+                    <button class="danger" [disabled]="cancelling() === o.id" (click)="cancel(o)">
+                      {{ cancelling() === o.id ? 'Cancelando…' : 'Cancelar pedido' }}
+                    </button>
+                  }
+                </div>
+              }
               @if (canAmend() && isAmendable(o.status)) {
                 <div class="amend-row">
                   @if (addingTo() === o.id) {
@@ -101,7 +107,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                     <button class="primary" [disabled]="!pickCode || amending() === o.id" (click)="addItem(o)">Agregar</button>
                     <button (click)="addingTo.set(null)">Cancelar</button>
                   } @else {
-                    <button class="link" (click)="openAdd(o)">+ agregar ítem</button>
+                    <button (click)="openAdd(o)">+ Agregar ítem</button>
                   }
                 </div>
               }
@@ -117,10 +123,12 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     .pgroup { margin-bottom: var(--space-3); }
     .pgroup h4 { margin: 0 0 6px; font-size: .95rem; }
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 6px; background: var(--surface-2); }
-    .ord-head { display: flex; align-items: center; gap: 8px; }
-    .ord-total { font-weight: 600; }
-    .danger-link { margin-left: auto; color: var(--danger); font-size: .9rem; }
-    ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: .95rem; display: flex; flex-direction: column; gap: 3px; }
+    .ord-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ord-total { font-weight: 600; margin-left: auto; font-size: 1.05rem; }
+    .ord-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .ord-actions button { flex: 1 1 140px; min-height: 44px; font-size: 1rem; }
+    .amend-row button { min-height: 44px; font-size: 1rem; }
+    ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 1rem; display: flex; flex-direction: column; gap: 3px; }
     ul li { display: flex; justify-content: space-between; gap: 8px; }
     .line-right { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
     .x { font-size: .9rem; color: var(--danger); }

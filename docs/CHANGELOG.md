@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — Salón: acciones del pedido como botones (rama `feat/ola1-ux`)
+- Reporte del dueño: en el detalle de la mesa, "Seguir cargando" y "Cancelar pedido" eran textos sueltos al lado del total y se encimaban en el celular. Ahora son botones de 44 px en su propia fila, debajo de los productos ("✏️ Seguir cargando" y "Cancelar pedido" en rojo); "+ Agregar ítem" también es botón. Letra de los productos a 1 rem. `features/shared/session-order-detail.ts` (lo usan Salón y Mesas de administración). Verificado con captura a 390 px.
+
 ## 2026-12-06 — la mesa se cierra al quedar paga (rama `feat/ola1-ux`)
 - Pedido del dueño: "una vez que se paga o se cierra la mesa, que esos links sean inválidos y avise; se debe renovar la mesa". Antes, una mesa saldada quedaba abierta hasta 30 min sin actividad: los que ya se habían ido seguían pudiendo pedir a esa cuenta, y el grupo siguiente que escaneaba el QR caía en la cuenta vieja.
 - **Servidor:** al quedar el saldo en 0 (efectivo, partes iguales, cada uno su parte, Mercado Pago por webhook o "Verificar pago"), la mesa pasa a CLOSED en el momento y queda libre (`notifySession` → `autoFinishSession(..., { settledNow: true })`; regla en `tables.housekeeping decideAutoFinish`). No se cierra si hay un pago de Mercado Pago en curso (lo cierra después el job de siempre). Lo que está en cocina no se toca: se prepara y entrega igual. Escanear de nuevo abre una cuenta nueva.
