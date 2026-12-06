@@ -108,6 +108,8 @@ Cada punto sigue la regla del proyecto: uno por vez, con test cuando toca el ser
 - A2: "agotado por hoy".
 - Pendientes de dinero ya anotados: T1, T2, T3, A1, A2, A3.
 
+**Después de la Ola 2 — manual de uso** (pedido del dueño): manual completo por rol, con primeros pasos y problemas frecuentes, basado en los tutoriales. Ver `KNOWN_ISSUES.md`, pendientes de producto, punto 4.
+
 **Ola 4 — pulido**
 - G5: reemplazar las ventanas del navegador por diálogos propios.
 - K3: deshacer en Cocina.
