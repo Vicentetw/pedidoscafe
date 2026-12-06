@@ -109,6 +109,28 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
         <p class="muted small footer-link">
           <a class="link" routerLink="/m/{{ tenantSlug() }}/{{ branchCode() }}">Ver el menú completo</a>
         </p>
+
+        <!-- Aviso al entrar a una mesa donde ya hay gente: qué va a pasar -->
+        @if (welcome(); as w) {
+          <div class="sheet-backdrop" (click)="closeWelcome()"></div>
+          <div class="welcome-sheet" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+            <h2 id="welcome-title">👥 Ya hay gente en esta mesa</h2>
+            <p>Están: <strong>{{ w.others.join(', ') }}</strong>.</p>
+            @if (w.orders > 0) {
+              <p>Ya pidieron <strong>{{ w.orders }} pedido(s)</strong> por <strong>{{ w.currency }} {{ w.total }}</strong>.
+                Esos son de ellos: en <strong>Mis pedidos</strong> vas a ver sólo lo tuyo.</p>
+            }
+            <ul>
+              <li>Pidan juntos: lo que cada uno confirma va a cocina y se suma a la <strong>cuenta de la mesa</strong>.</li>
+              @if (w.canPayOwn) {
+                <li>Al pagar, cada uno puede pagar <strong>su parte</strong> o la <strong>mesa entera</strong>.</li>
+              } @else {
+                <li>Al pagar, cualquiera puede pagar la <strong>mesa entera</strong>.</li>
+              }
+            </ul>
+            <button type="button" class="primary block ok" (click)="closeWelcome()">Entendido</button>
+          </div>
+        }
       }
     </div>
   `,
@@ -161,6 +183,19 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
 
     .mode { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
     .footer-link { text-align: center; margin: 0; }
+
+    .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; }
+    .welcome-sheet {
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 101;
+      width: min(560px, 100%); max-height: 85dvh; overflow-y: auto;
+      background: var(--surface); color: var(--text); border-radius: 18px 18px 0 0;
+      padding: 20px 20px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0,0,0,.25);
+      font-size: 1.1rem; line-height: 1.55;
+    }
+    .welcome-sheet h2 { margin: 0 0 10px; font-size: 1.3rem; }
+    .welcome-sheet p { margin: 0 0 10px; }
+    .welcome-sheet ul { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 8px; }
+    .welcome-sheet .ok { margin-top: 18px; min-height: 52px; font-size: 1.1rem; }
   `],
 })
 export class TableSession implements OnInit, OnDestroy {
@@ -185,6 +220,9 @@ export class TableSession implements OnInit, OnDestroy {
   readonly actionError = signal('');
   readonly shareCopied = signal(false);
   readonly sessionClosedNote = signal(false);
+  // Aviso "ya hay gente en esta mesa" (pedido del dueño 2026-12-06: quien
+  // entra después no sabía que otro ya había pedido). Una vez por persona.
+  readonly welcome = signal<{ others: string[]; orders: number; total: string; currency: string; canPayOwn: boolean } | null>(null);
 
   name = '';
   extraName = '';
@@ -208,7 +246,7 @@ export class TableSession implements OnInit, OnDestroy {
           if (e?.error?.code === 'SESSION_CLOSED') this.sessionClosedNote.set(true);
           return null;
         });
-        if (s) { this.joined.set(true); this.subscribe(); }
+        if (s) { this.joined.set(true); this.subscribe(); this.maybeWelcome(); }
       }
     } catch (e: any) {
       this.error.set(e?.error?.error ?? 'Este código no es válido. Pedile al personal uno actualizado.');
@@ -227,6 +265,7 @@ export class TableSession implements OnInit, OnDestroy {
       this.othersPresent.set(res.othersPresent);
       this.joined.set(true);
       this.subscribe();
+      this.maybeWelcome();
     } catch (e: any) {
       if (e?.error?.code === 'NAME_TAKEN') {
         this.nameTaken.set(true);
@@ -236,6 +275,39 @@ export class TableSession implements OnInit, OnDestroy {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private welcomeKey() {
+    const st = this.state();
+    return st ? `pc.mesa-aviso:${st.session.id}:${st.you}` : '';
+  }
+
+  private async maybeWelcome() {
+    const st = this.state();
+    if (!st) return;
+    const others = (st.participants ?? []).filter((p) => !p.isYou).map((p) => p.name);
+    if (!others.length) return;
+    try { if (localStorage.getItem(this.welcomeKey())) return; } catch { /* sin storage: se muestra igual */ }
+    let orders = 0;
+    let cents = 0;
+    let currency = st.session.currency || 'ARS';
+    try {
+      const r = await this.svc.myOrders();
+      for (const o of r.othersSummary ?? []) {
+        orders += Number(o.orderCount || 0);
+        cents += Math.round(Number(o.total || 0) * 100);
+      }
+      currency = r.currency || currency;
+    } catch { /* sin el detalle igual se avisa quiénes están */ }
+    this.welcome.set({
+      others, orders, total: (cents / 100).toFixed(2), currency,
+      canPayOwn: !!st.allowIndividualPayment,
+    });
+  }
+
+  closeWelcome() {
+    try { localStorage.setItem(this.welcomeKey(), '1'); } catch { /* nada */ }
+    this.welcome.set(null);
   }
 
   private subscribe() {

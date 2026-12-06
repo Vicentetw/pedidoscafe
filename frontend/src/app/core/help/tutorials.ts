@@ -176,6 +176,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'cliente-mesa': {
     title: '¿Cómo pido?',
     steps: [
+      'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños).',
       'Abajo aparece tu pedido con el total. Tocá <strong>Ver pedido</strong> para ir a <strong>Mis pedidos</strong>: ahí ajustás cantidades con + y − y tocás <strong>Revisar y confirmar</strong>. Recién ahí va a la cocina.',
       'Vas a ver cuando tu pedido está "Preparando" y "Listo". Podés pedir más cuando quieras.',

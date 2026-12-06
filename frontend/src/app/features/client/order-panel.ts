@@ -153,6 +153,9 @@ const STATUS_BADGE: Record<string, string> = {
         @if (orders()?.someoneElseOrdering?.length) {
           <p class="muted small">Hay otra persona armando un pedido en esta mesa.</p>
         }
+        @if (othersOrders(); as oo) {
+          <p class="muted small">Los demás de la mesa pidieron {{ oo.n }} pedido(s) · {{ orders()?.currency }} {{ oo.total }}</p>
+        }
         <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.currency }} {{ orders()?.tableTotal }}</strong></p>
         @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
         @if (hasSomethingToSend()) {
@@ -375,6 +378,14 @@ export class OrderPanel implements OnInit {
   }
   visibleMine(): any[] {
     return (this.orders()?.mine ?? []).filter((o: any) => o.status !== 'DRAFT' || o.items?.length);
+  }
+  /** Pedidos ya confirmados de las otras personas de la mesa (para que el total no confunda). */
+  othersOrders(): { n: number; total: string } | null {
+    const list = this.orders()?.othersSummary ?? [];
+    const n = list.reduce((a: number, o: any) => a + Number(o.orderCount || 0), 0);
+    if (!n) return null;
+    const cents = list.reduce((a: number, o: any) => a + Math.round(Number(o.total || 0) * 100), 0);
+    return { n, total: (cents / 100).toFixed(2) };
   }
   /** "Ya pedimos todo" sólo si hay algo sin confirmar con productos (mío o de otra persona). */
   hasSomethingToSend(): boolean {

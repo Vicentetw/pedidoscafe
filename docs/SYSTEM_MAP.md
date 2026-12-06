@@ -390,7 +390,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 
 | Ruta | Componente | Endpoints |
 |---|---|---|
-| `/t/:token` | `client/table-session.ts` + `client/order-panel.ts` (orden: título de la mesa + 📤 Invitar, menú, Mis pedidos, Pagar y, plegado al final, "👥 La mesa" con personas y modo de pedido; barra fija abajo con el pedido en curso → "Ver pedido") | `core/table-session.ts`: resolve, table-sessions, /api/session/*, órdenes, pagos y SSE `/api/session/stream` |
+| `/t/:token` | `client/table-session.ts` + `client/order-panel.ts` (orden: título de la mesa + 📤 Invitar, menú, Mis pedidos, Pagar y, plegado al final, "👥 La mesa" con personas y modo de pedido; barra fija abajo con el pedido en curso → "Ver pedido"; al entrar a una mesa con otras personas, panel "👥 Ya hay gente en esta mesa" una vez por persona, y en Mis pedidos la línea con lo que pidieron los demás) | `core/table-session.ts`: resolve, table-sessions, /api/session/*, órdenes, pagos y SSE `/api/session/stream` |
 | (dentro de `/t/:token`) | `client/product-sheet.ts` | Detalle del producto al tocar la tarjeta: foto grande, descripción, variante, aclaración (`note`), cantidad − n + y "Agregar" (POST ítem con `qty` y `note`). Las líneas del borrador tienen − n + / 🗑 de 44 px (PATCH ítem `qty`, DELETE ítem). Estilos compartidos `.qty` / `.dline` en `styles.css` |
 | `/m/:tenantSlug/:branchCode` | `client/menu-public-page.ts` | `/api/public/menu/…` (vidriera, sólo lectura) |
 | `/pedido/:publicId` | `client/order-tracking.ts` | `/api/public/orders/:id/status` y su stream |
