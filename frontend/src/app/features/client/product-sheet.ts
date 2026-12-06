@@ -87,7 +87,7 @@ export interface SheetProduct {
     .sheet-icon { display: grid; place-items: center; font-size: 4rem; aspect-ratio: 16 / 7; }
     .sheet-body { padding: 14px 16px 4px; overflow-y: auto; }
     .sheet-name { margin: 0 0 4px; font-size: 1.2rem; }
-    .sheet-desc { margin: 0 0 8px; color: var(--muted); font-size: .92rem; }
+    .sheet-desc { margin: 0 0 8px; color: var(--muted); font-size: 1rem; }
     .sheet-price { font-weight: 700; color: var(--primary); }
     .sheet-section { margin-top: 14px; }
     .sheet-label { font-weight: 600; font-size: .9rem; margin-bottom: 6px; }

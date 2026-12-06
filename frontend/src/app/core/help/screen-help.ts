@@ -1,9 +1,10 @@
 import { Component, Input, OnInit, signal } from '@angular/core';
 import { TUTORIALS, Tutorial } from './tutorials';
 
-// Tutorial de la pantalla. La primera vez que alguien entra se muestra
-// abierto; con "Entendido" se pliega y queda como "❓ ¿Cómo se usa…?" para
-// volver a verlo cuando haga falta. Se recuerda por navegador.
+// Tutorial de la pantalla. Arranca plegado ("❓ ¿Cómo se usa…?") para que
+// la pantalla muestre primero lo que la persona vino a hacer; se abre al
+// tocarlo y "Entendido" lo vuelve a plegar (pedido del dueño 2026-12-05:
+// abierto de entrada tapaba el menú).
 @Component({
   selector: 'app-screen-help',
   template: `
@@ -19,7 +20,7 @@ import { TUTORIALS, Tutorial } from './tutorials';
     }
   `,
   styles: [`
-    .help { margin: 0 0 var(--space-4, 16px); font-size: .95rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+    .help { margin: 0 0 var(--space-4, 16px); font-size: 1.05rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
     .help:not([open]) { background: none; border-color: transparent; padding: 0; }
     summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
     ol { margin: 4px 0 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
@@ -37,9 +38,7 @@ export class ScreenHelp implements OnInit {
 
   ngOnInit() {
     this.t = TUTORIALS[this.id] ?? null;
-    let seen = true;
-    try { seen = localStorage.getItem(this.key) === '1'; } catch { /* sin storage: queda plegado */ }
-    this.open.set(!seen);
+    this.open.set(false);
   }
   onToggle(e: Event) { this.open.set((e.target as HTMLDetailsElement).open); }
   dismiss() {

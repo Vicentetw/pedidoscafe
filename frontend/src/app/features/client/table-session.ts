@@ -51,19 +51,17 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
             <h1>{{ place().table }}</h1>
             <span class="muted">{{ place().branch }}</span>
           </div>
+          <button class="invite-btn" (click)="shareLink()">{{ shareCopied() ? '¡Link copiado!' : '📤 Invitar' }}</button>
         </header>
 
-        <div class="card invite-card">
-          <h3>Invitá al resto de la mesa</h3>
+        <app-order-panel [tenantSlug]="tenantSlug()" [branchCode]="branchCode()" />
+
+        <details class="card mesa-card">
+          <summary>👥 La mesa: {{ state()?.participants?.length || 0 }} persona(s)@if (state()?.allowIndividualPayment) { · {{ state()?.session?.orderMode === 'INDIVIDUAL' ? 'cada uno lo suyo' : 'un pedido para la mesa' }} }</summary>
           <p class="muted small">
             Para que alguien pida y pague <strong>por su cuenta</strong>, tiene que entrar
-            desde SU PROPIO celular con este mismo link (no alcanza con anotar el nombre acá abajo).
+            desde SU PROPIO celular con el link de la mesa (botón <strong>📤 Invitar</strong> de arriba).
           </p>
-          <button class="primary block" (click)="shareLink()">{{ shareCopied() ? '¡Link copiado!' : '📤 Compartir el link de la mesa' }}</button>
-        </div>
-
-        <div class="card">
-          <h3>En la mesa</h3>
           <ul class="people">
             @for (p of state()?.participants; track p.id) {
               <li>
@@ -87,24 +85,22 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
             </div>
           </details>
           @if (actionError()) { <p class="err">{{ actionError() }}</p> }
-        </div>
-
-        @if (state()?.allowIndividualPayment) {
-          <div class="card">
-            <h3>Modo de pedido</h3>
-            <div class="segmented">
-              <button [class.active]="state()?.session?.orderMode === 'INDIVIDUAL'" (click)="setMode('INDIVIDUAL')">Cada uno lo suyo</button>
-              <button [class.active]="state()?.session?.orderMode === 'GROUP'" (click)="setMode('GROUP')">Un pedido para la mesa</button>
+          @if (state()?.allowIndividualPayment) {
+            <div class="mode">
+              <h3>Modo de pedido</h3>
+              <div class="segmented">
+                <button [class.active]="state()?.session?.orderMode === 'INDIVIDUAL'" (click)="setMode('INDIVIDUAL')">Cada uno lo suyo</button>
+                <button [class.active]="state()?.session?.orderMode === 'GROUP'" (click)="setMode('GROUP')">Un pedido para la mesa</button>
+              </div>
+              @if (state()?.session?.orderMode === 'INDIVIDUAL') {
+                <p class="muted small">Cada persona pide y paga SÓLO lo que agregó desde su propio celular (con este link).</p>
+              } @else {
+                <p class="muted small">Se arma un único pedido para toda la mesa; cualquiera puede pagar el total o dividirlo.</p>
+              }
             </div>
-            @if (state()?.session?.orderMode === 'INDIVIDUAL') {
-              <p class="muted small">Cada persona pide y paga SÓLO lo que agregó desde su propio celular (con este link).</p>
-            } @else {
-              <p class="muted small">Se arma un único pedido para toda la mesa; cualquiera puede pagar el total o dividirlo.</p>
-            }
-          </div>
-        }
+          }
+        </details>
 
-        <app-order-panel [tenantSlug]="tenantSlug()" [branchCode]="branchCode()" />
 
         <p class="muted small footer-link">
           <a class="link" routerLink="/m/{{ tenantSlug() }}/{{ branchCode() }}">Ver el menú completo</a>
@@ -123,7 +119,10 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
     .join-card { text-align: left; max-width: 360px; margin: 0 auto; }
     .closed-note { max-width: 360px; margin: 0 auto var(--space-3); text-align: center; }
 
-    .top { display: flex; align-items: baseline; justify-content: space-between; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .invite-btn { min-height: 44px; font-size: 1rem; background: var(--primary-soft); border-color: transparent; color: var(--primary-hover); font-weight: 600; flex-shrink: 0; }
+    .mesa-card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; font-size: 1.05rem; }
+    .mesa-card[open] > summary { margin-bottom: var(--space-2); }
     .top h1 { margin-bottom: 0; }
 
     .card { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -131,11 +130,9 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
 
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
     .row input { flex: 1; min-width: 140px; }
-    .small { font-size: .85rem; margin: 0; }
+    .small { font-size: .95rem; margin: 0; }
     .block { width: 100%; }
 
-    .invite-card { background: var(--primary-soft); border-color: transparent; }
-    .invite-card h3 { color: var(--primary-hover); }
 
     .note-add { margin-top: var(--space-2); }
     .note-add summary { cursor: pointer; }
@@ -151,12 +148,13 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
       font-weight: 700; font-size: .8rem; flex-shrink: 0;
     }
     .small-link { font-size: .9rem; flex-shrink: 0; min-height: 44px; min-width: 44px; padding: 0 10px; }
-    .err { color: var(--danger); font-size: .88rem; margin: 4px 0 0; }
+    .err { color: var(--danger); font-size: .95rem; margin: 4px 0 0; }
 
     .segmented { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: var(--radius-sm); }
-    .segmented button { flex: 1; border: none; background: transparent; box-shadow: none; font-size: .88rem; padding: 0.55rem 0.5rem; }
+    .segmented button { flex: 1; border: none; background: transparent; box-shadow: none; font-size: .95rem; padding: 0.55rem 0.5rem; min-height: 44px; }
     .segmented button.active { background: var(--surface); box-shadow: var(--shadow-1); font-weight: 600; color: var(--primary-hover); }
 
+    .mode { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
     .footer-link { text-align: center; margin: 0; }
   `],
 })

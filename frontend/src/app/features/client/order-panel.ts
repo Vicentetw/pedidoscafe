@@ -20,87 +20,6 @@ const STATUS_BADGE: Record<string, string> = {
   imports: [ScreenHelp, FormsModule, ProductSheet],
   template: `
     <app-screen-help id="cliente-mesa" />
-    @if (visibleMine().length || orders()?.someoneElseOrdering?.length) {
-      <div class="card">
-        <h3>Mis pedidos</h3>
-        @for (o of visibleMine(); track o.public_id) {
-          <div class="ord">
-            <div class="ord-head">
-              <strong>#{{ o.public_id.slice(-5) }}</strong>
-              <span class="badge" [class]="badgeClass(o.status)">{{ label(o.status) }}</span>
-              <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
-            </div>
-            <ul>
-              @for (it of o.items; track it.id) {
-                @if (o.status === 'DRAFT') {
-                  <!-- Borrador: cantidad editable con botones grandes (44 px) -->
-                  <li class="dline">
-                    <div class="dline-info">
-                      <span class="dname">{{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
-                      @if (it.note) { <span class="muted dnote">“{{ it.note }}”</span> }
-                      <span class="muted">{{ o.currency }} {{ it.line_total }}</span>
-                    </div>
-                    <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + it.name_snapshot">
-                      @if (it.qty > 1) {
-                        <button type="button" [disabled]="busy()" (click)="setQty(o, it, it.qty - 1)" [attr.aria-label]="'Uno menos de ' + it.name_snapshot">−</button>
-                      } @else {
-                        <button type="button" class="trash" [disabled]="busy()" (click)="remove(o, it.id)" [attr.aria-label]="'Quitar ' + it.name_snapshot" title="Quitar">🗑</button>
-                      }
-                      <span class="qty-n" aria-live="polite">{{ it.qty }}</span>
-                      <button type="button" [disabled]="busy() || it.qty >= 99" (click)="setQty(o, it, it.qty + 1)" [attr.aria-label]="'Uno más de ' + it.name_snapshot">+</button>
-                    </div>
-                  </li>
-                } @else {
-                  <li>
-                    <span>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
-                    <span class="line-right">{{ o.currency }} {{ it.line_total }}</span>
-                  </li>
-                }
-              }
-            </ul>
-            @if (o.status === 'DRAFT') {
-              @if (confirmingId() === o.id) {
-                <p class="muted small confirm-msg">Estás a punto de pedir esto. Una vez confirmado, cocina ya lo recibe y no se puede sacar solo/a — ¿confirmás?</p>
-                <div class="row">
-                  <button class="primary" [disabled]="busy()" (click)="submit(o)">Sí, confirmar pedido</button>
-                  <button [disabled]="busy()" (click)="confirmingId.set(null)">Modificar</button>
-                </div>
-              } @else {
-                <button class="primary block" [disabled]="!o.items.length || busy()" (click)="confirmingId.set(o.id)">Revisar y confirmar</button>
-              }
-            }
-          </div>
-        }
-        @if (orders()?.someoneElseOrdering?.length) {
-          <p class="muted small">Hay otra persona armando un pedido en esta mesa.</p>
-        }
-        <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.currency }} {{ orders()?.tableTotal }}</strong></p>
-        @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
-        @if (hasSomethingToSend()) {
-          <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
-            ✅ Ya pedimos todo — avisar a cocina
-          </button>
-        }
-      </div>
-    }
-
-    @if (hasBalance() && remaining() > 0) {
-      <div class="card">
-        <h3>Pagar</h3>
-        <p class="muted small">Saldo pendiente de la mesa: <strong>{{ balance()?.currency }} {{ balance()?.remaining }}</strong></p>
-        @if (payError()) { <p class="err">{{ payError() }}</p> }
-        <div class="row">
-          <button class="primary" [disabled]="payBusy() || !myShare()" (click)="pay('INDIVIDUAL')">
-            Pagar mi parte @if (myShare(); as m) { — {{ balance()?.currency }} {{ m }} }
-          </button>
-          <button [disabled]="payBusy()" (click)="pay('GROUP')">Pagar todo — {{ balance()?.currency }} {{ balance()?.remaining }}</button>
-        </div>
-        <p class="muted small">Se paga online (MercadoPago).</p>
-      </div>
-    } @else if (hasBalance() && hasTotal()) {
-      <div class="card paid-card"><p class="muted small">La mesa ya está saldada 🎉</p></div>
-    }
-
     <div class="card menu-card">
       <div class="menu-head">
         <h3>Menú</h3>
@@ -182,6 +101,96 @@ const STATUS_BADGE: Record<string, string> = {
     </div>
     @if (error()) { <p class="err">{{ error() }}</p> }
 
+    @if (visibleMine().length || orders()?.someoneElseOrdering?.length) {
+      <div class="card" id="mis-pedidos">
+        <h3>Mis pedidos</h3>
+        @for (o of visibleMine(); track o.public_id) {
+          <div class="ord">
+            <div class="ord-head">
+              <strong>#{{ o.public_id.slice(-5) }}</strong>
+              <span class="badge" [class]="badgeClass(o.status)">{{ label(o.status) }}</span>
+              <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
+            </div>
+            <ul>
+              @for (it of o.items; track it.id) {
+                @if (o.status === 'DRAFT') {
+                  <!-- Borrador: cantidad editable con botones grandes (44 px) -->
+                  <li class="dline">
+                    <div class="dline-info">
+                      <span class="dname">{{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
+                      @if (it.note) { <span class="muted dnote">“{{ it.note }}”</span> }
+                      <span class="muted">{{ o.currency }} {{ it.line_total }}</span>
+                    </div>
+                    <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + it.name_snapshot">
+                      @if (it.qty > 1) {
+                        <button type="button" [disabled]="busy()" (click)="setQty(o, it, it.qty - 1)" [attr.aria-label]="'Uno menos de ' + it.name_snapshot">−</button>
+                      } @else {
+                        <button type="button" class="trash" [disabled]="busy()" (click)="remove(o, it.id)" [attr.aria-label]="'Quitar ' + it.name_snapshot" title="Quitar">🗑</button>
+                      }
+                      <span class="qty-n" aria-live="polite">{{ it.qty }}</span>
+                      <button type="button" [disabled]="busy() || it.qty >= 99" (click)="setQty(o, it, it.qty + 1)" [attr.aria-label]="'Uno más de ' + it.name_snapshot">+</button>
+                    </div>
+                  </li>
+                } @else {
+                  <li>
+                    <span>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
+                    <span class="line-right">{{ o.currency }} {{ it.line_total }}</span>
+                  </li>
+                }
+              }
+            </ul>
+            @if (o.status === 'DRAFT') {
+              @if (confirmingId() === o.id) {
+                <p class="muted small confirm-msg">Estás a punto de pedir esto. Una vez confirmado, cocina ya lo recibe y no se puede sacar solo/a — ¿confirmás?</p>
+                <div class="row">
+                  <button class="primary" [disabled]="busy()" (click)="submit(o)">Sí, confirmar pedido</button>
+                  <button [disabled]="busy()" (click)="confirmingId.set(null)">Modificar</button>
+                </div>
+              } @else {
+                <button class="primary block" [disabled]="!o.items.length || busy()" (click)="confirmingId.set(o.id)">Revisar y confirmar</button>
+              }
+            }
+          </div>
+        }
+        @if (orders()?.someoneElseOrdering?.length) {
+          <p class="muted small">Hay otra persona armando un pedido en esta mesa.</p>
+        }
+        <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.currency }} {{ orders()?.tableTotal }}</strong></p>
+        @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
+        @if (hasSomethingToSend()) {
+          <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
+            ✅ Ya pedimos todo — avisar a cocina
+          </button>
+        }
+      </div>
+    }
+
+    @if (hasBalance() && remaining() > 0) {
+      <div class="card">
+        <h3>Pagar</h3>
+        <p class="muted small">Saldo pendiente de la mesa: <strong>{{ balance()?.currency }} {{ balance()?.remaining }}</strong></p>
+        @if (payError()) { <p class="err">{{ payError() }}</p> }
+        <div class="row">
+          <button class="primary" [disabled]="payBusy() || !myShare()" (click)="pay('INDIVIDUAL')">
+            Pagar mi parte @if (myShare(); as m) { — {{ balance()?.currency }} {{ m }} }
+          </button>
+          <button [disabled]="payBusy()" (click)="pay('GROUP')">Pagar todo — {{ balance()?.currency }} {{ balance()?.remaining }}</button>
+        </div>
+        <p class="muted small">Se paga online (MercadoPago).</p>
+      </div>
+    } @else if (hasBalance() && hasTotal()) {
+      <div class="card paid-card"><p class="muted small">La mesa ya está saldada 🎉</p></div>
+    }
+
+
+    <!-- Barra fija: el pedido siempre a la vista mientras se recorre el menú -->
+    @if (stickyBar(); as b) {
+      <div class="bar-space"></div>
+      <button type="button" class="sticky-bar" (click)="goToMine()">
+        <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
+      </button>
+    }
+
     @if (detail(); as d) {
       <app-product-sheet [product]="d.p" [icon]="d.cat.icon" [busy]="busy()" [error]="error()" (add)="addFromDetail($event)" (close)="closeDetail()" />
     }
@@ -191,17 +200,17 @@ const STATUS_BADGE: Record<string, string> = {
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; background: var(--surface-2); }
     .ord-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
     .ord-total { font-weight: 600; margin-left: auto; }
-    ul { margin: 8px 0; padding: 0; list-style: none; font-size: .92rem; display: flex; flex-direction: column; gap: 4px; }
+    ul { margin: 8px 0; padding: 0; list-style: none; font-size: 1rem; display: flex; flex-direction: column; gap: 4px; }
     ul li { display: flex; justify-content: space-between; gap: 8px; }
     .line-right { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
     .block { width: 100%; margin-top: 6px; }
     .total-line { margin: 4px 0 0; text-align: right; }
     .paid-card { background: var(--success-soft); border-color: transparent; }
-    .err { color: var(--danger); font-size: .9rem; }
-    .ok { color: var(--success); font-size: .9rem; }
+    .err { color: var(--danger); font-size: 1rem; }
+    .ok { color: var(--success); font-size: 1rem; }
     .close-all-btn { margin-top: 4px; }
     .confirm-msg { margin: 6px 0; }
-    .small { font-size: .85rem; margin: 0; }
+    .small { font-size: .95rem; margin: 0; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
 
     .menu-head { display: flex; justify-content: space-between; align-items: center; }
@@ -212,7 +221,7 @@ const STATUS_BADGE: Record<string, string> = {
       background: var(--surface-2); border-color: transparent; font-size: 1rem; color: var(--muted);
     }
     .view-toggle button.active { background: var(--primary-soft); color: var(--primary-hover); }
-    .search { margin-bottom: var(--space-2); }
+    .search { margin-bottom: var(--space-2); font-size: 1.05rem; min-height: 48px; }
 
     .cat-scroller {
       display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; margin-bottom: var(--space-2);
@@ -221,7 +230,7 @@ const STATUS_BADGE: Record<string, string> = {
     .cat-scroller::-webkit-scrollbar { display: none; }
     .cat-chip {
       flex-shrink: 0; white-space: nowrap; padding: 0.45rem 0.9rem; border-radius: var(--radius-pill);
-      background: var(--surface-2); border-color: transparent; font-size: .85rem;
+      background: var(--surface-2); border-color: transparent; font-size: 1rem; min-height: 44px;
     }
     .cat-chip.active { background: var(--primary); color: var(--primary-contrast); }
     .chip-icon { margin-right: 4px; }
@@ -232,14 +241,14 @@ const STATUS_BADGE: Record<string, string> = {
     .mi.off { opacity: .5; }
     .mi-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
     .mi .name { font-weight: 600; }
-    .price { font-size: .85rem; }
+    .price { font-size: 1rem; }
 
     /* vista en cuadrícula — misma acción (agregar/elegir variante), sólo
        cambia la presentación; responsive solo (auto-fill, sin media queries) */
-    .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: var(--space-3); }
+    .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: var(--space-3); }
     .pcard {
       position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 128px;
-      padding: 10px; padding-bottom: 44px; border-radius: var(--radius-sm);
+      padding: 10px; padding-bottom: 62px; border-radius: var(--radius-sm);
       background: var(--surface-2); border: 1px solid var(--border);
     }
     .pcard.off { opacity: .5; }
@@ -250,27 +259,38 @@ const STATUS_BADGE: Record<string, string> = {
     /* foto: se descarga recién cuando está por entrar en pantalla (loading=lazy) */
     .pcard-img { max-width: none; width: calc(100% + 20px); margin: -10px -10px 4px; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface); }
     .mi-img { width: 64px; height: 48px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
-    .pcard-name { font-weight: 600; font-size: .88rem; line-height: 1.25; }
-    .pcard-price { font-size: .82rem; color: var(--muted); }
+    .pcard-name { font-weight: 600; font-size: 1.02rem; line-height: 1.3; }
+    .pcard-price { font-size: 1rem; color: var(--muted); }
     .off-badge { align-self: flex-start; }
 
     .pcard, .mi { cursor: pointer; }
 
     .add-btn, .card-add {
-      flex-shrink: 0; width: 38px; height: 38px; min-height: 38px; padding: 0;
+      flex-shrink: 0; width: 44px; height: 44px; min-height: 44px; padding: 0;
       border-radius: 50%; font-size: 1.3rem; line-height: 1; font-weight: 400;
       background: var(--primary-soft); color: var(--primary-hover); border: none;
     }
     .add-btn:hover, .card-add:hover { background: var(--primary); color: var(--primary-contrast); }
     .card-add, .card-pick { position: absolute; right: 10px; bottom: 10px; }
-    .pick-btn, .card-pick { flex-shrink: 0; font-size: .85rem; padding: 0.45rem 0.8rem; }
+    .pick-btn, .card-pick { flex-shrink: 0; font-size: 1rem; padding: 0.45rem 0.9rem; min-height: 44px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: 60%; justify-content: flex-end; }
     .card-chips { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: none; }
     .chip {
-      font-size: .88rem; padding: 0.5rem 0.8rem; min-height: 44px; border-radius: var(--radius-pill);
+      font-size: 1rem; padding: 0.5rem 0.8rem; min-height: 44px; border-radius: var(--radius-pill);
       background: var(--primary-soft); border-color: transparent; color: var(--primary-hover);
     }
     .chip:hover { background: var(--primary); color: var(--primary-contrast); }
+
+    .bar-space { height: 76px; }
+    .sticky-bar {
+      position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom));
+      width: min(456px, calc(100% - 24px)); min-height: 56px; z-index: 20;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 18px;
+      border: none; border-radius: var(--radius-pill); background: var(--primary); color: var(--primary-contrast);
+      font-size: 1.05rem; box-shadow: var(--shadow-2);
+    }
+    .sticky-bar strong { white-space: nowrap; }
+    .sticky-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   `],
 })
 export class OrderPanel implements OnInit {
@@ -338,6 +358,23 @@ export class OrderPanel implements OnInit {
 
   // Un borrador vacío (agregó y quitó) no se muestra: no hay nada que ver
   // ni que confirmar. Se sigue reusando como borrador (draftId).
+  // Barra fija de abajo (auditoría C2): qué tiene el comensal en curso.
+  stickyBar(): { text: string; action: string } | null {
+    const mine = this.visibleMine();
+    const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
+    if (draft) {
+      const n = draft.items.reduce((a: number, it: any) => a + Number(it.qty || 0), 0);
+      return { text: `🛒 ${n} producto${n === 1 ? '' : 's'} · ${draft.currency} ${draft.total}`, action: 'Ver pedido' };
+    }
+    if (this.hasBalance() && this.remaining() > 0 && mine.length) {
+      return { text: `Falta pagar ${this.balance()?.currency} ${this.balance()?.remaining}`, action: 'Ver y pagar' };
+    }
+    if (mine.length) return { text: `🧾 Mis pedidos (${mine.length})`, action: 'Ver' };
+    return null;
+  }
+  goToMine() {
+    document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   visibleMine(): any[] {
     return (this.orders()?.mine ?? []).filter((o: any) => o.status !== 'DRAFT' || o.items?.length);
   }
