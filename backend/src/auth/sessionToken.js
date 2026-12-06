@@ -37,6 +37,30 @@ function issueTableSessionToken(claims) {
   );
 }
 
+// Invitación a la mesa (pedido del dueño 2026-12-06): el link de "📤 Invitar"
+// ya no es el QR fijo de la mesa sino un pase que sirve SÓLO para la cuenta
+// de hoy (sid) y vence a los `minutes` minutos o cuando la mesa se cierra,
+// lo que pase primero. No lleva el token del QR: quien lo recibe no puede
+// volver a entrar a la mesa otro día.
+const INVITE_AUDIENCE = 'table-invite';
+function issueInviteToken({ tenantId, tableId, sessionId }, minutes) {
+  return jwt.sign({ tid: tenantId, tbl: tableId, sid: sessionId }, config.sessionToken.secret, {
+    issuer: ISSUER, audience: INVITE_AUDIENCE, expiresIn: Math.round(minutes * 60),
+  });
+}
+/** Devuelve { tenantId, tableId, sessionId } o tira ConflictError (INVITE_EXPIRED / INVITE_INVALID). */
+function verifyInviteToken(token) {
+  try {
+    const p = jwt.verify(token, config.sessionToken.secret, { issuer: ISSUER, audience: INVITE_AUDIENCE });
+    return { tenantId: p.tid, tableId: p.tbl, sessionId: p.sid };
+  } catch (err) {
+    if (err && err.name === 'TokenExpiredError') {
+      throw new ConflictError('Esta invitación venció. Pedile a alguien de la mesa un link nuevo, o escaneá el código QR de la mesa.', { code: 'INVITE_EXPIRED' });
+    }
+    throw new ConflictError('Esta invitación no es válida. Pedile a alguien de la mesa un link nuevo.', { code: 'INVITE_INVALID' });
+  }
+}
+
 /** Devuelve el scope o tira UnauthorizedError. */
 function verifyTableSessionToken(token) {
   try {
@@ -86,4 +110,4 @@ async function tableSessionMiddleware(req, res, next) {
   }
 }
 
-module.exports = { issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware };
+module.exports = { issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware, issueInviteToken, verifyInviteToken };

@@ -19,7 +19,15 @@ import { label } from '../../core/labels';
         <app-loading-barista />
       } @else if (error()) {
         <div class="center-msg">
-          <div class="card"><p>{{ error() }}</p></div>
+          @if (inviteGone()) {
+            <div class="closed-screen">
+              <div class="closed-icon" aria-hidden="true">⌛</div>
+              <h1>Esta invitación ya no sirve</h1>
+              <p class="closed-text">{{ error() }}</p>
+            </div>
+          } @else {
+            <div class="card"><p>{{ error() }}</p></div>
+          }
         </div>
       } @else if (closed(); as c) {
         <!-- La mesa se cerró (se pagó todo, la cerró el personal) o a esta
@@ -47,10 +55,15 @@ import { label } from '../../core/labels';
               }
             </div>
           }
-          <button type="button" class="primary block again" (click)="startOver()">
-            {{ c.kind === 'removed' ? 'Volver a sumarme' : 'Pedir de nuevo en esta mesa' }}
-          </button>
-          @if (c.kind !== 'removed') { <p class="muted small">Empieza una cuenta nueva.</p> }
+          @if (viaInvite() && c.kind !== 'removed') {
+            <!-- Entró por un link de invitación: ese link era de esta cuenta y ya no sirve. -->
+            <p class="closed-text">Para pedir de nuevo, escaneá el <strong>código QR de la mesa</strong>: empieza una cuenta nueva.</p>
+          } @else {
+            <button type="button" class="primary block again" (click)="startOver()">
+              {{ c.kind === 'removed' ? 'Volver a sumarme' : 'Pedir de nuevo en esta mesa' }}
+            </button>
+            @if (c.kind !== 'removed') { <p class="muted small">Empieza una cuenta nueva.</p> }
+          }
         </div>
       } @else if (!joined()) {
         <div class="join-screen">
@@ -86,9 +99,11 @@ import { label } from '../../core/labels';
           </div>
           <div class="top-actions">
             <app-screen-help id="cliente-mesa" />
-            <button class="invite-btn" (click)="shareLink()">{{ shareCopied() ? '¡Copiado!' : '📤 Invitar' }}</button>
+            <button class="invite-btn" [disabled]="sharing()" (click)="shareLink()">{{ shareCopied() ? '¡Copiado!' : '📤 Invitar' }}</button>
           </div>
         </header>
+
+        @if (shareError()) { <p class="err" role="alert">{{ shareError() }}</p> }
 
         <app-order-panel [tenantSlug]="tenantSlug()" [branchCode]="branchCode()" />
 
@@ -261,6 +276,10 @@ export class TableSession implements OnInit, OnDestroy {
   // la mesa apenas fallara sacar a alguien.
   readonly actionError = signal('');
   readonly shareCopied = signal(false);
+  readonly inviteGone = signal(false);
+  viaInvite() { return this.qrToken.startsWith('i:'); }
+  readonly sharing = signal(false);
+  readonly shareError = signal('');
   readonly sessionClosedNote = signal(false);
   // Aviso "ya hay gente en esta mesa" (pedido del dueño 2026-12-06: quien
   // entra después no sabía que otro ya había pedido). Una vez por persona.
@@ -281,7 +300,8 @@ export class TableSession implements OnInit, OnDestroy {
   initial(name: string) { return (name || '?').trim().charAt(0).toUpperCase(); }
 
   async ngOnInit() {
-    this.qrToken = this.route.snapshot.paramMap.get('token') || '';
+    const invite = this.route.snapshot.paramMap.get('invite');
+    this.qrToken = invite ? `i:${invite}` : (this.route.snapshot.paramMap.get('token') || '');
     try {
       const r = await this.svc.resolveQr(this.qrToken);
       this.place.set({ table: r.table.name || `Mesa ${r.table.code}`, branch: r.branch.name });
@@ -308,6 +328,7 @@ export class TableSession implements OnInit, OnDestroy {
       }
     } catch (e: any) {
       this.error.set(e?.error?.error ?? 'Este código no es válido. Pedile al personal uno actualizado.');
+      if (['INVITE_EXPIRED', 'INVITE_CLOSED', 'INVITE_INVALID'].includes(e?.error?.code)) this.inviteGone.set(true);
     } finally {
       this.loading.set(false);
     }
@@ -327,6 +348,9 @@ export class TableSession implements OnInit, OnDestroy {
     } catch (e: any) {
       if (e?.error?.code === 'NAME_TAKEN') {
         this.nameTaken.set(true);
+      } else if (['INVITE_EXPIRED', 'INVITE_CLOSED', 'INVITE_INVALID'].includes(e?.error?.code)) {
+        this.inviteGone.set(true);
+        this.error.set(e.error.error);
       } else {
         this.error.set(e?.error?.error ?? 'No pudimos abrir la mesa. Probá de nuevo.');
       }
@@ -417,9 +441,25 @@ export class TableSession implements OnInit, OnDestroy {
     this.nameTaken.set(false);
   }
 
+  // Comparte un link que vale SÓLO para la mesa de hoy y vence (pedido del
+  // dueño 2026-12-06): antes se compartía el QR fijo, que servía para
+  // entrar a esa mesa cualquier otro día.
   async shareLink() {
-    const url = `${location.origin}/t/${this.qrToken}`;
-    const text = `Sumate a la mesa en ${this.place().branch}: ${url}`;
+    if (this.sharing()) return;
+    this.shareError.set('');
+    this.sharing.set(true);
+    let inv: { token: string; expiresAt: string };
+    try {
+      inv = await this.svc.createInvite();
+    } catch (e: any) {
+      this.shareError.set(e?.error?.error ?? 'No se pudo armar la invitación. Probá de nuevo.');
+      this.sharing.set(false);
+      return;
+    }
+    this.sharing.set(false);
+    const url = `${location.origin}/i/${inv.token}`;
+    const until = new Date(inv.expiresAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    const text = `Sumate a la mesa ${this.place().table} en ${this.place().branch} (vale hasta las ${until} o hasta que se cierre la mesa): ${url}`;
     if (navigator.share) {
       try { await navigator.share({ title: 'Sumate a la mesa', text, url }); return; } catch { /* el usuario canceló, seguimos con copiar */ }
     }

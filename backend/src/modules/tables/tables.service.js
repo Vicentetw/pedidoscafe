@@ -5,7 +5,7 @@ const { assertTransition, canTransition, TERMINAL } = require('./tableSession.st
 const housekeeping = require('./tables.housekeeping');
 const { logger } = require('../../logger');
 const { withTransaction } = require('../../withTransaction');
-const { issueTableSessionToken } = require('../../auth/sessionToken');
+const { issueTableSessionToken, issueInviteToken, verifyInviteToken } = require('../../auth/sessionToken');
 const { enqueue } = require('../../events/outbox');
 const { publish } = require('../../http/sse');
 const { writeAudit } = require('../../audit/audit');
@@ -280,8 +280,47 @@ function publicSessionView(s) {
   };
 }
 
+// ---- invitación a la mesa (link de 📤 Invitar) ----
+const INVITE_CLOSED_MSG = 'Esta invitación venció: la mesa ya se cerró. Si estás en el local, escaneá el código QR de la mesa.';
+const INVITE_DEFAULT_MINUTES = 60;
+
+async function inviteMinutes(tenantId, branchId) {
+  const v = await settingsRepo.get(tenantId, 'tables.invite_minutes', branchId);
+  return Number.isInteger(v) && v > 0 ? v : INVITE_DEFAULT_MINUTES;
+}
+
+// Un comensal ya en la mesa pide un link para invitar (la mesa tiene que
+// estar abierta: el middleware rechaza escrituras en una mesa terminal).
+async function createInvite(scope) {
+  const minutes = await inviteMinutes(scope.tenantId, scope.branchId);
+  const token = issueInviteToken({ tenantId: scope.tenantId, tableId: scope.tableId, sessionId: scope.sessionId }, minutes);
+  return { token, minutes, expiresAt: new Date(Date.now() + minutes * 60000).toISOString() };
+}
+
+// Valida la invitación y devuelve la mesa + el QR (interno, nunca sale al cliente).
+async function checkInvite(inviteToken) {
+  const inv = verifyInviteToken(inviteToken);
+  const session = await repo.findSessionById(inv.tenantId, inv.sessionId);
+  if (!session || session.table_id !== inv.tableId || TERMINAL.has(session.status)) {
+    throw new ConflictError(INVITE_CLOSED_MSG, { code: 'INVITE_CLOSED' });
+  }
+  const qr = await repo.findActiveQrTokenForTable(inv.tenantId, inv.tableId);
+  if (!qr) throw new ConflictError(INVITE_CLOSED_MSG, { code: 'INVITE_CLOSED' });
+  return { inv, qr };
+}
+
+async function resolveInvite(inviteToken) {
+  const { qr } = await checkInvite(inviteToken);
+  return resolveQr(qr);
+}
+
+async function startSessionByInvite(inviteToken, input, req) {
+  const { inv, qr } = await checkInvite(inviteToken);
+  return startSession(qr, input, req, { inviteSessionId: inv.sessionId });
+}
+
 // Escaneo del QR -> crea o recupera la sesión de esa mesa + suma participante.
-async function startSession(token, input, req) {
+async function startSession(token, input, req, { inviteSessionId = null } = {}) {
   const row = await repo.resolveActiveToken(token);
   assertResolvable(row);
   const { tenant_id: tenantId, branch_id: branchId, table_id: tableId } = row;
@@ -294,6 +333,11 @@ async function startSession(token, input, req) {
     // y ve su sesión (ARQUITECTURA_V1 §8/§12).
     await repo.lockTableRow(tenantId, tableId, conn);
     let session = await repo.findActiveSessionByTable(tenantId, tableId, conn);
+    // Entrando por invitación: sólo a la cuenta de la que se invitó. Si esa
+    // mesa ya se cerró (aunque haya otra abierta en la misma mesa), no.
+    if (inviteSessionId != null && (!session || session.id !== inviteSessionId)) {
+      throw new ConflictError(INVITE_CLOSED_MSG, { code: 'INVITE_CLOSED' });
+    }
     let isNew = false;
     if (!session) {
       const created = await repo.createSession(tenantId, { branchId, tableId, openedByKind: 'guest' }, conn);
@@ -481,6 +525,6 @@ module.exports = {
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
   staffSessionView, assignWaiter, closeSession, forceCloseSession,
-  resolveQr, startSession, getGuestSession, addGuestParticipant, removeGuestParticipant, setOrderMode,
+  resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

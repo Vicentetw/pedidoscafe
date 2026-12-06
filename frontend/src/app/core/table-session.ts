@@ -59,20 +59,31 @@ export class TableSessionService {
     if (this.currentQr) { try { localStorage.removeItem(this.key(this.currentQr)); } catch { /* ignore */ } }
   }
 
-  resolveQr(qrToken: string) {
-    this.currentQr = qrToken;
+  // `ref` es el token del QR de la mesa, o "i:<token>" si se entró por un
+  // link de invitación (vale sólo para la cuenta de hoy; ver createInvite).
+  resolveQr(ref: string) {
+    this.currentQr = ref;
+    const url = ref.startsWith('i:')
+      ? `${this.base}/api/public/invite/${encodeURIComponent(ref.slice(2))}/resolve`
+      : `${this.base}/api/public/qr/${encodeURIComponent(ref)}/resolve`;
     return firstValueFrom(
-      this.http.get<{ tenant: { slug: string; name: string }; branch: { code: string; name: string }; table: { code: string; name: string | null }; needsCaptcha: boolean }>(
-        `${this.base}/api/public/qr/${encodeURIComponent(qrToken)}/resolve`
-      )
+      this.http.get<{ tenant: { slug: string; name: string }; branch: { code: string; name: string }; table: { code: string; name: string | null }; needsCaptcha: boolean }>(url)
+    );
+  }
+
+  /** Link de invitación de la mesa de hoy: vence a los minutos configurados o al cerrarse la mesa. */
+  createInvite() {
+    return firstValueFrom(
+      this.http.post<{ token: string; minutes: number; expiresAt: string }>(`${this.base}/api/session/invite`, {}, { headers: this.authHeaders() })
     );
   }
 
   async startSession(qrToken: string, displayName: string, turnstileToken?: string, claim = false) {
+    const ref = qrToken.startsWith('i:') ? { inviteToken: qrToken.slice(2) } : { qrToken };
     const res = await firstValueFrom(
       this.http.post<{ token: string; session: any; participant: any; othersPresent: number; table: any; branch: any }>(
         `${this.base}/api/public/table-sessions`,
-        { qrToken, displayName, turnstileToken, claim }
+        { ...ref, displayName, turnstileToken, claim }
       )
     );
     this.saveToken(qrToken, res.token);

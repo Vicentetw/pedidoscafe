@@ -26,6 +26,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/client/table-session').then((m) => m.TableSession),
   },
   {
+    path: 'i/:invite', // link de 📤 Invitar: sólo la mesa de hoy, vence (ver core/table-session createInvite)
+    loadComponent: () => import('./features/client/table-session').then((m) => m.TableSession),
+  },
+  {
     path: 'm/:tenantSlug/:branchCode', // menú de vidriera (Fase 2)
     loadComponent: () => import('./features/client/menu-public-page').then((m) => m.MenuPublicPage),
   },

@@ -37,6 +37,13 @@ router.delete(
   })
 );
 
+router.post(
+  '/invite',
+  asyncHandler(async (req, res) => {
+    res.status(201).json(await svc.createInvite(req.tableSession));
+  })
+);
+
 router.put(
   '/order-mode',
   asyncHandler(async (req, res) => {

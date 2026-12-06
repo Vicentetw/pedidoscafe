@@ -40,7 +40,9 @@ const closeSession = z.object({
 
 // Nunca acepta tenant/branch/table/price — sólo el token del QR y un nombre.
 const startSessionPublic = z.object({
-  qrToken: z.string().trim().min(20).max(64),
+  // Uno de los dos: el QR de la mesa, o una invitación de la mesa de hoy.
+  qrToken: z.string().trim().min(20).max(64).optional(),
+  inviteToken: z.string().trim().min(20).max(1024).optional(),
   displayName: z.string().trim().min(1).max(60).optional(),
   nickname: z.string().trim().max(60).optional(),
   seatNo: z.coerce.number().int().min(1).max(50).optional(),
@@ -50,7 +52,7 @@ const startSessionPublic = z.object({
   // NAME_TAKEN en tables.service.js). Sin esto, un nombre repetido en la
   // misma mesa rechaza en vez de sumar un duplicado silencioso.
   claim: z.boolean().optional(),
-});
+}).refine((v) => !!(v.qrToken || v.inviteToken), { message: 'Falta el código de la mesa.' });
 
 // Un comensal ya en la sesión suma a otra persona (mismo dispositivo, p. ej.).
 const addParticipant = z.object({

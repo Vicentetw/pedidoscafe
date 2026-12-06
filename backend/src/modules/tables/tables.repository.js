@@ -24,6 +24,13 @@ async function listTables(tenantId, branchId, conn = pool) {
   );
   return rows;
 }
+async function findActiveQrTokenForTable(tenantId, tableId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT token FROM qr_tokens WHERE tenant_id = :tenantId AND table_id = :tableId AND status = 'ACTIVE' LIMIT 1`,
+    { tenantId, tableId }
+  );
+  return row ? row.token : null;
+}
 async function findTable(tenantId, id, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT id, tenant_id, branch_id, code, name, seats, zone, status, current_session_id
@@ -334,7 +341,7 @@ async function findGuestAccess(tenantId, sessionId, participantId, conn = pool) 
 module.exports = {
   newToken, lockTableRow,
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
-  createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken,
+  createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
   findActiveSessionByTable, findSessionById, lockSession, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
   assignWaiter, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
   addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant,

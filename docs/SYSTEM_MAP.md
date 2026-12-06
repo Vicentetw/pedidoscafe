@@ -182,7 +182,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - **Público:**
   - `GET /api/public/qr/:token/resolve`;
   - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Responde `NAME_TAKEN` (salvo con `claim`) y `SESSION_STALE` si la mesa quedó colgada.
-- **Comensal:** GET `/api/session/`, POST y DELETE `/participants`, PUT `/order-mode`, GET `/stream` (SSE).
+- **Comensal:** GET `/api/session/`, POST y DELETE `/participants`, PUT `/order-mode`, POST `/invite` (link de invitación de la cuenta de hoy, vence a `tables.invite_minutes` o al cerrarse la mesa), GET `/stream` (SSE). Público: GET `/api/public/invite/:token/resolve`; `POST /api/public/table-sessions` acepta `qrToken` o `inviteToken`.
 - `tables.housekeeping.js`: reglas puras del cierre automático (§7.5).
 
 ### orders — `/api/orders`, `/api/session/orders`, `/api/kitchen`, `/api/public/orders`
@@ -391,6 +391,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 
 | Ruta | Componente | Endpoints |
 |---|---|---|
+| `/i/:invite` | `client/table-session.ts` (mismo componente; entra con la invitación, sólo a la cuenta de hoy; vencida → "⌛ Esta invitación ya no sirve") | `core/table-session.ts` `resolveQr('i:…')`, `startSession('i:…')`, `createInvite()` |
 | `/t/:token` | `client/table-session.ts` + `client/order-panel.ts` (orden: título de la mesa + 📤 Invitar, menú, Mis pedidos, Pagar y, plegado al final, "👥 La mesa" con personas y modo de pedido; barra fija abajo con el pedido en curso → "Ver pedido"; si la mesa se cierra o lo quitan, pantalla "¡Mesa pagada, gracias!" / "Esta mesa se cerró" / "Ya no estás en esta mesa" con sus pedidos y "Pedir de nuevo en esta mesa"; al entrar a una mesa con otras personas, panel "👥 Ya hay gente en esta mesa" una vez por persona, y en Mis pedidos la línea con lo que pidieron los demás) | `core/table-session.ts`: resolve, table-sessions, /api/session/*, órdenes, pagos y SSE `/api/session/stream` |
 | (dentro de `/t/:token`) | `client/product-sheet.ts` | Detalle del producto al tocar la tarjeta: foto grande, descripción, variante, aclaración (`note`), cantidad − n + y "Agregar" (POST ítem con `qty` y `note`). Las líneas del borrador tienen − n + / 🗑 de 44 px (PATCH ítem `qty`, DELETE ítem). Estilos compartidos `.qty` / `.dline` en `styles.css` |
 | `/m/:tenantSlug/:branchCode` | `client/menu-public-page.ts` | `/api/public/menu/…` (vidriera, sólo lectura) |
@@ -474,6 +475,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 | `tables.housekeeping_enabled` | true | `tables.housekeeping` |
 | `tables.auto_release_minutes` | 60 | idem |
 | `tables.paid_autoclose_minutes` | 30 | idem |
+| `tables.invite_minutes` | 60 | cuánto dura el link de 📤 Invitar (10–1440); igual vence al cerrarse la mesa. Lo lee `tables.service createInvite` |
 | `tables.stale_hours` | 3 | idem |
 | `tables.day_close_hour` | 4 (null = sin cierre) | idem |
 | `tips.mode`, `tips.percent_options`, `loyalty.points_per_amount`, `loyalty.points_expire_days`, `alcohol.min_age`, `cancellation.free_window_minutes`, `currency` | — | **Se validan y se guardan, pero ningún código las lee** (verificado 2026-12-03) |

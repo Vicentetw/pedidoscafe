@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — link de invitación sólo para la mesa de hoy (rama `feat/ola1-ux`)
+- Pedido del dueño: "el link de invitación debería ser personalizado en el tiempo y sólo para la mesa de hoy; que los que se fueron no puedan seguir pidiendo en la mesa que dejaron". Antes **📤 Invitar** compartía el QR fijo de la mesa (`/t/<qr>`): quien lo recibía por WhatsApp podía entrar a esa mesa cualquier otro día.
+- **Servidor:** `POST /api/session/invite` (comensal en la mesa) emite un pase firmado (JWT, audience `table-invite`, mismo secreto que el de la mesa) con empresa, mesa y **cuenta de hoy**; vence a los `tables.invite_minutes` minutos (nueva clave, default 60, 10–1440, por sucursal). `GET /api/public/invite/:token/resolve` y `POST /api/public/table-sessions` con `inviteToken` (en vez de `qrToken`) entran **sólo a esa cuenta**: si venció → `INVITE_EXPIRED`; si esa mesa ya se cerró, aunque haya otra cuenta abierta en la misma mesa → `INVITE_CLOSED`; firma ajena u otro tipo de pase → `INVITE_INVALID`. La invitación nunca contiene ni devuelve el token del QR. Test `session-invite.test.js` (6). Suite 357/357.
+- **Comensal:** 📤 Invitar comparte `/i/<token>` con el texto "vale hasta las HH:MM o hasta que se cierre la mesa". Abrir una invitación vencida muestra "⌛ Esta invitación ya no sirve" con el motivo. Quien entró por invitación y ve la mesa cerrada recibe "escaneá el código QR de la mesa" (el link ya no abre cuentas nuevas).
+- **Configuración:** en "Mesas: cierre automático", campo "El link de 📤 Invitar dura N min". Se corrigió el texto de "mesa ya cobrada" (ahora se cierra apenas queda paga). Tutoriales del comensal y de Configuración actualizados.
+- Sigue abierto: el QR impreso es fijo, así que quien le sacó una foto puede entrar mientras la mesa está abierta, y un acceso ya dado dura 6 h aunque la persona se haya ido (mientras la mesa siga abierta). Próximos pasos acordados: vencimiento por inactividad y que la mesa acepte a quien llega.
+
 ## 2026-12-06 — Salón: acciones del pedido como botones (rama `feat/ola1-ux`)
 - Reporte del dueño: en el detalle de la mesa, "Seguir cargando" y "Cancelar pedido" eran textos sueltos al lado del total y se encimaban en el celular. Ahora son botones de 44 px en su propia fila, debajo de los productos ("✏️ Seguir cargando" y "Cancelar pedido" en rojo); "+ Agregar ítem" también es botón. Letra de los productos a 1 rem. `features/shared/session-order-detail.ts` (lo usan Salón y Mesas de administración). Verificado con captura a 390 px.
 

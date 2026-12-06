@@ -160,7 +160,8 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'Elegí la sucursal. Cada opción explica qué hace; tocá <strong>Guardar</strong> después de cambiarla.',
       '<strong>El mozo puede cobrar</strong>: le habilita Caja a los mozos.',
-      '<strong>Cierre automático</strong>: cuánto esperar para cerrar solas las mesas sin consumo, las ya cobradas y las que quedan con saldo.',
+      '<strong>Cierre automático</strong>: cuánto esperar para liberar las mesas sin consumo y marcar las que quedan con saldo. Las ya cobradas se cierran solas apenas quedan pagas.',
+      '<strong>Link de 📤 Invitar</strong>: cuántos minutos dura el link que comparten los clientes (60 si no lo cambiás). Igual deja de servir apenas se cierra la mesa.',
     ],
   },
   'platform-empresas': {
@@ -183,7 +184,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para pagar con Mercado Pago: <strong>Pagar mi parte</strong> o <strong>Pagar todo</strong>. En efectivo, pedile la cuenta al personal.',
       'Cuando la mesa termina de pagar, la cuenta se cierra y el link deja de servir para pedir. Si querés algo más, tocá <strong>Pedir de nuevo en esta mesa</strong>: empieza una cuenta nueva.',
     ],
-    tip: 'Con <strong>📤 Invitar</strong> compartís el link para que los demás pidan desde su celular. Quién está en la mesa y el modo de pedido están abajo de todo, en <strong>👥 La mesa</strong>.',
+    tip: 'Con <strong>📤 Invitar</strong> compartís un link para que los demás pidan desde su celular. Ese link vale sólo para esta mesa de hoy: vence en un rato (lo dice el mensaje) o apenas se cierra la mesa. Quién está en la mesa y el modo de pedido están abajo de todo, en <strong>👥 La mesa</strong>.',
   },
   'cliente-menu': {
     title: '¿Cómo pido?',

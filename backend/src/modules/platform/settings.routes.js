@@ -38,6 +38,7 @@ const KEYS = {
   'tables.paid_autoclose_minutes': z.number().int().min(5).max(720), // saldada → se cierra (default 30)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)
   'tables.day_close_hour': z.number().int().min(0).max(23).nullable(), // hora local de cierre del día (default 4; null = sin cierre del día)
+  'tables.invite_minutes': z.number().int().min(10).max(1440),       // cuánto dura el link de 📤 Invitar (default 60); igual vence al cerrarse la mesa
 };
 
 const router = express.Router();

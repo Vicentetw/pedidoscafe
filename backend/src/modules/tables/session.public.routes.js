@@ -18,6 +18,15 @@ router.get(
   })
 );
 
+// GET /api/public/invite/:token/resolve  -> igual que el QR, pero sólo si la
+// invitación sigue vigente (no venció y la mesa de esa cuenta sigue abierta)
+router.get(
+  '/invite/:token/resolve',
+  asyncHandler(async (req, res) => {
+    res.json(await svc.resolveInvite(req.params.token));
+  })
+);
+
 // POST /api/public/table-sessions  -> crea/recupera la sesión + suma participante
 router.post(
   '/table-sessions',
@@ -25,7 +34,9 @@ router.post(
   requireTurnstile,
   asyncHandler(async (req, res) => {
     const input = s.startSessionPublic.parse(req.body); // NO lee tenant/branch/table/price
-    res.status(201).json(await svc.startSession(input.qrToken, input, req));
+    res.status(201).json(input.inviteToken
+      ? await svc.startSessionByInvite(input.inviteToken, input, req)
+      : await svc.startSession(input.qrToken, input, req));
   })
 );
 
