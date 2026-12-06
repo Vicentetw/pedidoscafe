@@ -21,8 +21,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
   selector: 'app-crm-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Clientes</h1>
-    <app-screen-help id="admin-clientes" />
+    <div class="page-head"><h1>Clientes</h1><app-screen-help id="admin-clientes" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

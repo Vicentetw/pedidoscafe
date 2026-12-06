@@ -21,8 +21,7 @@ interface SessionDetail {
   selector: 'app-cash-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Cajas físicas</h1>
-    <app-screen-help id="admin-cajas" />
+    <div class="page-head"><h1>Cajas físicas</h1><app-screen-help id="admin-cajas" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     @if (branches().length > 1) {

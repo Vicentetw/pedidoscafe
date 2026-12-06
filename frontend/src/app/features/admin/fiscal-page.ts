@@ -24,8 +24,7 @@ interface FiscalDoc {
   selector: 'app-fiscal-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Comprobantes</h1>
-    <app-screen-help id="admin-comprobantes" />
+    <div class="page-head"><h1>Comprobantes</h1><app-screen-help id="admin-comprobantes" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

@@ -17,8 +17,7 @@ interface Branch {
   selector: 'app-branches-page',
   imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Sucursales</h1>
-    <app-screen-help id="admin-sucursales" />
+    <div class="page-head"><h1>Sucursales</h1><app-screen-help id="admin-sucursales" /></div>
 
     @if (loading()) {
       <p class="muted">Cargando…</p>

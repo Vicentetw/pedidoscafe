@@ -118,6 +118,15 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+body { font-size: 1rem; }
+/* En el celular todo un 12% más grande (pedido del dueño: "me cuesta leer en
+   el móvil"). Todo lo que usa rem crece junto. */
+@media (max-width: 640px) { html { font-size: 18px; } }
+
+/* Título de pantalla con el botón "? Ayuda" a la derecha. */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--space-3); }
+.page-head h1 { margin: 0; min-width: 0; }
+
 img, svg { max-width: 100%; display: block; }
 
 h1, h2, h3 {
@@ -132,7 +141,7 @@ h2 { font-size: clamp(1.15rem, 1.02rem + 0.6vw, 1.35rem); margin-top: var(--spac
 h3 { font-size: 1.05rem; margin-top: 0; }
 h4 {
   font-family: var(--font);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;

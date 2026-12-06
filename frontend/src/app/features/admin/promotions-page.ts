@@ -20,8 +20,7 @@ interface Promotion {
   selector: 'app-promotions-page',
   imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Promociones</h1>
-    <app-screen-help id="admin-promociones" />
+    <div class="page-head"><h1>Promociones</h1><app-screen-help id="admin-promociones" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

@@ -20,8 +20,7 @@ interface Ticket {
   selector: 'app-staff-kds',
   imports: [ScreenHelp, FormsModule],
   template: `
-    <h1>Cocina</h1>
-    <app-screen-help id="staff-cocina" />
+    <div class="page-head"><h1>Cocina</h1><app-screen-help id="staff-cocina" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">

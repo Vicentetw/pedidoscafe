@@ -15,8 +15,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
   selector: 'app-stock-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Stock</h1>
-    <app-screen-help id="admin-stock" />
+    <div class="page-head"><h1>Stock</h1><app-screen-help id="admin-stock" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     @if (branches().length > 1) {

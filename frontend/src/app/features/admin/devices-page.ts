@@ -16,8 +16,7 @@ interface Device { id: number; branch_id: number; code: string; kind: string; st
   selector: 'app-devices-page',
   imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Dispositivos</h1>
-    <app-screen-help id="admin-dispositivos" />
+    <div class="page-head"><h1>Dispositivos</h1><app-screen-help id="admin-dispositivos" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
     @if (msg()) { <p style="color:var(--primary)">{{ msg() }}</p> }
 

@@ -25,8 +25,7 @@ interface Branch { id: number; name: string; }
   selector: 'app-users-page',
   imports: [ScreenHelp, FormsModule],
   template: `
-    <h1>Personal</h1>
-    <app-screen-help id="admin-personal" />
+    <div class="page-head"><h1>Personal</h1><app-screen-help id="admin-personal" /></div>
 
     @if (canManage()) {
       <div class="card invite">

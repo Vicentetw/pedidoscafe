@@ -30,8 +30,8 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     <div class="head">
       <h1>Mesas</h1>
       @if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }
+      <app-screen-help id="staff-mesas" />
     </div>
-    <app-screen-help id="staff-mesas" />
     @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
     @if (okMsg()) { <p class="ok" role="status">{{ okMsg() }}</p> }
 

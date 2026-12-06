@@ -28,8 +28,7 @@ const STATUS_LABEL: Record<string, string> = {
   selector: 'app-payments-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink],
   template: `
-    <h1>Caja</h1>
-    <app-screen-help id="admin-caja" />
+    <div class="page-head"><h1>Caja</h1><app-screen-help id="admin-caja" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     @if (branches().length > 1) {

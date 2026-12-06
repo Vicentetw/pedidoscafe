@@ -14,8 +14,7 @@ interface Branch { id: number; name: string; }
   selector: 'app-settings-page',
   imports: [ScreenHelp, FormsModule],
   template: `
-    <h1>Configuración</h1>
-    <app-screen-help id="admin-configuracion" />
+    <div class="page-head"><h1>Configuración</h1><app-screen-help id="admin-configuracion" /></div>
     @if (error()) { <p class="err">{{ error() }}</p> }
     @if (msg()) { <p class="ok">{{ msg() }}</p> }
 

@@ -7,8 +7,7 @@ import { ScreenHelp } from '../../core/help/screen-help';
   selector: 'app-admin-home',
   imports: [ScreenHelp, RouterLink],
   template: `
-    <h1>Inicio</h1>
-    <app-screen-help id="admin-inicio" />
+    <div class="page-head"><h1>Inicio</h1><app-screen-help id="admin-inicio" /></div>
     <div class="card">
       <p>Hola, <strong>{{ profile()?.displayName || profile()?.email }}</strong>.</p>
 

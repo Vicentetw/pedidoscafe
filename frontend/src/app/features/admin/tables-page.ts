@@ -30,8 +30,7 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
   selector: 'app-tables-page',
   imports: [EsPipe, ScreenHelp, FormsModule, RouterLink, SessionOrderDetail],
   template: `
-    <h1>Mesas</h1>
-    <app-screen-help id="admin-mesas" />
+    <div class="page-head"><h1>Mesas</h1><app-screen-help id="admin-mesas" /></div>
     @if (error()) { <p class="err">{{ error() }}</p> }
 
     @if (branches().length > 1) {

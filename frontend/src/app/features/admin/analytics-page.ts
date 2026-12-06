@@ -21,8 +21,7 @@ interface DailyRow { date: string; ordersCount: number; net: string; avgTicket: 
   selector: 'app-analytics-page',
   imports: [ScreenHelp, FormsModule],
   template: `
-    <h1>Analítica</h1>
-    <app-screen-help id="admin-analitica" />
+    <div class="page-head"><h1>Analítica</h1><app-screen-help id="admin-analitica" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

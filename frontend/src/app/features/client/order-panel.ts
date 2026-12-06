@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
 import { ProductSheet, SheetProduct } from './product-sheet';
-import { ScreenHelp } from '../../core/help/screen-help';
 
 type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
@@ -17,9 +16,8 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [ScreenHelp, FormsModule, ProductSheet],
+  imports: [FormsModule, ProductSheet],
   template: `
-    <app-screen-help id="cliente-mesa" />
     <div class="card menu-card">
       <div class="menu-head">
         <h3>Menú</h3>
@@ -364,7 +362,7 @@ export class OrderPanel implements OnInit {
     const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
     if (draft) {
       const n = draft.items.reduce((a: number, it: any) => a + Number(it.qty || 0), 0);
-      return { text: `🛒 ${n} producto${n === 1 ? '' : 's'} · ${draft.currency} ${draft.total}`, action: 'Ver pedido' };
+      return { text: `🛒 ${n} · ${draft.currency} ${draft.total}`, action: 'Ver pedido' };
     }
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
       return { text: `Falta pagar ${this.balance()?.currency} ${this.balance()?.remaining}`, action: 'Ver y pagar' };

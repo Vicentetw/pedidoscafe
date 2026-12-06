@@ -19,8 +19,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
   selector: 'app-order-entry',
   imports: [EsPipe, ScreenHelp, FormsModule, CounterCharge],
   template: `
-    <h1>Mostrador</h1>
-    <app-screen-help id="staff-mostrador" />
+    <div class="page-head"><h1>Mostrador</h1><app-screen-help id="staff-mostrador" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="bar">

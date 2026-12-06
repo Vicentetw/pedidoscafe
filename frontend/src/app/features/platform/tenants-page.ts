@@ -23,8 +23,7 @@ interface Tenant {
   selector: 'app-tenants-page',
   imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
-    <h1>Empresas</h1>
-    <app-screen-help id="platform-empresas" />
+    <div class="page-head"><h1>Empresas</h1><app-screen-help id="platform-empresas" /></div>
     <p class="muted">Sólo el operador de la plataforma. Elegí una empresa para poder ver/editar sus datos en el resto del panel.</p>
 
     @if (selected(); as t) {

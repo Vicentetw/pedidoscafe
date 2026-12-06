@@ -19,8 +19,7 @@ interface Product {
   selector: 'app-catalog-page',
   imports: [ScreenHelp, FormsModule, PhotoCropper],
   template: `
-    <h1>Menú</h1>
-    <app-screen-help id="admin-menu" />
+    <div class="page-head"><h1>Menú</h1><app-screen-help id="admin-menu" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
 
     <div class="card">

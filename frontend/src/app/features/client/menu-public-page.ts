@@ -25,10 +25,10 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
       } @else if (error()) {
         <div class="card"><p>{{ error() }}</p></div>
       } @else if (data(); as d) {
-        <header>
+        <header class="page-head">
           <h1>{{ d.branch.name }}</h1>
+          <app-screen-help id="cliente-menu" />
         </header>
-        <app-screen-help id="cliente-menu" />
         @for (menu of d.menus; track menu.code) {
           @for (cat of menu.categories; track cat.code) {
             <section>

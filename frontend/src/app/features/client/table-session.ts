@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TableSessionService } from '../../core/table-session';
 import { OrderPanel } from './order-panel';
+import { ScreenHelp } from '../../core/help/screen-help';
 import { LoadingBarista } from '../../core/loading-barista/loading-barista';
 
 // Superficie del comensal DESDE LA MESA — /t/:token (el token del QR).
@@ -10,7 +11,7 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
 // sesión (quiénes están, modo de pedido) + el panel de pedido.
 @Component({
   selector: 'app-table-session',
-  imports: [FormsModule, RouterLink, OrderPanel, LoadingBarista],
+  imports: [FormsModule, RouterLink, OrderPanel, LoadingBarista, ScreenHelp],
   template: `
     <div class="wrap">
       @if (loading()) {
@@ -51,7 +52,10 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
             <h1>{{ place().table }}</h1>
             <span class="muted">{{ place().branch }}</span>
           </div>
-          <button class="invite-btn" (click)="shareLink()">{{ shareCopied() ? '¡Link copiado!' : '📤 Invitar' }}</button>
+          <div class="top-actions">
+            <app-screen-help id="cliente-mesa" />
+            <button class="invite-btn" (click)="shareLink()">{{ shareCopied() ? '¡Copiado!' : '📤 Invitar' }}</button>
+          </div>
         </header>
 
         <app-order-panel [tenantSlug]="tenantSlug()" [branchCode]="branchCode()" />
@@ -120,6 +124,7 @@ import { LoadingBarista } from '../../core/loading-barista/loading-barista';
     .closed-note { max-width: 360px; margin: 0 auto var(--space-3); text-align: center; }
 
     .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .top-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
     .invite-btn { min-height: 44px; font-size: 1rem; background: var(--primary-soft); border-color: transparent; color: var(--primary-hover); font-weight: 600; flex-shrink: 0; }
     .mesa-card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; font-size: 1.05rem; }
     .mesa-card[open] > summary { margin-bottom: var(--space-2); }
