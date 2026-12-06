@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { EsPipe, FechaPipe } from '../../core/labels';
 
 interface Customer {
   id: number; name: string; phone: string | null; email: string | null;
@@ -18,7 +19,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
 // crm:manage (sólo dueño/admin). /admin/clientes.
 @Component({
   selector: 'app-crm-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Clientes</h1>
     <app-screen-help id="admin-clientes" />
@@ -54,7 +55,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
       @if (selected(); as c) {
         <div class="card">
           <h3>{{ c.name }}</h3>
-          <p class="muted">Cliente desde {{ c.first_seen_at }} · Última compra: {{ c.last_order_at || 'sin registrar' }}</p>
+          <p class="muted">Cliente desde {{ c.first_seen_at | fecha }} · Última compra: {{ c.last_order_at ? (c.last_order_at | fecha) : 'sin registrar' }}</p>
 
           @if (canManage()) {
             <div class="row">
@@ -96,7 +97,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
               </div>
             }
             <ul>
-              @for (t of loyaltyTxns(); track t.id) { <li>{{ t.created_at }} — {{ t.type }} {{ t.points > 0 ? '+' : '' }}{{ t.points }} {{ t.reason ? '(' + t.reason + ')' : '' }}</li> }
+              @for (t of loyaltyTxns(); track t.id) { <li>{{ t.created_at | fecha }} — {{ t.type | es:'loyalty' }} {{ t.points > 0 ? '+' : '' }}{{ t.points }} {{ t.reason ? '(' + t.reason + ')' : '' }}</li> }
               @empty { <li class="muted">Sin movimientos de puntos.</li> }
             </ul>
           }
@@ -106,7 +107,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
             <thead><tr><th>Canal</th><th>Estado</th><th>Pago</th><th>Total</th><th>Fecha</th></tr></thead>
             <tbody>
               @for (o of orders(); track o.id) {
-                <tr><td>{{ o.channel }}</td><td>{{ o.status }}</td><td>{{ o.payment_status }}</td><td>{{ o.total }}</td><td>{{ o.created_at }}</td></tr>
+                <tr><td>{{ o.channel | es:'channel' }}</td><td>{{ o.status | es:'order' }}</td><td>{{ o.payment_status | es:'payStatus' }}</td><td>{{ o.total }}</td><td>{{ o.created_at | fecha }}</td></tr>
               } @empty { <tr><td colspan="5" class="muted">Sin pedidos todavía.</td></tr> }
             </tbody>
           </table>

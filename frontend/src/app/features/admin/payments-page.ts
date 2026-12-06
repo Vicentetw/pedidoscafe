@@ -5,6 +5,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; }
@@ -25,7 +26,7 @@ const STATUS_LABEL: Record<string, string> = {
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
 @Component({
   selector: 'app-payments-page',
-  imports: [ScreenHelp, FormsModule, RouterLink],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink],
   template: `
     <h1>Caja</h1>
     <app-screen-help id="admin-caja" />
@@ -75,7 +76,7 @@ const STATUS_LABEL: Record<string, string> = {
             @for (s of sessions(); track s.id) {
               <li>
                 <button class="link" [class.sel]="s.id === selected()?.id" (click)="select(s)">
-                  Mesa {{ s.table_code }} — {{ s.status }} ({{ s.participant_count }})
+                  Mesa {{ s.table_code }} — {{ s.status | es:'session' }} ({{ s.participant_count }})
                 </button>
               </li>
             } @empty { <li class="muted">Ninguna mesa abierta.</li> }
@@ -155,7 +156,7 @@ const STATUS_LABEL: Record<string, string> = {
               <tbody>
                 @for (p of payments(); track p.id) {
                   <tr>
-                    <td>{{ p.created_at }}</td><td>{{ p.kind }}</td><td>{{ p.provider }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
+                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
                     <td>
                       @if (p.status === 'APPROVED' || p.status === 'SETTLED') { <button (click)="refund(p)">Devolver</button> }
                       @if (p.provider === 'MERCADOPAGO' && p.status === 'PENDING') {
@@ -186,7 +187,7 @@ const STATUS_LABEL: Record<string, string> = {
           <tbody>
             @for (p of historyPayments(); track p.id) {
               <tr>
-                <td>{{ p.created_at }}</td><td>{{ p.kind }}</td><td>{{ p.provider }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
+                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
               </tr>
             } @empty { <tr><td colspan="5" class="muted">Sin pagos en este rango.</td></tr> }
           </tbody>

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { EsPipe } from '../../core/labels';
 
 interface Branch {
   id: number;
@@ -14,7 +15,7 @@ interface Branch {
 
 @Component({
   selector: 'app-branches-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Sucursales</h1>
     <app-screen-help id="admin-sucursales" />
@@ -28,7 +29,7 @@ interface Branch {
         </thead>
         <tbody>
           @for (b of branches(); track b.id) {
-            <tr><td>{{ b.code }}</td><td>{{ b.name }}</td><td>{{ b.timezone }}</td><td>{{ b.status }}</td></tr>
+            <tr><td>{{ b.code }}</td><td>{{ b.name }}</td><td>{{ b.timezone }}</td><td>{{ b.status | es:'status' }}</td></tr>
           } @empty {
             <tr><td colspan="4" class="muted">Todavía no hay sucursales.</td></tr>
           }

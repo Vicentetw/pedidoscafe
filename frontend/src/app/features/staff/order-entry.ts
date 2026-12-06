@@ -6,6 +6,7 @@ import { LiveEvents, debounced } from '../../core/live-events';
 import { CounterCharge } from './counter-charge';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Pending { id: number; public_id: string; status: string; total: string; currency: string; created_at: string; }
@@ -16,7 +17,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
 // quedan sin cobrar se listan en "Por cobrar" (en vivo) para retomarlos.
 @Component({
   selector: 'app-order-entry',
-  imports: [ScreenHelp, FormsModule, CounterCharge],
+  imports: [EsPipe, ScreenHelp, FormsModule, CounterCharge],
   template: `
     <h1>Mostrador</h1>
     <app-screen-help id="staff-mostrador" />
@@ -55,7 +56,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
           } @empty { <p class="muted">Sin productos en esta sucursal.</p> }
         </div>
         <div class="card">
-          <h3>Pedido #{{ o.public_id.slice(-5) }} — {{ o.status }}</h3>
+          <h3>Pedido #{{ o.public_id.slice(-5) }} — {{ o.status | es:'order' }}</h3>
           <ul>
             @for (it of o.items; track it.id) {
               <li>{{ it.qty }}× {{ it.name_snapshot }} — {{ o.currency }} {{ it.line_total }}

@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Device { id: number; branch_id: number; code: string; kind: string; status: string; }
@@ -13,7 +14,7 @@ interface Device { id: number; branch_id: number; code: string; kind: string; st
 // (order-entry), no acá. /admin/dispositivos.
 @Component({
   selector: 'app-devices-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Dispositivos</h1>
     <app-screen-help id="admin-dispositivos" />
@@ -33,7 +34,7 @@ interface Device { id: number; branch_id: number; code: string; kind: string; st
         <tbody>
           @for (d of devices(); track d.id) {
             <tr>
-              <td>{{ d.code }}</td><td>{{ d.kind }}</td><td>{{ d.status }}</td>
+              <td>{{ d.code }}</td><td>{{ d.kind | es:'deviceKind' }}</td><td>{{ d.status | es:'deviceStatus' }}</td>
               @if (canManage()) {
                 <td>
                   @if (d.status !== 'OFFLINE') { <button (click)="setStatus(d, 'OFFLINE')">Pausar</button> }

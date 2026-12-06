@@ -43,7 +43,7 @@ Criterio del dueño: que fluya — el personal se concentra en el cliente; ningu
 - T4 (código) Cancelar o modificar cualquier pedido pone la mesa en "Pide la cuenta" (`syncSessionStatus` empuja OPEN/SERVING → BILL_REQUESTED) aunque nadie la pidió. El comensal no tiene botón de pedir la cuenta.
 - Ya anotados que traban: ~~sin pantalla de cobro de mostrador~~ (hecha 2026-12-05); token del comensal de 2 h en Render. (Resueltos el 2026-12-04: el mozo carga pedido de mesa; todos ven los cambios en vivo.)
 
-Auditoría de uso completa (2026-12-05), con hallazgos por actor y plan por olas: `AUDITORIA_UX_2026-12-05.md`. Hechos: G1/K1/A4 (cada rol entra a su pantalla; Inicio filtra por permiso) y G2 (sucursal por defecto, selector oculto con una sola). Menor, previo: un usuario de cocina que abre `/staff` a mano cae en acceso denegado (`/staff` redirige a mesas).
+Auditoría de uso completa (2026-12-05), con hallazgos por actor y plan por olas: `AUDITORIA_UX_2026-12-05.md`. Hechos: G1/K1/A4 (cada rol entra a su pantalla; Inicio filtra por permiso) y G2 (sucursal por defecto, selector oculto con una sola) y G3/X5 (códigos y fechas en castellano, `core/labels.ts`). Menor, previo: un usuario de cocina que abre `/staff` a mano cae en acceso denegado (`/staff` redirige a mesas).
 
 **Agujeros de dinero/stock:**
 - A1 (reproducido) Un pedido con dos tickets (agregado del mozo, o varias estaciones) queda en QUEUED mientras uno siga en cola (`advanceTicket` usa el ticket menos avanzado). Con el primer ticket ya ENTREGADO, el comensal canceló todo: 200, mesa en $0. Por la misma razón el mozo puede quitar/cambiar ítems de un ticket ya en preparación.

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { EsPipe } from '../../core/labels';
 
 interface Promotion {
   id: number; code: string; name: string; type: string; value: string | null;
@@ -17,7 +18,7 @@ interface Promotion {
 // /admin/promociones.
 @Component({
   selector: 'app-promotions-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Promociones</h1>
     <app-screen-help id="admin-promociones" />
@@ -31,7 +32,7 @@ interface Promotion {
           @for (p of promotions(); track p.id) {
             <li>
               <button class="link" [class.sel]="selected()?.id === p.id" (click)="select(p)">
-                {{ p.code }} — {{ p.name }} <span class="muted">({{ p.status }})</span>
+                {{ p.code }} — {{ p.name }} <span class="muted">({{ p.status | es:'promoStatus' }})</span>
               </button>
             </li>
           } @empty { <li class="muted">Sin promociones creadas.</li> }
@@ -68,7 +69,7 @@ interface Promotion {
 
           <h4 style="margin-top:16px">Condiciones (todas deben cumplirse)</h4>
           <ul>
-            @for (r of p.rules; track r.id) { <li>{{ r.condition_type }}: {{ ruleSummary(r) }}</li> }
+            @for (r of p.rules; track r.id) { <li>{{ r.condition_type | es:'promoCondition' }}: {{ ruleSummary(r) }}</li> }
             @empty { <li class="muted">Sin condiciones — aplica siempre que se use el código.</li> }
           </ul>
           @if (canManage()) {

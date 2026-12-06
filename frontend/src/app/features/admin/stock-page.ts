@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Ingredient { id: number; code: string; name: string; unit: string; is_tracked: boolean; }
@@ -12,7 +13,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
 
 @Component({
   selector: 'app-stock-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Stock</h1>
     <app-screen-help id="admin-stock" />
@@ -34,7 +35,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
         <tbody>
           @for (s of stock(); track s.ingredient_id) {
             <tr [class.low]="lowStock(s)">
-              <td>{{ s.name }} <span class="muted">({{ s.unit }})</span></td>
+              <td>{{ s.name }} <span class="muted">({{ s.unit | es:'unit' }})</span></td>
               <td>{{ s.qty_on_hand }}</td><td>{{ s.qty_reserved }}</td>
               <td><strong>{{ s.qty_available }}</strong></td>
               <td>{{ s.reorder_point ?? '—' }}</td>
@@ -59,7 +60,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
     <div class="card">
       <h3>Ingredientes</h3>
       <ul class="muted">
-        @for (i of ingredients(); track i.id) { <li>{{ i.code }} — {{ i.name }} ({{ i.unit }}){{ i.is_tracked ? '' : ' · sin seguimiento' }}</li> }
+        @for (i of ingredients(); track i.id) { <li>{{ i.code }} — {{ i.name }} ({{ i.unit | es:'unit' }}){{ i.is_tracked ? '' : ' · sin seguimiento' }}</li> }
       </ul>
       @if (canManageRecipes()) {
         <div class="row">
@@ -77,7 +78,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
         <thead><tr><th>Fecha</th><th>Ingrediente</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead>
         <tbody>
           @for (m of movements(); track $index) {
-            <tr><td>{{ m.created_at }}</td><td>{{ m.ingredient_name }}</td><td>{{ m.type }}</td><td>{{ m.qty }}</td><td>{{ m.reason ?? '—' }}</td></tr>
+            <tr><td>{{ m.created_at | fecha }}</td><td>{{ m.ingredient_name }}</td><td>{{ m.type | es:'stockMove' }}</td><td>{{ m.qty }}</td><td>{{ m.reason ?? '—' }}</td></tr>
           } @empty { <tr><td colspan="5" class="muted">Sin movimientos.</td></tr> }
         </tbody>
       </table>

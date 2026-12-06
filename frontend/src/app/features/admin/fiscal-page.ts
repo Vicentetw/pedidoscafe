@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface FiscalConfig {
@@ -21,7 +22,7 @@ interface FiscalDoc {
 // ticket (ver providers/afip.provider.js en el backend). /admin/fiscal.
 @Component({
   selector: 'app-fiscal-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Comprobantes</h1>
     <app-screen-help id="admin-comprobantes" />
@@ -42,7 +43,7 @@ interface FiscalDoc {
         <h3>Configuración</h3>
         @if (cfg(); as c) {
           @if (c.cuit) {
-            <p class="muted">CUIT {{ c.cuit }} · PV {{ c.point_of_sale_no }} · {{ c.environment }}</p>
+            <p class="muted">CUIT {{ c.cuit }} · PV {{ c.point_of_sale_no }} · {{ c.environment | es:'fiscalEnv' }}</p>
           } @else {
             <p class="muted">Sin CUIT cargado: se emite ticket no fiscal (interno, sin CAE).</p>
           }
@@ -107,11 +108,11 @@ interface FiscalDoc {
           <tbody>
             @for (d of documents(); track d.id) {
               <tr>
-                <td>{{ d.doc_type }}</td>
+                <td>{{ d.doc_type | es:'docType' }}</td>
                 <td>{{ d.pos_no }}-{{ d.number }}</td>
                 <td>{{ d.total_amount }}</td>
                 <td>{{ d.order_id ? 'pedido #' + d.order_id : 'mesa #' + d.session_id }}</td>
-                <td>{{ d.issued_at }}</td>
+                <td>{{ d.issued_at | fecha }}</td>
               </tr>
             } @empty { <tr><td colspan="5" class="muted">Sin comprobantes emitidos.</td></tr> }
           </tbody>

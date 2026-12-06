@@ -7,6 +7,7 @@ import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe } from '../../core/labels';
 
 interface Branch { id: number; code: string; name: string; }
 interface Table {
@@ -27,7 +28,7 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
 // esto, el token opaco es todo lo que necesita el código QR.
 @Component({
   selector: 'app-tables-page',
-  imports: [ScreenHelp, FormsModule, RouterLink, SessionOrderDetail],
+  imports: [EsPipe, ScreenHelp, FormsModule, RouterLink, SessionOrderDetail],
   template: `
     <h1>Mesas</h1>
     <app-screen-help id="admin-mesas" />
@@ -93,7 +94,7 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
           @for (s of sessions(); track s.id) {
             <li>
               <button class="srow" [class.sel]="openSession() === s.id" (click)="toggleSession(s)">
-                <span><strong>Mesa {{ s.table_code }}</strong> · {{ s.status }} · {{ s.order_mode }} · {{ s.participant_count }} persona(s)
+                <span><strong>Mesa {{ s.table_code }}</strong> · {{ s.status | es:'session' }} · {{ s.order_mode | es:'orderMode' }} · {{ s.participant_count }} persona(s)
                   @if (isStale(s)) { <span class="badge badge-warning">⏱ hace {{ openMinutes(s) }} min</span> }
                   @if (s.stale) { <span class="badge badge-danger" title="Tiene saldo sin cobrar y nadie la movió hace rato. Nadie nuevo puede sumarse por QR hasta que la revises.">⚠ Cuenta colgada · sin movimiento hace {{ idleLabel(s) }}</span> }
                 </span>

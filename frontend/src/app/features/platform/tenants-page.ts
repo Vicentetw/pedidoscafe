@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { EsPipe } from '../../core/labels';
 
 interface Tenant {
   id: number;
@@ -20,7 +21,7 @@ interface Tenant {
 // pedido. Sin elegir una, esas páginas van a fallar con "indicá la empresa".
 @Component({
   selector: 'app-tenants-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Empresas</h1>
     <app-screen-help id="platform-empresas" />
@@ -43,7 +44,7 @@ interface Tenant {
           <tbody>
             @for (t of tenants(); track t.id) {
               <tr [class.active-row]="selected()?.id === t.id">
-                <td>{{ t.name }}</td><td>{{ t.slug }}</td><td>{{ t.status }}</td><td>{{ t.branch_count }}</td><td>{{ t.user_count }}</td>
+                <td>{{ t.name }}</td><td>{{ t.slug }}</td><td>{{ t.status | es:'status' }}</td><td>{{ t.branch_count }}</td><td>{{ t.user_count }}</td>
                 <td>
                   @if (selected()?.id === t.id) {
                     <span class="badge badge-primary">activa</span>

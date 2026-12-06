@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { EsPipe, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Register { id: number; code: string; name: string; }
@@ -18,7 +19,7 @@ interface SessionDetail {
 // cobra mesas): acá se administra el arqueo. /admin/cajas.
 @Component({
   selector: 'app-cash-page',
-  imports: [ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
     <h1>Cajas físicas</h1>
     <app-screen-help id="admin-cajas" />
@@ -41,7 +42,7 @@ interface SessionDetail {
             <li>
               {{ r.name }} ({{ r.code }})
               @if (openSessionFor(r.id); as os) {
-                <button class="link sel" (click)="selectOpen(os)">abierta desde {{ os.opened_at }}</button>
+                <button class="link sel" (click)="selectOpen(os)">abierta desde {{ os.opened_at | fecha }}</button>
               } @else if (canOpen()) {
                 <button (click)="open(r)">Abrir</button>
               }
@@ -59,14 +60,14 @@ interface SessionDetail {
 
       @if (detail(); as d) {
         <div class="card">
-          <h3>Sesión de caja #{{ d.id }} — {{ d.status }}</h3>
+          <h3>Sesión de caja #{{ d.id }} — {{ d.status | es:'cashSession' }}</h3>
           <p>Apertura: {{ d.opening_amount }} · Saldo actual: <strong>{{ d.currentBalance }}</strong></p>
           @if (d.status === 'CLOSED') {
             <p>Cierre: {{ d.closing_amount }} · Esperado: {{ d.expected_amount }} · Diferencia: {{ d.difference }}</p>
           }
           <ul>
             @for (m of d.movements; track $index) {
-              <li>{{ m.created_at }} — {{ m.type }} {{ m.amount }} {{ m.reason ? '(' + m.reason + ')' : '' }}</li>
+              <li>{{ m.created_at | fecha }} — {{ m.type | es:'cashMove' }} {{ m.amount }} {{ m.reason ? '(' + m.reason + ')' : '' }}</li>
             } @empty { <li class="muted">Sin movimientos.</li> }
           </ul>
 
