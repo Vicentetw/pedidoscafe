@@ -10,6 +10,10 @@ import { label } from '../../core/labels';
 // Superficie del comensal DESDE LA MESA — /t/:token (el token del QR).
 // 1) resuelve el QR  2) el comensal pone su nombre y se une  3) ve la
 // sesión (quiénes están, modo de pedido) + el panel de pedido.
+const BIG_TEXT_KEY = 'pc.big-text';
+function readBigText() { try { return localStorage.getItem(BIG_TEXT_KEY) === '1'; } catch { return false; } }
+function applyBigText(on: boolean) { document.documentElement.classList.toggle('big-text', on); }
+
 @Component({
   selector: 'app-table-session',
   imports: [FormsModule, RouterLink, OrderPanel, LoadingBarista, ScreenHelp],
@@ -120,6 +124,8 @@ import { label } from '../../core/labels';
           </div>
           <div class="top-actions">
             <app-screen-help id="cliente-mesa" />
+            <button type="button" class="aa-btn" [class.on]="bigText()" [attr.aria-pressed]="bigText()" (click)="toggleBigText()"
+              [title]="bigText() ? 'Letra normal' : 'Letra más grande'" [attr.aria-label]="bigText() ? 'Letra normal' : 'Letra más grande'">Aa</button>
             <button class="invite-btn" [disabled]="sharing()" (click)="shareLink()">{{ shareCopied() ? '¡Copiado!' : '📤 Invitar' }}</button>
           </div>
         </header>
@@ -227,10 +233,14 @@ import { label } from '../../core/labels';
 
     .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .top-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+    .aa-btn { min-height: 44px; min-width: 44px; padding: 0 10px; font-weight: 800; font-size: 1.1rem; font-family: Georgia, serif; flex-shrink: 0; }
+    .aa-btn.on { background: var(--primary); color: var(--primary-contrast); border-color: transparent; }
     .invite-btn { min-height: 44px; font-size: 1rem; background: var(--primary-soft); border-color: transparent; color: var(--primary-hover); font-weight: 600; flex-shrink: 0; }
     .mesa-card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; font-size: 1.05rem; }
     .mesa-card[open] > summary { margin-bottom: var(--space-2); }
-    .top h1 { margin-bottom: 0; }
+    .top h1 { margin-bottom: 0; white-space: nowrap; }
+    /* Con letra extra grande los botones pasan abajo del número de mesa. */
+    :host-context(html.big-text) .top { flex-wrap: wrap; }
 
     .card { display: flex; flex-direction: column; gap: var(--space-2); }
     label { margin-top: 0; }
@@ -352,6 +362,16 @@ export class TableSession implements OnInit, OnDestroy {
     } finally { this.calling.set(false); }
   }
 
+  // Letra extra grande ("Aa", pedido del dueño 2026-12-07, personas mayores):
+  // agranda la base de rem de toda la página. Queda guardado en el celular.
+  readonly bigText = signal(readBigText());
+  toggleBigText() {
+    const on = !this.bigText();
+    this.bigText.set(on);
+    try { localStorage.setItem(BIG_TEXT_KEY, on ? '1' : '0'); } catch { /* sin almacenamiento */ }
+    applyBigText(on);
+  }
+
   readonly sharing = signal(false);
   readonly shareError = signal('');
   readonly sessionClosedNote = signal(false);
@@ -374,6 +394,7 @@ export class TableSession implements OnInit, OnDestroy {
   initial(name: string) { return (name || '?').trim().charAt(0).toUpperCase(); }
 
   async ngOnInit() {
+    applyBigText(this.bigText());
     const invite = this.route.snapshot.paramMap.get('invite');
     this.qrToken = invite ? `i:${invite}` : (this.route.snapshot.paramMap.get('token') || '');
     try {
@@ -409,7 +430,7 @@ export class TableSession implements OnInit, OnDestroy {
     }
   }
 
-  ngOnDestroy() { this.closeStream(); }
+  ngOnDestroy() { this.closeStream(); applyBigText(false); } // las otras pantallas siguen con su letra
 
   async join(claim = false) {
     this.busy.set(true);

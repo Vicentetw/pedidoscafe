@@ -183,6 +183,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para entrar tocá <strong>👉 Empezar a pedir</strong>. Tu nombre es opcional: si no lo escribís, te anotamos como "Persona 1", "Persona 2"…',
       'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños).',
+      '¿Te cuesta leer? Tocá <strong>Aa</strong> arriba y toda la pantalla se agranda. Queda así en tu celular; para volver a la letra normal, tocá <strong>Aa</strong> otra vez.',
       '¿Necesitás algo? Tocá <strong>🙋 Llamar al mozo</strong> (arriba, debajo del número de mesa). Le llega un aviso y viene; mientras tanto vas a ver "Ya llamaste al mozo".',
       'Abajo aparece tu pedido con el total. Tocá <strong>Mandar pedido</strong>: ves lo que elegiste en grande, podés cambiar cantidades con + y −, y tocás <strong>✅ Sí, mandar a la cocina</strong>. Recién ahí va a la cocina.',
       'Vas a ver cuando tu pedido está "Preparando" y "Listo". Podés pedir más cuando quieras.',

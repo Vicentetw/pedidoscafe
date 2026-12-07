@@ -122,6 +122,10 @@ body { font-size: 1rem; }
 /* En el celular todo un 12% más grande (pedido del dueño: "me cuesta leer en
    el móvil"). Todo lo que usa rem crece junto. */
 @media (max-width: 640px) { html { font-size: 18px; } }
+/* Letra extra grande del comensal (botón "Aa" de la mesa, 2026-12-07): como
+   todo está en rem, agrandar la base agranda la pantalla entera. */
+html.big-text { font-size: 20px; }
+@media (max-width: 640px) { html.big-text { font-size: 22px; } }
 
 /* Título de pantalla con el botón "? Ayuda" a la derecha. */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--space-3); }

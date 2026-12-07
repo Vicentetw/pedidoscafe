@@ -299,6 +299,8 @@ const STATUS_BADGE: Record<string, string> = {
     }
     .sticky-bar strong { white-space: nowrap; }
     .sticky-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Con letra extra grande el total no se corta: pasa a dos renglones. */
+    :host-context(html.big-text) .sticky-bar span { white-space: normal; }
   `],
 })
 export class OrderPanel implements OnInit {

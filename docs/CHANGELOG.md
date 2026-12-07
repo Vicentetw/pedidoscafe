@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — letra extra grande "Aa" (rama `feat/ola1-ux`)
+- Pedido del dueño: personas mayores (idea 1 de la propuesta). Botón **Aa** junto al "?" en la mesa del comensal: agranda la base de rem de toda la página (18 → 22 px en celular, 16 → 20 en computadora; `html.big-text` en `styles.css`). Se guarda en el celular (`localStorage` `pc.big-text`) y se quita al salir de la pantalla de la mesa.
+- Con letra grande, los botones de arriba pasan bajo el número de mesa y el total de la barra de abajo va en dos renglones en vez de cortarse. Sólo frontend. Capturas a 390 px (normal, grande, panel "Tu pedido" grande). Tutorial actualizado.
+
 ## 2026-12-07 — 🙋 Llamar al mozo (rama `feat/ola1-ux`)
 - Pedido del dueño: que pedir sea fácil para personas mayores (idea 9 de la propuesta).
 - **Comensal:** botón grande **🙋 Llamar al mozo** debajo del número de mesa. Al tocarlo cambia por "🙋 Ya llamaste al mozo. Viene enseguida" (lo ven todos en la mesa). Funciona aunque el acceso haya vencido por inactividad (como pagar).
