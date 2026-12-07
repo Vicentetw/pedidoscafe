@@ -1,16 +1,17 @@
 import { Component, Input, OnInit, signal } from '@angular/core';
 import { TUTORIALS, Tutorial } from './tutorials';
 
-// Tutorial de la pantalla: un botón chico "? Ayuda" (va al lado del título)
+// Tutorial de la pantalla: un ícono redondo "?" (va al lado del título)
 // que abre los pasos en un panel por encima, con letra grande. No ocupa
 // lugar en la pantalla (pedido del dueño 2026-12-05: "un botón o ícono de
-// ayuda, pero aprovechen el espacio para el menú").
+// ayuda, pero aprovechen el espacio para el menú"; 2026-12-06: "los
+// tutoriales en íconos, que no ocupen lugar" → sólo el ícono, sin texto).
 @Component({
   selector: 'app-screen-help',
   template: `
     @if (t; as t) {
-      <button type="button" class="help-btn" (click)="open.set(true)" [attr.aria-label]="'Ayuda: ' + t.title">
-        <span class="q" aria-hidden="true">?</span> Ayuda
+      <button type="button" class="help-btn" (click)="open.set(true)" [attr.aria-label]="'Ayuda: ' + t.title" [title]="t.title">
+        <span class="q" aria-hidden="true">?</span>
       </button>
       @if (open()) {
         <div class="help-backdrop" (click)="open.set(false)"></div>
@@ -30,14 +31,14 @@ import { TUTORIALS, Tutorial } from './tutorials';
   `,
   styles: [`
     :host { display: inline-flex; flex-shrink: 0; }
+    /* 44 px de área táctil, pero se ve sólo el círculo del "?" */
     .help-btn {
-      display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 8px;
-      border-radius: 999px; font-size: 1rem; font-weight: 600; white-space: nowrap;
-      background: var(--primary-soft); color: var(--primary-hover); border: none;
+      display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+      border-radius: 50%; background: transparent; border: none; box-shadow: none;
     }
     .q {
-      display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-      background: var(--primary); color: var(--primary-contrast); font-weight: 700;
+      display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+      background: var(--primary); color: var(--primary-contrast); font-weight: 700; font-size: 1.1rem;
     }
     .help-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; }
     .help-sheet {

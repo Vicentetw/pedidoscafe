@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — ayuda como ícono (rama `feat/ola1-ux`)
+- Pedido del dueño: "los tutoriales en íconos, que no ocupen lugar". El botón "? Ayuda" pasa a ser sólo el círculo "?" al lado del título, en las 21 pantallas y en el comensal (`core/help/screen-help.ts`). Sigue teniendo 44 px para tocar y el nombre del tutorial para lectores de pantalla. El panel de pasos no cambia.
+
 ## 2026-12-06 — cambiar de mesa (rama `feat/ola1-ux`)
 - Pedido del dueño: "si pidieron o no pero quieren cambiarse de mesa (están al sol, hace frío afuera), ¿cómo se haría?". Antes no se podía: había que cerrar y abrir otra cuenta.
 - **Servidor:** `POST /api/tables/sessions/:id/move` `{tableId}` (permiso `tables:open_session`, el del mozo). La cuenta pasa **entera** a una mesa libre de la misma sucursal cambiando sólo `table_sessions.table_id`: pedidos, pagos, personas y lo que está en cocina no se copian ni se tocan (cocina ya mostraba la mesa por la sesión). La mesa vieja queda libre y su QR abre una cuenta nueva; el QR de la nueva entra al grupo. Mesa ocupada → 409 `TABLE_OCCUPIED`; misma mesa u otra sucursal → 422; otra empresa → 404; cuenta cerrada → 409 `SESSION_CLOSED`. Locks en el mismo orden que el escaneo (mesas por id → sesión). Auditado, evento `TableSessionMoved`, aviso en vivo `table_moved` al comensal. Sin migración.
