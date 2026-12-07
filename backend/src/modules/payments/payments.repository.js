@@ -64,7 +64,11 @@ async function listPayments(tenantId, filters = {}, conn = pool) {
   p.limit = Number(limit);
   p.offset = Number(offset);
   const [rows] = await conn.query(
-    `SELECT ${PAYMENT_COLS} FROM payments WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT :limit OFFSET :offset`,
+    // created_by_name (2026-12-07, "¿queda registrado quién cobró?"): nombre
+    // de quien cobró, o el principio de su correo; null si pagó el comensal online.
+    `SELECT ${PAYMENT_COLS},
+            (SELECT COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) FROM app_users u WHERE u.id = payments.created_by) AS created_by_name
+       FROM payments WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT :limit OFFSET :offset`,
     p
   );
   return rows;

@@ -179,6 +179,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
+  - (Pagos) `GET /api/payments` trae `created_by_name` desde 2026-12-07 (columna "Cobró" en Caja).
   - Mozo de la mesa (`waiter_user_id`): lo pone abrir desde Salón o `PUT /sessions/:id/waiter`; desde 2026-12-07, si está vacío lo toma el primero del personal que carga un pedido de la mesa, toca "Ya voy" o la cambia de mesa. `GET /sessions/open` trae `waiter_name`.
   - POST `/sessions/:id/waiter-call/clear` [tables:view] (desde 2026-12-07): "Ya voy", apaga el llamado 🙋 de esa mesa. `GET /sessions/open` trae `waiter_call` (`{at, by}` o null) en cada mesa.
   - POST `/sessions/:id/move` `{tableId}` [tables:open_session]: "Cambiar de mesa". La cuenta entera pasa a una mesa **libre de la misma sucursal** (`table_sessions.table_id`; pedidos, pagos y personas cuelgan de la sesión y no se tocan). La mesa vieja queda FREE y su QR abre una cuenta nueva. Ocupada → 409 `TABLE_OCCUPIED`; cerrada → 409 `SESSION_CLOSED`. Auditado (`move`), evento `TableSessionMoved`. Los pases de los comensales siguen sirviendo; `GET /api/session/` devuelve `table` (mesa actual) y las invitaciones entran por la mesa actual de la cuenta.

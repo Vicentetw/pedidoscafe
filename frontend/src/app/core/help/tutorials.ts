@@ -94,6 +94,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Al empezar el turno, abrí una caja en <strong>Cajas</strong> con el cambio inicial. Sin caja abierta no se puede cobrar en efectivo.',
       'Elegí la mesa en <strong>Mesas abiertas</strong>: vas a ver el total, lo pagado y lo que falta.',
       'Cobrá toda la mesa, a cada persona por separado, o dividí en partes iguales. Si te entregan de más, el sistema te calcula el vuelto.',
+      'En la lista de pagos, la columna <strong>Cobró</strong> dice quién cobró cada uno (o "El cliente (online)" si pagó desde su celular).',
       'Cada cobro en efectivo se suma a la caja abierta; al cerrarla, el sistema compara lo contado con lo esperado.',
       'En <strong>Historial de pagos</strong> ves todos los cobros; en <strong>Conciliación</strong>, los pagos pendientes y las devoluciones a revisar.',
     ],

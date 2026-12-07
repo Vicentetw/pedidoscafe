@@ -14,7 +14,7 @@ interface Balance {
   byParticipant: { participantId: string; name: string; owed: string; paid: string; remaining: string }[];
 }
 interface CashSession { id: number; register_code: string; register_name: string; }
-interface Payment { id: number; public_id: string; kind: string; provider: string; amount: string; status: string; created_at: string; }
+interface Payment { id: number; public_id: string; kind: string; provider: string; amount: string; status: string; created_at: string; created_by_name?: string | null; }
 
 const STATUS_LABEL: Record<string, string> = {
   CREATED: 'Iniciado', PENDING: 'Pendiente', APPROVED: 'Aprobado', SETTLED: 'Acreditado',
@@ -151,11 +151,11 @@ const STATUS_LABEL: Record<string, string> = {
 
             <h4>Pagos</h4>
             <table style="width:100%; border-collapse:collapse;">
-              <thead><tr><th>Cuándo</th><th>Modo</th><th>Medio</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+              <thead><tr><th>Cuándo</th><th>Modo</th><th>Medio</th><th>Monto</th><th>Estado</th><th>Cobró</th><th></th></tr></thead>
               <tbody>
                 @for (p of payments(); track p.id) {
                   <tr>
-                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
+                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
                     <td>
                       @if (p.status === 'APPROVED' || p.status === 'SETTLED') { <button (click)="refund(p)">Devolver</button> }
                       @if (p.provider === 'MERCADOPAGO' && p.status === 'PENDING') {
@@ -163,7 +163,7 @@ const STATUS_LABEL: Record<string, string> = {
                       }
                     </td>
                   </tr>
-                } @empty { <tr><td colspan="6" class="muted">Sin pagos todavía.</td></tr> }
+                } @empty { <tr><td colspan="7" class="muted">Sin pagos todavía.</td></tr> }
               </tbody>
             </table>
           </div>
@@ -182,13 +182,13 @@ const STATUS_LABEL: Record<string, string> = {
           </select>
         </div>
         <table style="width:100%; border-collapse:collapse;">
-          <thead><tr><th>Cuándo</th><th>Modo</th><th>Medio</th><th>Monto</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Cuándo</th><th>Modo</th><th>Medio</th><th>Monto</th><th>Estado</th><th>Cobró</th></tr></thead>
           <tbody>
             @for (p of historyPayments(); track p.id) {
               <tr>
-                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td>
+                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
               </tr>
-            } @empty { <tr><td colspan="5" class="muted">Sin pagos en este rango.</td></tr> }
+            } @empty { <tr><td colspan="6" class="muted">Sin pagos en este rango.</td></tr> }
           </tbody>
         </table>
         <div class="row pager">
@@ -285,6 +285,8 @@ export class PaymentsPage implements OnInit {
   readonly statusOptions = Object.keys(STATUS_LABEL);
 
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
+  /** Quién cobró: la persona del personal, o "el cliente" si pagó online desde su celular. */
+  whoCharged(p: Payment) { return p.created_by_name || (p.provider === 'MERCADOPAGO' ? 'El cliente (online)' : '—'); }
 
   showHistory() {
     this.mode.set('historial');

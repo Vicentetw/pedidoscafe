@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — quién cobró, en Caja (rama `feat/ola1-ux`)
+- `GET /api/payments` trae `created_by_name` (nombre de quien cobró o el principio de su correo; null si pagó el comensal online). Caja (pagos de la mesa e Historial) suma la columna **Cobró** ("El cliente (online)" para Mercado Pago sin persona). Devoluciones sin tocar. Tutorial de Caja actualizado. Test en `waiter-assign.test.js`. Suite 385/385.
+
 ## 2026-12-07 — qué mozo atendió la mesa (rama `feat/ola1-ux`)
 - Pregunta del dueño: ¿queda registrado quién cobró, qué mozo atendió? Se guardaba casi todo (pagos `created_by`, `order_events` con actor, caja, auditoría) pero no se ve en ninguna pantalla, y el mozo de la mesa (`table_sessions.waiter_user_id`) quedaba vacío si la abría el comensal por QR.
 - **Servidor:** si la mesa no tiene mozo, queda anotado el primero del personal que la atiende: carga un pedido de esa mesa (`orders.createOrder` con actor staff), toca "Ya voy" o la cambia de mesa (`tablesRepo.claimWaiterIfEmpty`; nunca pisa uno anotado). `GET /api/tables/sessions/open` trae `waiter_name` (nombre o, si no tiene, el principio del correo). Sin migración.

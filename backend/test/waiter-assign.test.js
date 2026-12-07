@@ -91,3 +91,17 @@ test('el pedido del comensal desde su celular no anota mozo', async () => {
   await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: a.scope.sessionId, participantId: a.scope.participantId, channel: 'TABLE' }, { kind: 'guest', actorId: null });
   assert.equal((await waiterOf(a.scope.sessionId)).waiter_user_id, null);
 });
+
+// "¿Queda registrado quién cobró?": la lista de pagos trae el nombre.
+test('la lista de pagos dice quién cobró (null si pagó el cliente online)', async () => {
+  const payRepo = require('../src/modules/payments/payments.repository');
+  const a = await seated();
+  const byJuan = await payRepo.createPayment(T, { branchId: ctx.branchId, sessionId: a.scope.sessionId, kind: 'GROUP', provider: 'CASH', amount: '100.00', status: 'APPROVED', createdBy: ctx.juan });
+  const byAna = await payRepo.createPayment(T, { branchId: ctx.branchId, sessionId: a.scope.sessionId, kind: 'GROUP', provider: 'CASH', amount: '50.00', status: 'APPROVED', createdBy: ctx.ana });
+  const online = await payRepo.createPayment(T, { branchId: ctx.branchId, sessionId: a.scope.sessionId, kind: 'GROUP', provider: 'MERCADOPAGO', amount: '10.00', status: 'PENDING' });
+  const rows = await payRepo.listPayments(T, { sessionId: a.scope.sessionId });
+  const name = (id) => rows.find((r) => r.id === id).created_by_name;
+  assert.equal(name(byJuan.id), 'Juan');
+  assert.equal(name(byAna.id), 'ana.perez');
+  assert.equal(name(online.id), null);
+});
