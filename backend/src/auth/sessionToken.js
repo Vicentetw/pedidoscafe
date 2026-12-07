@@ -115,8 +115,11 @@ async function tableSessionMiddleware(req, res, next) {
     }
     // Acceso vencido por inactividad (pedido del dueño 2026-12-06: que el que
     // se fue no siga pidiendo a la mesa que dejó). Sólo frena lo que suma a
-    // la cuenta o cambia la mesa; mirar y PAGAR siempre se puede.
-    if (isWrite && !`${req.baseUrl}${req.path}`.startsWith('/api/session/payments')) {
+    // la cuenta o cambia la mesa; mirar y PAGAR siempre se puede. Llamar al
+    // mozo también (2026-12-07): quien se quedó un rato con el café tiene
+    // que poder pedir ayuda sin volver a escanear.
+    const path = `${req.baseUrl}${req.path}`;
+    if (isWrite && !path.startsWith('/api/session/payments') && path !== '/api/session/call-waiter') {
       const limitMin = await guestIdleMinutes(scope.tenantId, scope.branchId);
       const sinceJoinSec = Math.max(0, Math.floor(Date.now() / 1000) - Number(scope.issuedAt || 0));
       const idleSec = access.sinceOrderSec == null ? sinceJoinSec : Math.min(sinceJoinSec, access.sinceOrderSec);

@@ -11,6 +11,8 @@ const { publish } = require('../../http/sse');
 const { writeAudit } = require('../../audit/audit');
 const { NotFoundError, ConflictError, ValidationError, ForbiddenError, DomainError } = require('../../errors');
 
+const waiterCalls = require('./waiterCalls');
+
 const actorOf = (req) => req?.appUser?.id ?? null;
 
 // El comensal escucha sólo el topic 'session' filtrado por el public_id de
@@ -93,7 +95,9 @@ async function openSessionFromSalon(tenantId, { tableId, assignSelfAsWaiter }, r
 
 async function listOpenSessions(tenantId, branchId) {
   const rows = await repo.listOpenSessions(tenantId, branchId || null);
-  return attachStale(tenantId, rows);
+  const out = await attachStale(tenantId, rows);
+  // "🙋 Llamar al mozo": campo nuevo, null si nadie llamó (ver waiterCalls.js).
+  return out.map((r) => ({ ...r, waiter_call: waiterCalls.view(waiterCalls.get(tenantId, r.id)) }));
 }
 
 // Agrega `idleMinutes` y `stale` ("mesa colgada", ver tables.housekeeping.js)
@@ -495,6 +499,9 @@ async function getGuestSession(scope) {
     session: publicSessionView(s),
     // Mesa actual de la cuenta (el mozo la puede cambiar de mesa).
     table: table ? { code: table.code, name: table.name } : null,
+    // "🙋 Llamar al mozo": si hay un llamado pendiente de esta mesa (lo vea
+    // quien lo haya hecho), para mostrar "Ya llamaste al mozo".
+    waiterCall: waiterCalls.view(waiterCalls.get(scope.tenantId, scope.sessionId)),
     you: scope.participantId,
     allowIndividualPayment: await allowsIndividualPayment(scope.tenantId, scope.branchId),
     participants: participants
@@ -574,7 +581,42 @@ async function setOrderMode(scope, mode) {
   return { orderMode: mode };
 }
 
+// "🙋 Llamar al mozo" (pedido del dueño 2026-12-07, personas mayores). El
+// comensal toca el botón; en Salón aparece "Mesa 5 te llama" con sonido
+// hasta que el mozo toca "Ya voy". Si ya había un llamado pendiente no se
+// repite (tocar varias veces no hace sonar de nuevo). Sin tabla nueva: ver
+// waiterCalls.js.
+async function callWaiter(scope) {
+  const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
+  if (!s || TERMINAL.has(s.status)) {
+    throw new ConflictError('Esta mesa ya se cerró. Si volviste a la mesa, escaneá el código de nuevo.', { code: 'SESSION_CLOSED' });
+  }
+  const p = await repo.findParticipant(scope.tenantId, scope.sessionId, scope.participantId);
+  const by = p ? (p.nickname || p.display_name) : null;
+  const { call, isNew } = waiterCalls.call(scope.tenantId, s.id, by);
+  if (isNew) {
+    const table = await repo.findTable(scope.tenantId, s.table_id);
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_called',
+      data: { sessionId: s.id, tableId: s.table_id, tableCode: table?.code ?? null, by } });
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'session', event: 'waiter_call',
+      data: { sessionId: s.public_id, pending: true } });
+  }
+  return { waiterCall: waiterCalls.view(call), already: !isNew };
+}
+
+/** El mozo atendió el llamado ("Ya voy"). Si no había, no pasa nada. */
+async function clearWaiterCall(tenantId, sessionId) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Esa sesión no existe.');
+  if (waiterCalls.clear(tenantId, s.id)) {
+    publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId: s.id } });
+    publish({ tenantId, branchId: s.branch_id, topic: 'session', event: 'waiter_call', data: { sessionId: s.public_id, pending: false } });
+  }
+  return { waiterCall: null };
+}
+
 module.exports = {
+  callWaiter, clearWaiterCall,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
   staffSessionView, assignWaiter, closeSession, forceCloseSession, moveSession,

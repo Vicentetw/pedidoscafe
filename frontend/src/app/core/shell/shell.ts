@@ -89,7 +89,20 @@ interface NavItem {
       </main>
     </div>
 
-    @if (alerts.pending(); as n) {
+    @if (calls()[0]; as c) {
+      <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
+      <div class="modal-scrim" (click)="dismissCall(c.sessionId)">
+        <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
+          <p class="modal-icon">🙋</p>
+          <h3>Mesa {{ c.tableCode }} te llama</h3>
+          @if (c.by) { <p class="muted">Llamó {{ c.by }}.</p> }
+          <div class="modal-actions">
+            <button class="primary" (click)="attendCall(c.sessionId)">Ya voy</button>
+            <button (click)="dismissCall(c.sessionId)">Después</button>
+          </div>
+        </div>
+      </div>
+    } @else if (alerts.pending(); as n) {
       <div class="modal-scrim" (click)="dismissNewOrders()">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <p class="modal-icon">🔔</p>
@@ -263,6 +276,11 @@ export class Shell implements OnDestroy {
   readonly alerts = inject(OrderAlerts);
   private readonly live = inject(LiveEvents);
   readonly watching = signal(false);
+  // "🙋 Llamar al mozo": llamados que llegaron en vivo, para quien atiende el
+  // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
+  // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
+  // en Mesas hasta que alguien toque "Ya voy".
+  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
 
@@ -331,6 +349,16 @@ export class Shell implements OnDestroy {
       this.live.start(tenant!, !!p!.isSuperadmin, branchId);
       this.alerts.start(`${tenant}:${branchId ?? 'all'}`, branchId);
     });
+    this.live.on((e) => {
+      if (e.event === 'waiter_called' && this.currentUser.hasPermission('tables:view')) {
+        const d = e.data ?? {};
+        const code = d.tableCode ?? '?';
+        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null }]);
+        this.alerts.ring(`Mesa ${code} te llama`);
+      } else if (e.event === 'waiter_call_cleared' || e.event === 'session_closed') {
+        this.calls.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
+      }
+    });
     // El sonido sólo puede sonar después de un primer toque en la página.
     document.addEventListener('pointerdown', () => this.alerts.armSound(), { once: true });
   }
@@ -340,6 +368,11 @@ export class Shell implements OnDestroy {
   ngOnDestroy() {}
 
   dismissNewOrders() { this.alerts.dismiss(); }
+  dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
+  attendCall(sessionId: number) {
+    this.dismissCall(sessionId);
+    this.api.post(`/api/tables/sessions/${sessionId}/waiter-call/clear`, {}).subscribe({ error: () => { /* queda marcada en Mesas */ } });
+  }
   goToOrders() {
     this.alerts.dismiss();
     const to = this.currentUser.hasPermission('kitchen:view') ? '/staff/cocina'

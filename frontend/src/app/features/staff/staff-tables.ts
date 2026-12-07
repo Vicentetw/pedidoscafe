@@ -15,6 +15,7 @@ interface OpenSession {
   id: number; public_id: string; table_code: string; status: string;
   order_mode: string; participant_count: number; opened_at: string;
   stale?: boolean; idleMinutes?: number; // "mesa colgada" (backend: tables.housekeeping.js)
+  waiter_call?: { at: string; by: string | null } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
 }
 
 const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidiendo', SERVING: 'Sirviendo', BILL_REQUESTED: 'Pide la cuenta', PARTIALLY_PAID: 'Pago parcial', PAID: 'Saldada' };
@@ -59,11 +60,17 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
           </div>
         </div>
       }
+      @for (s of calling(); track s.id) {
+        <div class="calling" role="alert">
+          <span>🙋 <strong>Mesa {{ s.table_code }} te llama</strong>@if (s.waiter_call?.by) { · {{ s.waiter_call?.by }} } · hace {{ callMinutes(s) }}</span>
+          <button class="primary" (click)="attendCall(s)">Ya voy</button>
+        </div>
+      }
       <ul class="sessions">
         @for (s of sessions(); track s.id) {
           <li>
             <button class="srow" [class.sel]="selected()?.id === s.id" (click)="select(s)">
-              <span><strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s)
+              <span>@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s)
                 @if (isStale(s)) { <span class="badge badge-warning">⏱ hace {{ openMinutes(s) }} min</span> }
                 @if (s.stale) { <span class="badge badge-danger" title="Tiene saldo sin cobrar y nadie la movió hace rato. Nadie nuevo puede sumarse por QR hasta que la revises.">⚠ Cuenta colgada · sin movimiento hace {{ idleLabel(s) }}</span> }
               </span>
@@ -118,6 +125,8 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .live { color: var(--success); font-size: .85rem; font-weight: 600; }
     .ok { color: var(--success); font-weight: 600; }
+    .calling { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-soft, var(--surface-2)); border: 2px solid var(--warning, var(--primary)); font-size: 1.05rem; }
+    .calling button { min-height: 48px; min-width: 110px; font-size: 1.05rem; }
     .free { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin: 8px 0; }
     .free button { min-height: 56px; font-size: 1.1rem; font-weight: 700; }
     .move { margin-top: var(--space-2); padding: 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
@@ -180,6 +189,18 @@ export class StaffTables implements OnInit, OnDestroy {
     this.api.post(`/api/tables/sessions/${s.id}/reactivate`, {}).subscribe({
       next: () => this.loadSessions(),
       error: (e) => this.fail(e, 'No se pudo reactivar la mesa.'),
+    });
+  }
+  // "🙋 Llamar al mozo": las mesas que llaman van arriba de todo, con "Ya voy".
+  calling() { return this.sessions().filter((s) => !!s.waiter_call); }
+  callMinutes(s: OpenSession) {
+    const m = Math.max(0, Math.floor((Date.now() - new Date(s.waiter_call!.at).getTime()) / 60000));
+    return m < 1 ? 'un momento' : `${m} min`;
+  }
+  attendCall(s: OpenSession) {
+    this.api.post(`/api/tables/sessions/${s.id}/waiter-call/clear`, {}).subscribe({
+      next: () => this.loadSessions(),
+      error: (e) => this.fail(e, 'No se pudo marcar el llamado como atendido.'),
     });
   }
   openMinutes(s: OpenSession) { return Math.floor((Date.now() - new Date(s.opened_at).getTime()) / 60000); }

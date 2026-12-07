@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — 🙋 Llamar al mozo (rama `feat/ola1-ux`)
+- Pedido del dueño: que pedir sea fácil para personas mayores (idea 9 de la propuesta).
+- **Comensal:** botón grande **🙋 Llamar al mozo** debajo del número de mesa. Al tocarlo cambia por "🙋 Ya llamaste al mozo. Viene enseguida" (lo ven todos en la mesa). Funciona aunque el acceso haya vencido por inactividad (como pagar).
+- **Mozo:** suena el ding-dong (y notificación si la pestaña está atrás); cartel "🙋 Mesa 5 te llama" con **Ya voy** / **Después** para quien tiene `tables:view`. En Mesas, las mesas que llaman van arriba con **Ya voy** y la fila lleva "🙋 Te llama". "Ya voy" apaga el aviso para todos.
+- **Servidor:** `POST /api/session/call-waiter` (comensal) y `POST /api/tables/sessions/:id/waiter-call/clear` (`tables:view`); eventos `tables/waiter_called`, `tables/waiter_call_cleared`, `session/waiter_call`. `GET /api/session` devuelve `waiterCall` y `GET /api/tables/sessions/open` devuelve `waiter_call`. Se guarda **en memoria** (`tables/waiterCalls.js`, sin migración): un reinicio del servidor borra los llamados pendientes. Tocar varias veces no repite el llamado. Si la cuenta se cambia de mesa, el llamado la sigue.
+- **Arreglo de paso:** el celular del comensal no escuchaba `table_moved`; ahora sí (el aviso 🔀 aparece al instante).
+- Tests `waiter-call.test.js` (6) + 1 en `session-guest-idle.test.js`. Suite 379/379. Capturas del comensal a 390 px; la pantalla del mozo sólo se compiló.
+
 ## 2026-12-07 — mandar el pedido en un paso (rama `feat/ola1-ux`)
 - Pedido del dueño: que pedir sea fácil para personas mayores (idea 6 de la propuesta). Antes eran 3 pasos: "Ver pedido" (bajaba a Mis pedidos) → "Revisar y confirmar" → "Sí, confirmar pedido".
 - **Comensal:** con algo sin mandar, la barra de abajo dice "🛒 3 · ARS 5900.00 · **Mandar pedido ›**" y abre un panel desde abajo (`features/client/send-sheet.ts`, nuevo) con el pedido en letra grande, + y − de 48 px, el total y dos botones de 60 px: **✅ Sí, mandar a la cocina** y **Seguir eligiendo**. Al mandarlo, el mismo panel dice "👍 Tu pedido ya está en la cocina" con **Entendido**. "Revisar y confirmar" en Mis pedidos sigue igual. Sin cambios de backend (usa el mismo `submitOrder`).

@@ -124,6 +124,12 @@ import { label } from '../../core/labels';
           </div>
         </header>
 
+        @if (state()?.waiterCall) {
+          <p class="call-done" role="status">🙋 <span><strong>Ya llamaste al mozo.</strong> Viene enseguida.</span></p>
+        } @else {
+          <button type="button" class="call-btn" [disabled]="calling()" (click)="callWaiter()">{{ calling() ? 'Llamando…' : '🙋 Llamar al mozo' }}</button>
+        }
+        @if (callError()) { <p class="err" role="alert">{{ callError() }}</p> }
         @if (shareError()) { <p class="err" role="alert">{{ shareError() }}</p> }
         @if (movedTo()) {
           <p class="moved-note" role="status">🔀 Pasaron tu mesa a la <strong>{{ movedTo() }}</strong>. Seguís con la misma cuenta y tus pedidos.</p>
@@ -262,6 +268,8 @@ import { label } from '../../core/labels';
     .closed-icon { font-size: 3rem; line-height: 1; }
     .closed-screen h1 { margin: 0; font-size: 1.6rem; }
     .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    .call-btn { width: 100%; min-height: 56px; font-size: 1.2rem; font-weight: 700; margin: 0 0 var(--space-3); }
+    .call-done { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); color: var(--text); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.1rem; margin: 0 0 var(--space-3); }
     .moved-note { background: var(--primary-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
     .closed-orders { text-align: left; }
     .closed-orders h3 { margin: 0; }
@@ -329,6 +337,21 @@ export class TableSession implements OnInit, OnDestroy {
     if (this.name.trim()) await this.join(true);
   }
   viaInvite() { return this.qrToken.startsWith('i:'); }
+  // "🙋 Llamar al mozo" (pedido del dueño 2026-12-07, personas mayores):
+  // un toque y en Salón aparece "Mesa 5 te llama". Mientras está pendiente,
+  // el botón se cambia por "Ya llamaste al mozo" (lo ven todos en la mesa).
+  readonly calling = signal(false);
+  readonly callError = signal('');
+  async callWaiter() {
+    this.calling.set(true);
+    this.callError.set('');
+    try { await this.svc.callWaiter(); }
+    catch (e: any) {
+      if (e?.error?.code === 'SESSION_CLOSED') this.handleGone(e);
+      else this.callError.set(e?.error?.error ?? 'No se pudo llamar al mozo. Probá de nuevo o hacele señas.');
+    } finally { this.calling.set(false); }
+  }
+
   readonly sharing = signal(false);
   readonly shareError = signal('');
   readonly sessionClosedNote = signal(false);

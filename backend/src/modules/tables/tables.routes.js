@@ -47,6 +47,10 @@ router.post('/sessions/:id/move', openSess, asyncHandler(async (req, res) => {
   const { tableId } = s.moveSession.parse(req.body);
   res.json(await svc.moveSession(req.tenantId, +req.params.id, tableId, req));
 }));
+// "🙋 Llamar al mozo": el mozo toca "Ya voy" y el aviso se apaga. Alcanza
+// con ver el salón (cualquier mozo puede atender el llamado).
+router.post('/sessions/:id/waiter-call/clear', view, asyncHandler(async (req, res) =>
+  res.json(await svc.clearWaiterCall(req.tenantId, +req.params.id))));
 // "Sigue ocupada": saca la marca de mesa colgada (ver tables.housekeeping.js).
 router.post('/sessions/:id/reactivate', openSess, asyncHandler(async (req, res) =>
   res.json(await svc.reactivateSession(req.tenantId, +req.params.id, req))));

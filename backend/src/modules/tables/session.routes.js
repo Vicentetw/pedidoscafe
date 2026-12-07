@@ -44,6 +44,14 @@ router.post(
   })
 );
 
+// "🙋 Llamar al mozo": sin body; el scope sale del token.
+router.post(
+  '/call-waiter',
+  asyncHandler(async (req, res) => {
+    res.json(await svc.callWaiter(req.tableSession));
+  })
+);
+
 router.put(
   '/order-mode',
   asyncHandler(async (req, res) => {

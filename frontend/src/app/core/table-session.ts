@@ -23,6 +23,8 @@ export interface GuestSessionState {
   session: { id: string; status: string; orderMode: 'INDIVIDUAL' | 'GROUP'; total: string; paid: string; currency: string };
   /** Mesa actual de la cuenta (el mozo la puede cambiar de mesa). */
   table?: { code: string; name: string | null } | null;
+  /** "🙋 Llamar al mozo": llamado pendiente de la mesa (null si no hay). */
+  waiterCall?: { at: string; by: string | null } | null;
   you: number;
   allowIndividualPayment: boolean;
   participants: GuestParticipant[];
@@ -160,6 +162,12 @@ export class TableSessionService {
     return this.refresh();
   }
 
+  /** "🙋 Llamar al mozo": avisa en Salón. Tocar de nuevo no repite el llamado. */
+  async callWaiter() {
+    await this.w(firstValueFrom(this.http.post(`${this.base}/api/session/call-waiter`, {}, { headers: this.authHeaders() })));
+    return this.refresh();
+  }
+
   // -------- pedidos del comensal (Fase 4) --------
   menu(tenantSlug: string, branchCode: string) {
     return firstValueFrom(this.http.get<any>(`${this.base}/api/public/menu/${tenantSlug}/${branchCode}`));
@@ -217,7 +225,7 @@ export class TableSessionService {
     // caja) llega acá: así el celular muestra lo mismo que ve el personal.
     const events = ['participant_joined', 'participant_left', 'order_mode_changed', 'session_closed',
       'someone_ordering', 'order_confirmed', 'order_status', 'order_updated', 'order_cancelled',
-      'balance_updated', 'menu_availability_changed'];
+      'balance_updated', 'menu_availability_changed', 'waiter_call', 'table_moved'];
     for (const ev of events) es.addEventListener(ev, (e) => { this.liveTick.update((n) => n + 1); handler(e as MessageEvent); });
     es.onerror = () => { /* el navegador reintenta solo */ };
     return () => es.close();

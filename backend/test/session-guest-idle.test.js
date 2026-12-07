@@ -116,3 +116,10 @@ test('volviendo a escanear ("sí, soy yo") sigue pidiendo con un pase nuevo', as
   assert.equal(verifyTableSessionToken(again.token).participantId, g.scope.participantId, 'la misma persona');
   assert.equal((await call('POST', '/api/session/orders', again.token, {})).status, 201);
 });
+
+test('50 min sin movimiento: igual puede llamar al mozo', async () => {
+  const g = await newGuest('Abuela');
+  const old = agedToken(g.token, 50);
+  const r = await call('POST', '/api/session/call-waiter', old);
+  assert.equal(r.status, 200);
+});
