@@ -182,7 +182,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - POST `/sessions/:id/move` `{tableId}` [tables:open_session]: "Cambiar de mesa". La cuenta entera pasa a una mesa **libre de la misma sucursal** (`table_sessions.table_id`; pedidos, pagos y personas cuelgan de la sesión y no se tocan). La mesa vieja queda FREE y su QR abre una cuenta nueva. Ocupada → 409 `TABLE_OCCUPIED`; cerrada → 409 `SESSION_CLOSED`. Auditado (`move`), evento `TableSessionMoved`. Los pases de los comensales siguen sirviendo; `GET /api/session/` devuelve `table` (mesa actual) y las invitaciones entran por la mesa actual de la cuenta.
 - **Público:**
   - `GET /api/public/qr/:token/resolve`;
-  - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Responde `NAME_TAKEN` (salvo con `claim`) y `SESSION_STALE` si la mesa quedó colgada.
+  - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Sin `displayName` (o en blanco) anota "Persona N" (N libre en esa mesa; desde 2026-12-07). Responde `NAME_TAKEN` (salvo con `claim`) y `SESSION_STALE` si la mesa quedó colgada.
 - **Comensal:** GET `/api/session/`, POST y DELETE `/participants`, PUT `/order-mode`, POST `/invite` (link de invitación de la cuenta de hoy, vence a `tables.invite_minutes` o al cerrarse la mesa), GET `/stream` (SSE). Público: GET `/api/public/invite/:token/resolve`; `POST /api/public/table-sessions` acepta `qrToken` o `inviteToken`.
 - `tables.housekeeping.js`: reglas puras del cierre automático (§7.5).
 

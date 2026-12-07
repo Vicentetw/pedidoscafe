@@ -102,7 +102,7 @@ export class TableSessionService {
     const res = await firstValueFrom(
       this.http.post<{ token: string; session: any; participant: any; othersPresent: number; table: any; branch: any }>(
         `${this.base}/api/public/table-sessions`,
-        { ...ref, displayName, turnstileToken, claim }
+        { ...ref, displayName: displayName.trim() || undefined, turnstileToken, claim } // sin nombre: el servidor pone "Persona N"
       )
     );
     this.saveToken(qrToken, res.token);

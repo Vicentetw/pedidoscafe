@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — entrar a la mesa sin escribir el nombre (rama `feat/ola1-ux`)
+- Pedido del dueño: lo probó con una persona de 84 años que ya no escribe y no quería poner su nombre. Antes el botón "Unirme a la mesa" no se habilitaba sin nombre, y el teclado se abría solo.
+- **Comensal:** arriba un botón grande **👉 Empezar a pedir** (64 px, letra 1,3 rem) que entra sin escribir nada; abajo, opcional, "Tu nombre (si querés, no hace falta)". El teclado ya no se abre solo.
+- **Servidor:** sin nombre (o en blanco) anota "Persona N", con N libre en esa mesa (antes ponía "Invitado" y el segundo sin nombre chocaba con "Ya hay alguien anotado como Invitado"). Volver a entrar como esa persona ("sí, soy yo") funciona igual. Test `session-no-name.test.js` (4). Suite 372/372.
+- Tutorial del comensal actualizado.
+
 ## 2026-12-06 — ayuda como ícono (rama `feat/ola1-ux`)
 - Pedido del dueño: "los tutoriales en íconos, que no ocupen lugar". El botón "? Ayuda" pasa a ser sólo el círculo "?" al lado del título, en las 21 pantallas y en el comensal (`core/help/screen-help.ts`). Sigue teniendo 44 px para tocar y el nombre del tutorial para lectores de pantalla. El panel de pasos no cambia.
 

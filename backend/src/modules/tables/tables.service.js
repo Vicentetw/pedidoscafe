@@ -366,7 +366,10 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
   assertResolvable(row);
   const { tenant_id: tenantId, branch_id: branchId, table_id: tableId } = row;
 
-  const displayName = (input.displayName || '').trim() || 'Invitado';
+  // Sin nombre se puede entrar igual (pedido del dueño 2026-12-07: una
+  // señora de 84 años no quería escribir): se le pone "Persona N" adentro.
+  const typedName = (input.displayName || '').trim();
+  let displayName = typedName || 'Invitado';
 
   const result = await withTransaction(async (conn) => {
     // Lock pesimista de la fila de la mesa: dos escaneos simultáneos del
@@ -407,6 +410,12 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
     // "soy yo" (`claim: true`), reusa ese participante existente en vez de
     // crear uno nuevo — mismo criterio de confianza que ya tiene el QR
     // compartido (cualquiera con el link puede anotar cualquier nombre).
+    if (!typedName) {
+      const people = await repo.listParticipants(tenantId, session.id, conn);
+      let k = people.filter((p) => !p.left_at).length + 1;
+      while (await repo.findActiveParticipantByName(tenantId, session.id, `Persona ${k}`, conn)) k += 1;
+      displayName = `Persona ${k}`;
+    }
     const existing = await repo.findActiveParticipantByName(tenantId, session.id, displayName, conn);
     if (existing && !input.claim) {
       throw new ConflictError(`Ya hay alguien anotado como "${displayName}" en esta mesa.`, {

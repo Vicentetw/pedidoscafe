@@ -90,15 +90,18 @@ import { label } from '../../core/labels';
           <p class="muted branch">{{ place().branch }}</p>
 
           @if (sessionClosedNote()) {
-            <p class="muted small closed-note">La cuenta anterior de esta mesa ya se cerró. Para pedir, poné tu nombre: empieza una cuenta nueva.</p>
+            <p class="muted small closed-note">La cuenta anterior de esta mesa ya se cerró. Tocá <strong>Empezar a pedir</strong>: empieza una cuenta nueva.</p>
           }
           <div class="card join-card">
             @if (!nameTaken()) {
-              <label for="name">¿Cómo te llamás?</label>
-              <input id="name" [(ngModel)]="name" placeholder="Tu nombre" (keyup.enter)="join()" autofocus />
-              <button class="primary block" [disabled]="busy() || !name.trim()" (click)="join()">
-                {{ busy() ? 'Entrando…' : 'Unirme a la mesa' }}
+              <!-- Sin escribir nada se entra igual (pedido del dueño 2026-12-07:
+                   una señora de 84 años no quería escribir su nombre). El
+                   botón va primero y no se abre el teclado solo. -->
+              <button class="primary block start-btn" [disabled]="busy()" (click)="join()">
+                {{ busy() ? 'Entrando…' : '👉 Empezar a pedir' }}
               </button>
+              <label for="name" class="name-label">Tu nombre <span class="muted">(si querés, no hace falta)</span></label>
+              <input id="name" [(ngModel)]="name" placeholder="Por ejemplo: Marta" (keyup.enter)="join()" autocomplete="given-name" />
               @if (othersPresent() > 0) {
                 <p class="muted small">👋 Ya hay {{ othersPresent() }} persona(s) en esta mesa.</p>
               }
@@ -211,6 +214,9 @@ import { label } from '../../core/labels';
     .join-screen h1 { margin: 2px 0 0; }
     .branch { margin: 0 0 var(--space-5); }
     .join-card { text-align: left; max-width: 360px; margin: 0 auto; }
+    .start-btn { min-height: 64px; font-size: 1.3rem; font-weight: 700; margin-bottom: var(--space-4); }
+    .name-label { display: block; font-size: 1.05rem; margin-bottom: 6px; }
+    .join-card input { min-height: 52px; font-size: 1.15rem; }
     .closed-note { max-width: 360px; margin: 0 auto var(--space-3); text-align: center; }
 
     .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
