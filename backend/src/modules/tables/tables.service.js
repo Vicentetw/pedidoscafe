@@ -226,6 +226,42 @@ async function closeSession(tenantId, sessionId, req) {
   return staffSessionView(tenantId, sessionId);
 }
 
+// "Cambiar de mesa" (pedido del dueño 2026-12-06: les da el sol, hace frío
+// afuera). La cuenta pasa ENTERA a otra mesa libre de la misma sucursal:
+// pedidos, pagos, personas y lo que está en cocina cuelgan de la sesión, así
+// que no se copia ni se toca nada de eso. Los celulares de la mesa siguen
+// con su mismo pase. La mesa de origen queda libre.
+async function moveSession(tenantId, sessionId, toTableId, req) {
+  const s0 = await repo.findSessionById(tenantId, sessionId);
+  if (!s0) throw new NotFoundError('Esa sesión no existe.');
+  const to = await repo.findTable(tenantId, toTableId);
+  if (!to) throw new NotFoundError('Esa mesa no existe.');
+  if (to.branch_id !== s0.branch_id) throw new ValidationError('Sólo se puede pasar a una mesa de la misma sucursal.');
+  if (s0.table_id === toTableId) throw new ValidationError('La cuenta ya está en esa mesa.');
+  const from = await repo.findTable(tenantId, s0.table_id);
+
+  const done = await withTransaction(async (conn) => {
+    // Mismo orden de locks que startSession (mesa → sesión), y las dos mesas
+    // por id, para no trabarse con un escaneo simultáneo.
+    for (const id of [s0.table_id, toTableId].sort((a, b) => a - b)) await repo.lockTableRow(tenantId, id, conn);
+    const cur = await repo.lockSession(tenantId, sessionId, conn);
+    if (!cur || TERMINAL.has(cur.status)) throw new ConflictError('Esa mesa ya está cerrada.', { code: 'SESSION_CLOSED' });
+    if (cur.table_id !== s0.table_id) throw new ConflictError('La mesa cambió recién. Actualizá y probá de nuevo.');
+    if (await repo.findActiveSessionByTable(tenantId, toTableId, conn)) {
+      throw new ConflictError(`La mesa ${to.code} está ocupada. Elegí una mesa libre.`, { code: 'TABLE_OCCUPIED' });
+    }
+    await repo.moveSessionToTable(tenantId, sessionId, toTableId, conn);
+    await repo.setTableStatus(tenantId, toTableId, from?.status && from.status !== 'FREE' ? from.status : 'OCCUPIED', sessionId, conn);
+    await repo.setTableStatus(tenantId, s0.table_id, 'FREE', null, conn);
+    await enqueue(conn, { tenantId, branchId: cur.branch_id, type: 'TableSessionMoved', payload: { sessionId, fromTableId: s0.table_id, toTableId } });
+    return cur;
+  });
+  await writeAudit({ req, tenantId, branchId: done.branch_id, entityType: 'table_session', entityId: sessionId, action: 'move', before: { tableId: s0.table_id, table: from?.code }, after: { tableId: toTableId, table: to.code } });
+  publish({ tenantId, branchId: done.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, fromTableId: s0.table_id, tableId: toTableId } });
+  publish({ tenantId, branchId: done.branch_id, topic: 'session', event: 'table_moved', data: { sessionId: done.public_id, table: { code: to.code, name: to.name } } });
+  return staffSessionView(tenantId, sessionId);
+}
+
 async function forceCloseSession(tenantId, sessionId, reason, req) {
   const s = await repo.findSessionById(tenantId, sessionId);
   if (!s) throw new NotFoundError('Esa sesión no existe.');
@@ -293,7 +329,10 @@ async function inviteMinutes(tenantId, branchId) {
 // estar abierta: el middleware rechaza escrituras en una mesa terminal).
 async function createInvite(scope) {
   const minutes = await inviteMinutes(scope.tenantId, scope.branchId);
-  const token = issueInviteToken({ tenantId: scope.tenantId, tableId: scope.tableId, sessionId: scope.sessionId }, minutes);
+  // La mesa ACTUAL de la cuenta (el pase guarda la de cuando entró, y la
+  // cuenta se pudo cambiar de mesa después).
+  const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
+  const token = issueInviteToken({ tenantId: scope.tenantId, tableId: s?.table_id ?? scope.tableId, sessionId: scope.sessionId }, minutes);
   return { token, minutes, expiresAt: new Date(Date.now() + minutes * 60000).toISOString() };
 }
 
@@ -301,10 +340,12 @@ async function createInvite(scope) {
 async function checkInvite(inviteToken) {
   const inv = verifyInviteToken(inviteToken);
   const session = await repo.findSessionById(inv.tenantId, inv.sessionId);
-  if (!session || session.table_id !== inv.tableId || TERMINAL.has(session.status)) {
+  if (!session || TERMINAL.has(session.status)) {
     throw new ConflictError(INVITE_CLOSED_MSG, { code: 'INVITE_CLOSED' });
   }
-  const qr = await repo.findActiveQrTokenForTable(inv.tenantId, inv.tableId);
+  // Se entra por la mesa donde está HOY la cuenta: si el mozo la cambió de
+  // mesa después de invitar, la invitación sigue llevando al mismo grupo.
+  const qr = await repo.findActiveQrTokenForTable(inv.tenantId, session.table_id);
   if (!qr) throw new ConflictError(INVITE_CLOSED_MSG, { code: 'INVITE_CLOSED' });
   return { inv, qr };
 }
@@ -440,8 +481,11 @@ async function getGuestSession(scope) {
     throw new ConflictError('Esta mesa ya se cerró. Si volviste a la mesa, escaneá el código de nuevo.', { code: 'SESSION_CLOSED' });
   }
   const participants = await repo.listParticipants(scope.tenantId, scope.sessionId);
+  const table = await repo.findTable(scope.tenantId, s.table_id);
   return {
     session: publicSessionView(s),
+    // Mesa actual de la cuenta (el mozo la puede cambiar de mesa).
+    table: table ? { code: table.code, name: table.name } : null,
     you: scope.participantId,
     allowIndividualPayment: await allowsIndividualPayment(scope.tenantId, scope.branchId),
     participants: participants
@@ -524,7 +568,7 @@ async function setOrderMode(scope, mode) {
 module.exports = {
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
-  staffSessionView, assignWaiter, closeSession, forceCloseSession,
+  staffSessionView, assignWaiter, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

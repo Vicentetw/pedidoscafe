@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TableSessionService } from '../../core/table-session';
@@ -36,8 +36,10 @@ import { label } from '../../core/labels';
         <div class="closed-screen">
           <div class="closed-icon" aria-hidden="true">⏱️</div>
           <h1>Pasó un rato sin que uses la mesa</h1>
-          <p class="closed-text">Para seguir pidiendo en {{ place().table }}, volvé a entrar. Si te fuiste del local, ya no hace falta: tu pedido quedó en la cuenta de la mesa.</p>
-          @if (viaInvite()) {
+          <p class="closed-text">Para seguir pidiendo en {{ tableLabel() }}, volvé a entrar. Si te fuiste del local, ya no hace falta: tu pedido quedó en la cuenta de la mesa.</p>
+          @if (movedTo()) {
+            <p class="closed-text">Escaneá el <strong>código QR de la {{ movedTo() }}</strong>, que es tu mesa ahora.</p>
+          } @else if (viaInvite()) {
             <p class="closed-text">Escaneá el <strong>código QR de la mesa</strong>.</p>
           } @else {
             <button type="button" class="primary block again" (click)="reenter()">Sigo en la mesa: volver a entrar</button>
@@ -53,7 +55,7 @@ import { label } from '../../core/labels';
             @if (c.kind === 'removed') {
               Alguien de la mesa te quitó de la lista. Si seguís acá, podés volver a sumarte.
             } @else {
-              La cuenta de {{ place().table }} ya está cerrada: <strong>este link ya no sirve para pedir.</strong>
+              La cuenta de {{ tableLabel() }} ya está cerrada: <strong>este link ya no sirve para pedir.</strong>
             }
           </p>
           @if (closedOrders().length) {
@@ -69,7 +71,9 @@ import { label } from '../../core/labels';
               }
             </div>
           }
-          @if (viaInvite() && c.kind !== 'removed') {
+          @if (movedTo() && c.kind !== 'removed') {
+            <p class="closed-text">Para pedir de nuevo, escaneá el <strong>código QR de la {{ movedTo() }}</strong>: empieza una cuenta nueva.</p>
+          } @else if (viaInvite() && c.kind !== 'removed') {
             <!-- Entró por un link de invitación: ese link era de esta cuenta y ya no sirve. -->
             <p class="closed-text">Para pedir de nuevo, escaneá el <strong>código QR de la mesa</strong>: empieza una cuenta nueva.</p>
           } @else {
@@ -82,7 +86,7 @@ import { label } from '../../core/labels';
       } @else if (!joined()) {
         <div class="join-screen">
           <p class="eyebrow">Estás en</p>
-          <h1>{{ place().table }}</h1>
+          <h1>{{ tableLabel() }}</h1>
           <p class="muted branch">{{ place().branch }}</p>
 
           @if (sessionClosedNote()) {
@@ -108,7 +112,7 @@ import { label } from '../../core/labels';
       } @else {
         <header class="top">
           <div>
-            <h1>{{ place().table }}</h1>
+            <h1>{{ tableLabel() }}</h1>
             <span class="muted">{{ place().branch }}</span>
           </div>
           <div class="top-actions">
@@ -118,6 +122,9 @@ import { label } from '../../core/labels';
         </header>
 
         @if (shareError()) { <p class="err" role="alert">{{ shareError() }}</p> }
+        @if (movedTo()) {
+          <p class="moved-note" role="status">🔀 Pasaron tu mesa a la <strong>{{ movedTo() }}</strong>. Seguís con la misma cuenta y tus pedidos.</p>
+        }
 
         <app-order-panel [tenantSlug]="tenantSlug()" [branchCode]="branchCode()" />
 
@@ -249,6 +256,7 @@ import { label } from '../../core/labels';
     .closed-icon { font-size: 3rem; line-height: 1; }
     .closed-screen h1 { margin: 0; font-size: 1.6rem; }
     .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    .moved-note { background: var(--primary-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
     .closed-orders { text-align: left; }
     .closed-orders h3 { margin: 0; }
     .closed-orders ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 1.05rem; }
@@ -280,6 +288,16 @@ export class TableSession implements OnInit, OnDestroy {
   readonly othersPresent = signal(0);
   readonly nameTaken = signal(false);
   readonly place = signal<{ table: string; branch: string }>({ table: '', branch: '' });
+  // "Cambiar de mesa": el mozo pasó la cuenta a otra mesa. El link/QR con el
+  // que entró es el de la mesa vieja, así que para volver a entrar hay que
+  // escanear el de la nueva (con el viejo caería en la cuenta de otro grupo).
+  private urlTableCode = '';
+  readonly movedTo = signal<string | null>(null);
+  private readonly trackMove = effect(() => {
+    const t = this.state()?.table;
+    if (t && this.urlTableCode && t.code !== this.urlTableCode) this.movedTo.set(t.name || `Mesa ${t.code}`);
+  });
+  tableLabel() { return this.movedTo() ?? this.place().table; }
   readonly tenantSlug = signal('');
   readonly branchCode = signal('');
   readonly state = this.svc.state;
@@ -332,6 +350,7 @@ export class TableSession implements OnInit, OnDestroy {
     try {
       const r = await this.svc.resolveQr(this.qrToken);
       this.place.set({ table: r.table.name || `Mesa ${r.table.code}`, branch: r.branch.name });
+      this.urlTableCode = r.table.code;
       this.tenantSlug.set(r.tenant.slug);
       this.branchCode.set(r.branch.code);
       // ¿ya hay un token guardado PARA ESTA MESA (de una visita anterior,
@@ -486,7 +505,7 @@ export class TableSession implements OnInit, OnDestroy {
     this.sharing.set(false);
     const url = `${location.origin}/i/${inv.token}`;
     const until = new Date(inv.expiresAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-    const text = `Sumate a la mesa ${this.place().table} en ${this.place().branch} (vale hasta las ${until} o hasta que se cierre la mesa): ${url}`;
+    const text = `Sumate a la mesa ${this.tableLabel()} en ${this.place().branch} (vale hasta las ${until} o hasta que se cierre la mesa): ${url}`;
     if (navigator.share) {
       try { await navigator.share({ title: 'Sumate a la mesa', text, url }); return; } catch { /* el usuario canceló, seguimos con copiar */ }
     }

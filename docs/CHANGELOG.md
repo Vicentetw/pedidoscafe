@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-06 — cambiar de mesa (rama `feat/ola1-ux`)
+- Pedido del dueño: "si pidieron o no pero quieren cambiarse de mesa (están al sol, hace frío afuera), ¿cómo se haría?". Antes no se podía: había que cerrar y abrir otra cuenta.
+- **Servidor:** `POST /api/tables/sessions/:id/move` `{tableId}` (permiso `tables:open_session`, el del mozo). La cuenta pasa **entera** a una mesa libre de la misma sucursal cambiando sólo `table_sessions.table_id`: pedidos, pagos, personas y lo que está en cocina no se copian ni se tocan (cocina ya mostraba la mesa por la sesión). La mesa vieja queda libre y su QR abre una cuenta nueva; el QR de la nueva entra al grupo. Mesa ocupada → 409 `TABLE_OCCUPIED`; misma mesa u otra sucursal → 422; otra empresa → 404; cuenta cerrada → 409 `SESSION_CLOSED`. Locks en el mismo orden que el escaneo (mesas por id → sesión). Auditado, evento `TableSessionMoved`, aviso en vivo `table_moved` al comensal. Sin migración.
+- **Arreglo de paso:** el link de 📤 Invitar ahora toma la mesa actual de la cuenta (antes, la del pase): una invitación hecha antes de mover sigue llevando al mismo grupo. `GET /api/session/` devuelve además `table` (campo nuevo).
+- **Salón:** al tocar una mesa, botón **🔀 Cambiar de mesa** → mesas libres → confirmación ("Se pasa todo: pedidos, pagos y personas") → "✓ La Mesa 5 ahora es la Mesa 12".
+- **Comensal:** su celular muestra el número nuevo y "🔀 Pasaron tu mesa a la Mesa 12. Seguís con la misma cuenta". Si tiene que volver a entrar (inactividad o mesa cerrada), se le pide escanear el QR de la mesa nueva en vez del botón de un toque (con el link viejo caería en la mesa de otro grupo).
+- Test `session-move.test.js` (5). Suite 368/368. Tutoriales de Salón y del comensal actualizados. No se pudo verificar con captura: Chrome y Edge sin ventana no arrancaron en esta máquina; se compiló sin errores.
+
 ## 2026-12-06 — el acceso del comensal vence por inactividad (rama `feat/ola1-ux`)
 - Pedido del dueño: "que los que se fueron no puedan seguir pidiendo en la mesa que dejaron". Antes el pase del comensal duraba 6 h fijas desde que entró, aunque se hubiera ido y sus amigos siguieran en la mesa.
 - **Servidor** (`auth/sessionToken.js tableSessionMiddleware`): si pasaron `tables.guest_idle_minutes` (nueva clave, default 45, 10–360, por sucursal) sin movimiento, las acciones que suman a la cuenta o cambian la mesa (pedidos, ítems, confirmar, personas, modo, invitar) responden 409 `GUEST_IDLE`. **Mirar y pagar no se frenan.** Movimiento = cuándo entró o volvió a entrar (`iat` del pase) o el último cambio de **sus** pedidos (`orders.updated_at`, incluye avances de cocina). Sin migración. Test `session-guest-idle.test.js` (6). Suite 363/363.

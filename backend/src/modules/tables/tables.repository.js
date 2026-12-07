@@ -158,6 +158,11 @@ async function lockSession(tenantId, id, conn) {
   );
   return row || null;
 }
+// "Cambiar de mesa": la cuenta pasa entera a otra mesa (pedidos, pagos y
+// personas cuelgan de la sesión, no de la mesa).
+async function moveSessionToTable(tenantId, id, tableId, conn) {
+  await conn.query(`UPDATE table_sessions SET table_id = :tableId WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, tableId });
+}
 async function setSessionAmounts(tenantId, id, paidAmount, conn = pool) {
   await conn.query(`UPDATE table_sessions SET paid_amount = :paidAmount WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, paidAmount });
 }
@@ -348,7 +353,7 @@ module.exports = {
   newToken, lockTableRow,
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
-  findActiveSessionByTable, findSessionById, lockSession, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
+  findActiveSessionByTable, findSessionById, lockSession, moveSessionToTable, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
   assignWaiter, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
   addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant,
   findActiveParticipantByName, findGuestAccess,

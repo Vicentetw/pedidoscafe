@@ -32,6 +32,10 @@ const assignWaiter = z.object({
   waiterUserId: z.coerce.number().int().positive().nullable(),
 });
 
+const moveSession = z.object({
+  tableId: z.coerce.number().int().positive(),
+});
+
 const closeSession = z.object({
   reason: z.string().trim().max(300).optional(),
 });
@@ -66,6 +70,6 @@ const setOrderMode = z.object({
 });
 
 module.exports = {
-  createTable, updateTable, openSession, assignWaiter, closeSession,
+  createTable, updateTable, openSession, assignWaiter, closeSession, moveSession,
   startSessionPublic, addParticipant, setOrderMode,
 };

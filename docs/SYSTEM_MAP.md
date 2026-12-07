@@ -179,6 +179,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
+  - POST `/sessions/:id/move` `{tableId}` [tables:open_session]: "Cambiar de mesa". La cuenta entera pasa a una mesa **libre de la misma sucursal** (`table_sessions.table_id`; pedidos, pagos y personas cuelgan de la sesión y no se tocan). La mesa vieja queda FREE y su QR abre una cuenta nueva. Ocupada → 409 `TABLE_OCCUPIED`; cerrada → 409 `SESSION_CLOSED`. Auditado (`move`), evento `TableSessionMoved`. Los pases de los comensales siguen sirviendo; `GET /api/session/` devuelve `table` (mesa actual) y las invitaciones entran por la mesa actual de la cuenta.
 - **Público:**
   - `GET /api/public/qr/:token/resolve`;
   - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Responde `NAME_TAKEN` (salvo con `claim`) y `SESSION_STALE` si la mesa quedó colgada.
@@ -523,7 +524,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - **kitchen:** ticket_new, ticket_advanced, ticket_updated, ticket_removed.
 - **orders:** order_confirmed, order_status, order_cancelled, payment_status.
 - **payments:** payment_approved, balance_updated.
-- **session:** participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed, y desde 2026-12-04 order_updated (modificación del personal), order_cancelled y session_closed (cierre normal, forzado o automático).
+- **session:** table_moved (desde 2026-12-06, "Cambiar de mesa"), participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed, y desde 2026-12-04 order_updated (modificación del personal), order_cancelled y session_closed (cierre normal, forzado o automático).
 - **menu:** availability_changed.
 - **order_tracking:** order_ready.
 

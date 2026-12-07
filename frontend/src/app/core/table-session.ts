@@ -21,6 +21,8 @@ import { environment } from '../../environments/environment';
 export interface GuestParticipant { id: string; name: string; isYou: boolean; seatNo: number | null; }
 export interface GuestSessionState {
   session: { id: string; status: string; orderMode: 'INDIVIDUAL' | 'GROUP'; total: string; paid: string; currency: string };
+  /** Mesa actual de la cuenta (el mozo la puede cambiar de mesa). */
+  table?: { code: string; name: string | null } | null;
   you: number;
   allowIndividualPayment: boolean;
   participants: GuestParticipant[];

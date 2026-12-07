@@ -86,10 +86,21 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                   @if (canCharge()) {
                     <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Cobrar en Caja</a>
                   }
+                  @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
                   @if (s.stale) { <button (click)="reactivate(s)" title="La mesa sigue ocupada: saca el aviso y vuelve a dejar entrar por QR.">Sigue ocupada</button> }
                   <button (click)="close(s)">Cerrar mesa</button>
                   @if (canForceClose()) { <button class="danger" (click)="forceClose(s)">Cierre forzado</button> }
                 </div>
+                @if (moving() === s.id) {
+                  <div class="picker move">
+                    <p class="small">¿A qué mesa se pasan? Se lleva <strong>todo</strong>: lo que pidieron, lo que pagaron y las personas. Los celulares siguen andando y la Mesa {{ s.table_code }} queda libre.</p>
+                    <div class="free">
+                      @for (t of freeTables(); track t.id) {
+                        <button [disabled]="busy()" (click)="moveTo(s, t)">{{ t.code }}</button>
+                      } @empty { <p class="muted small">No hay mesas libres.</p> }
+                    </div>
+                  </div>
+                }
               </div>
             }
           </li>
@@ -109,6 +120,8 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .ok { color: var(--success); font-weight: 600; }
     .free { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin: 8px 0; }
     .free button { min-height: 56px; font-size: 1.1rem; font-weight: 700; }
+    .move { margin-top: var(--space-2); padding: 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+    .move p { margin: 0 0 4px; font-size: .95rem; }
     .new-order { min-height: 52px; margin-bottom: var(--space-3); font-size: 1.05rem; }
     .err { color: var(--danger); }
     .stale-help { background: var(--danger-soft); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-2, 8px); font-size: .9rem; margin: 0 0 8px; }
@@ -147,10 +160,13 @@ export class StaffTables implements OnInit, OnDestroy {
   readonly busy = signal(false);
   readonly picking = signal(false);
   readonly freeTables = signal<Table[]>([]);
+  /** Mesa (sesión) que se está por cambiar de lugar: muestra las mesas libres. */
+  readonly moving = signal<number | null>(null);
   readonly composing = signal<{ sessionId: number; tableCode: string; draftId: number | null } | null>(null);
 
   canOpen() { return this.currentUser.hasPermission('tables:open_session') && this.currentUser.hasPermission('orders:create'); }
   canOrder() { return this.currentUser.hasPermission('orders:create'); }
+  canMove() { return this.currentUser.hasPermission('tables:open_session'); }
   canForceClose() { return this.currentUser.hasPermission('tables:force_close'); }
   canCharge() { return this.currentUser.hasPermission('payments:charge'); }
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
@@ -232,6 +248,34 @@ export class StaffTables implements OnInit, OnDestroy {
     });
   }
 
+  // "Cambiar de mesa" (les da el sol, hace frío afuera): la cuenta entera
+  // pasa a una mesa libre. Pide confirmación antes.
+  toggleMove(s: OpenSession) {
+    if (this.moving() === s.id) { this.moving.set(null); return; }
+    this.error.set('');
+    this.api.get<{ data: Table[] }>(`/api/tables?branchId=${this.branchId()}`).subscribe({
+      next: (r) => { this.freeTables.set(r.data.filter((t) => !t.current_session_id)); this.moving.set(s.id); },
+      error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
+    });
+  }
+  moveTo(s: OpenSession, t: Table) {
+    if (!confirm(`¿Pasar la Mesa ${s.table_code} a la Mesa ${t.code}?
+
+Se pasa todo: pedidos, pagos y personas. La Mesa ${s.table_code} queda libre.`)) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.api.post(`/api/tables/sessions/${s.id}/move`, { tableId: t.id }).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.moving.set(null);
+        this.okMsg.set(`✓ La Mesa ${s.table_code} ahora es la Mesa ${t.code}.`);
+        setTimeout(() => this.okMsg.set(''), 5000);
+        this.loadSessions();
+      },
+      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo cambiar de mesa.'); },
+    });
+  }
+
   compose(s: OpenSession, draftId: number | null) {
     this.error.set('');
     this.composing.set({ sessionId: s.id, tableCode: s.table_code, draftId });
@@ -245,6 +289,7 @@ export class StaffTables implements OnInit, OnDestroy {
   }
 
   select(s: OpenSession) {
+    this.moving.set(null);
     this.selected.set(this.selected()?.id === s.id ? null : s);
   }
 

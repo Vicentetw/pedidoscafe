@@ -42,6 +42,11 @@ router.put('/sessions/:id/waiter', requirePermission('tables:assign_waiter'), as
 }));
 router.post('/sessions/:id/close', openSess, asyncHandler(async (req, res) =>
   res.json(await svc.closeSession(req.tenantId, +req.params.id, req))));
+// "Cambiar de mesa" (les da el sol, hace frío afuera): pasa la cuenta entera a una mesa libre.
+router.post('/sessions/:id/move', openSess, asyncHandler(async (req, res) => {
+  const { tableId } = s.moveSession.parse(req.body);
+  res.json(await svc.moveSession(req.tenantId, +req.params.id, tableId, req));
+}));
 // "Sigue ocupada": saca la marca de mesa colgada (ver tables.housekeeping.js).
 router.post('/sessions/:id/reactivate', openSess, asyncHandler(async (req, res) =>
   res.json(await svc.reactivateSession(req.tenantId, +req.params.id, req))));

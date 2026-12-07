@@ -36,6 +36,7 @@ Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el
 ## Comensal, vistos el 2026-12-06 (sin corregir)
 - **Pedido duplicado por toques rápidos:** el primer producto crea el pedido del comensal (`ensureDraft` en `order-panel.ts`); mientras tanto los botones **+** y de tamaño siguen activos, y el servidor (`POST /api/session/orders`) crea un borrador nuevo cada vez, sin reusar el abierto de esa persona. Dos toques seguidos con mala señal dejan dos pedidos "Sin confirmar". No se reprodujo con test.
 - El cartel "👋 Ya hay N persona(s) en esta mesa" de la pantalla de nombre nunca se ve: `othersPresent` se carga recién después de unirse. Lo cubre el aviso nuevo de adentro de la mesa.
+- Cambiar de mesa: un comensal que abre el link viejo (`/t/<qr mesa vieja>`) en otra pestaña sin pase guardado entra a la mesa vieja, no a la nueva (el aviso 🔀 sólo lo ve quien ya tenía el pase). "Juntar mesas" todavía no existe.
 - "Pagar mi parte" aparece y funciona aunque `orders.allow_individual_payment` esté apagado (el servidor no lo mira al pagar). El aviso nuevo sí respeta la configuración.
 5. **Registro y seguimiento de clientes, cupones y premios** (pedido 2026-12-06). Que el local conozca a sus clientes y los haga volver:
    - registro del cliente (nombre, teléfono o mail; desde la mesa, el mostrador o el login) y su historial de visitas y consumos;
