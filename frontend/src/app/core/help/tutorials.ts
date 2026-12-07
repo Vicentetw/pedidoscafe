@@ -182,7 +182,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para entrar tocá <strong>👉 Empezar a pedir</strong>. Tu nombre es opcional: si no lo escribís, te anotamos como "Persona 1", "Persona 2"…',
       'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños).',
-      'Abajo aparece tu pedido con el total. Tocá <strong>Ver pedido</strong> para ir a <strong>Mis pedidos</strong>: ahí ajustás cantidades con + y − y tocás <strong>Revisar y confirmar</strong>. Recién ahí va a la cocina.',
+      'Abajo aparece tu pedido con el total. Tocá <strong>Mandar pedido</strong>: ves lo que elegiste en grande, podés cambiar cantidades con + y −, y tocás <strong>✅ Sí, mandar a la cocina</strong>. Recién ahí va a la cocina.',
       'Vas a ver cuando tu pedido está "Preparando" y "Listo". Podés pedir más cuando quieras.',
       'Para pagar con Mercado Pago: <strong>Pagar mi parte</strong> o <strong>Pagar todo</strong>. En efectivo, pedile la cuenta al personal.',
       'Si pasa un rato sin que uses la mesa, para seguir pidiendo tocá <strong>Sigo en la mesa: volver a entrar</strong>. Pagar se puede siempre.',

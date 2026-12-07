@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
 import { ProductSheet, SheetProduct } from './product-sheet';
+import { SendSheet } from './send-sheet';
 
 type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
@@ -16,7 +17,7 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [FormsModule, ProductSheet],
+  imports: [FormsModule, ProductSheet, SendSheet],
   template: `
     <div class="card menu-card">
       <div class="menu-head">
@@ -187,9 +188,15 @@ const STATUS_BADGE: Record<string, string> = {
     <!-- Barra fija: el pedido siempre a la vista mientras se recorre el menú -->
     @if (stickyBar(); as b) {
       <div class="bar-space"></div>
-      <button type="button" class="sticky-bar" (click)="goToMine()">
+      <button type="button" class="sticky-bar" (click)="stickyClick(b)">
         <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
       </button>
+    }
+
+    @if (sendOpen()) {
+      <app-send-sheet [order]="currentDraft()" [busy]="busy()" [error]="error()" [sent]="sent()"
+        (qty)="setQty(currentDraft(), $event.item, $event.qty)" (remove)="remove(currentDraft(), $event.id)"
+        (send)="sendFromSheet()" (close)="closeSend()" />
     }
 
     @if (detail(); as d) {
@@ -360,12 +367,12 @@ export class OrderPanel implements OnInit {
   // Un borrador vacío (agregó y quitó) no se muestra: no hay nada que ver
   // ni que confirmar. Se sigue reusando como borrador (draftId).
   // Barra fija de abajo (auditoría C2): qué tiene el comensal en curso.
-  stickyBar(): { text: string; action: string } | null {
+  stickyBar(): { text: string; action: string; send?: boolean } | null {
     const mine = this.visibleMine();
     const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
     if (draft) {
       const n = draft.items.reduce((a: number, it: any) => a + Number(it.qty || 0), 0);
-      return { text: `🛒 ${n} · ${draft.currency} ${draft.total}`, action: 'Ver pedido' };
+      return { text: `🛒 ${n} · ${draft.currency} ${draft.total}`, action: 'Mandar pedido', send: true };
     }
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
       return { text: `Falta pagar ${this.balance()?.currency} ${this.balance()?.remaining}`, action: 'Ver y pagar' };
@@ -373,6 +380,24 @@ export class OrderPanel implements OnInit {
     if (mine.length) return { text: `🧾 Mis pedidos (${mine.length})`, action: 'Ver' };
     return null;
   }
+  // Con algo sin mandar, la barra abre "Tu pedido" para mandarlo en un paso
+  // (send-sheet.ts); si no, baja a Mis pedidos como antes.
+  readonly sendOpen = signal(false);
+  readonly sent = signal(false);
+  stickyClick(b: { send?: boolean }) {
+    if (b.send) { this.error.set(''); this.sent.set(false); this.sendOpen.set(true); }
+    else this.goToMine();
+  }
+  currentDraft(): any {
+    return this.visibleMine().find((o: any) => o.status === 'DRAFT') ?? null;
+  }
+  async sendFromSheet() {
+    const o = this.currentDraft();
+    if (!o) return;
+    await this.submit(o);
+    if (!this.error()) this.sent.set(true);
+  }
+  closeSend() { this.sendOpen.set(false); this.sent.set(false); }
   goToMine() {
     document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

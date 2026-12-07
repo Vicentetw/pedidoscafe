@@ -297,11 +297,11 @@ export class TableSession implements OnInit, OnDestroy {
   // "Cambiar de mesa": el mozo pasó la cuenta a otra mesa. El link/QR con el
   // que entró es el de la mesa vieja, así que para volver a entrar hay que
   // escanear el de la nueva (con el viejo caería en la cuenta de otro grupo).
-  private urlTableCode = '';
+  private readonly urlTableCode = signal('');
   readonly movedTo = signal<string | null>(null);
   private readonly trackMove = effect(() => {
     const t = this.state()?.table;
-    if (t && this.urlTableCode && t.code !== this.urlTableCode) this.movedTo.set(t.name || `Mesa ${t.code}`);
+    if (t && this.urlTableCode() && t.code !== this.urlTableCode()) this.movedTo.set(t.name || `Mesa ${t.code}`);
   });
   tableLabel() { return this.movedTo() ?? this.place().table; }
   readonly tenantSlug = signal('');
@@ -356,7 +356,7 @@ export class TableSession implements OnInit, OnDestroy {
     try {
       const r = await this.svc.resolveQr(this.qrToken);
       this.place.set({ table: r.table.name || `Mesa ${r.table.code}`, branch: r.branch.name });
-      this.urlTableCode = r.table.code;
+      this.urlTableCode.set(r.table.code);
       this.tenantSlug.set(r.tenant.slug);
       this.branchCode.set(r.branch.code);
       // ¿ya hay un token guardado PARA ESTA MESA (de una visita anterior,

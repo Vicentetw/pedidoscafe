@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — mandar el pedido en un paso (rama `feat/ola1-ux`)
+- Pedido del dueño: que pedir sea fácil para personas mayores (idea 6 de la propuesta). Antes eran 3 pasos: "Ver pedido" (bajaba a Mis pedidos) → "Revisar y confirmar" → "Sí, confirmar pedido".
+- **Comensal:** con algo sin mandar, la barra de abajo dice "🛒 3 · ARS 5900.00 · **Mandar pedido ›**" y abre un panel desde abajo (`features/client/send-sheet.ts`, nuevo) con el pedido en letra grande, + y − de 48 px, el total y dos botones de 60 px: **✅ Sí, mandar a la cocina** y **Seguir eligiendo**. Al mandarlo, el mismo panel dice "👍 Tu pedido ya está en la cocina" con **Entendido**. "Revisar y confirmar" en Mis pedidos sigue igual. Sin cambios de backend (usa el mismo `submitOrder`).
+- **Arreglo de paso (cambiar de mesa):** el aviso "Pasaron tu mesa a…" dependía de que llegara un refresco después de leer el QR; ahora la mesa del link es una señal y se recalcula siempre.
+- Verificado con capturas a 390 px (panel, pedido enviado, mesa cambiada, inactividad con mesa cambiada). Tutorial del comensal actualizado.
+
 ## 2026-12-07 — entrar a la mesa sin escribir el nombre (rama `feat/ola1-ux`)
 - Pedido del dueño: lo probó con una persona de 84 años que ya no escribe y no quería poner su nombre. Antes el botón "Unirme a la mesa" no se habilitaba sin nombre, y el teclado se abría solo.
 - **Comensal:** arriba un botón grande **👉 Empezar a pedir** (64 px, letra 1,3 rem) que entra sin escribir nada; abajo, opcional, "Tu nombre (si querés, no hace falta)". El teclado ya no se abre solo.
