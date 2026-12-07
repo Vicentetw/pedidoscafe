@@ -175,6 +175,8 @@ async function createOrder(tenantId, { branchId, sessionId = null, participantId
     createdByKind: createdBy.kind, createdBy: createdBy.actorId ?? null,
   });
   await repo.recordEvent(tenantId, id, null, 'DRAFT', { actorKind: createdBy.kind, actorId: createdBy.actorId });
+  // El personal que carga un pedido de mesa queda como su mozo si no tenía.
+  if (sessionId && createdBy.kind === 'staff') await tablesRepo.claimWaiterIfEmpty(tenantId, sessionId, createdBy.actorId ?? null);
   // CRM (Fase 9) — sólo si el pedido ya nace con un cliente identificado
   // (típicamente mostrador; en mesa se linkea después vía el participante).
   if (customerId) await crmRepo.touchLastOrder(tenantId, customerId).catch(() => {});

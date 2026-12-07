@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-07 — qué mozo atendió la mesa (rama `feat/ola1-ux`)
+- Pregunta del dueño: ¿queda registrado quién cobró, qué mozo atendió? Se guardaba casi todo (pagos `created_by`, `order_events` con actor, caja, auditoría) pero no se ve en ninguna pantalla, y el mozo de la mesa (`table_sessions.waiter_user_id`) quedaba vacío si la abría el comensal por QR.
+- **Servidor:** si la mesa no tiene mozo, queda anotado el primero del personal que la atiende: carga un pedido de esa mesa (`orders.createOrder` con actor staff), toca "Ya voy" o la cambia de mesa (`tablesRepo.claimWaiterIfEmpty`; nunca pisa uno anotado). `GET /api/tables/sessions/open` trae `waiter_name` (nombre o, si no tiene, el principio del correo). Sin migración.
+- **Salón:** cada mesa dice "Mozo: Juan" o "sin mozo". Tutorial actualizado.
+- Test `waiter-assign.test.js` (5). Suite 384/384.
+- Pendiente propuesto: mostrar "Cobró: Ana · 21:40" en Caja y en el detalle de la mesa, y un resumen por persona en Analítica; lista de pedidos de mesas en Mostrador (hoy sólo muestra los suyos a propósito).
+
 ## 2026-12-07 — letra extra grande "Aa" (rama `feat/ola1-ux`)
 - Pedido del dueño: personas mayores (idea 1 de la propuesta). Botón **Aa** junto al "?" en la mesa del comensal: agranda la base de rem de toda la página (18 → 22 px en celular, 16 → 20 en computadora; `html.big-text` en `styles.css`). Se guarda en el celular (`localStorage` `pc.big-text`) y se quita al salir de la pantalla de la mesa.
 - Con letra grande, los botones de arriba pasan bajo el número de mesa y el total de la barra de abajo va en dos renglones en vez de cortarse. Sólo frontend. Capturas a 390 px (normal, grande, panel "Tu pedido" grande). Tutorial actualizado.

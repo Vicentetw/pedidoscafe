@@ -196,6 +196,19 @@ async function setSessionStatus(tenantId, id, status, { closeReason = null, clos
     { tenantId, id, status, closeReason, closed: closed ? 1 : 0 }
   );
 }
+// "Qué mozo atendió" (2026-12-07): si la mesa todavía no tiene mozo, queda
+// anotado el primero del personal que la atiende (carga un pedido, toca
+// "Ya voy" o la cambia de mesa). Nunca pisa uno ya asignado.
+async function claimWaiterIfEmpty(tenantId, id, userId, conn = pool) {
+  if (!userId) return false;
+  const [r] = await conn.query(
+    `UPDATE table_sessions SET waiter_user_id = :userId
+      WHERE tenant_id = :tenantId AND id = :id AND waiter_user_id IS NULL`,
+    { tenantId, id, userId }
+  );
+  return r.affectedRows > 0;
+}
+
 async function assignWaiter(tenantId, id, waiterUserId, conn = pool) {
   await conn.query(`UPDATE table_sessions SET waiter_user_id = :waiterUserId WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, waiterUserId });
 }
@@ -256,9 +269,11 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
     `SELECT s.id, s.public_id, s.tenant_id, s.branch_id, s.table_id, s.status, s.order_mode,
             s.total_amount, s.paid_amount, s.currency, s.waiter_user_id, s.opened_at,
             t.code AS table_code,
+            COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS waiter_name,
             (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS participant_count,
             TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) AS idle_minutes
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
+       LEFT JOIN app_users u ON u.id = s.waiter_user_id
       WHERE s.tenant_id = :tenantId ${branchId ? 'AND s.branch_id = :branchId' : ''}
         AND s.status IN ('OPEN','ORDERING','SERVING','BILL_REQUESTED','PARTIALLY_PAID','PAID')
       ORDER BY s.opened_at DESC`,
@@ -354,7 +369,7 @@ module.exports = {
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
   findActiveSessionByTable, findSessionById, lockSession, moveSessionToTable, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
-  assignWaiter, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
+  assignWaiter, claimWaiterIfEmpty, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
   addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant,
   findActiveParticipantByName, findGuestAccess,
 };

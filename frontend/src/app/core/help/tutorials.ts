@@ -13,6 +13,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',
       'Para agregar algo a una mesa ya abierta: tocala y usá <strong>+ Nuevo pedido para esta mesa</strong>.',
       'Si cerraste la carga sin enviar, el pedido queda "Sin confirmar": tocá <strong>Seguir cargando</strong> para terminarlo.',
+      'Cada mesa dice quién es su mozo (o "sin mozo"). Si la abrió el cliente con el QR, queda anotado el primero que la atiende: carga un pedido, toca <strong>Ya voy</strong> o la cambia de mesa.',
       'Si un cliente toca <strong>🙋 Llamar al mozo</strong> en su celular, suena el aviso y arriba de todo aparece <strong>Mesa 5 te llama</strong>. Tocá <strong>Ya voy</strong>: el aviso se apaga y en el celular del cliente deja de decir que te llamó.',
       '¿Se quieren cambiar de mesa (les da el sol, hace frío afuera)? Tocá la mesa, <strong>🔀 Cambiar de mesa</strong>, elegí una libre y confirmá. Se pasa todo: pedidos, pagos y personas; la cocina entrega en la mesa nueva y la vieja queda libre.',
       'Cuando se van: cobrá en <strong>Caja</strong>. Apenas queda todo pago, la mesa se cierra sola y queda libre (lo que está en cocina se entrega igual). <strong>Cerrar mesa</strong> queda para las mesas sin consumo. Si una mesa quedó colgada, el encargado puede usar <strong>Cierre forzado</strong>.',

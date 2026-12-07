@@ -255,6 +255,7 @@ async function moveSession(tenantId, sessionId, toTableId, req) {
       throw new ConflictError(`La mesa ${to.code} está ocupada. Elegí una mesa libre.`, { code: 'TABLE_OCCUPIED' });
     }
     await repo.moveSessionToTable(tenantId, sessionId, toTableId, conn);
+    await repo.claimWaiterIfEmpty(tenantId, sessionId, actorOf(req), conn); // quien la cambia queda como su mozo si no tenía
     await repo.setTableStatus(tenantId, toTableId, from?.status && from.status !== 'FREE' ? from.status : 'OCCUPIED', sessionId, conn);
     await repo.setTableStatus(tenantId, s0.table_id, 'FREE', null, conn);
     await enqueue(conn, { tenantId, branchId: cur.branch_id, type: 'TableSessionMoved', payload: { sessionId, fromTableId: s0.table_id, toTableId } });
@@ -605,9 +606,11 @@ async function callWaiter(scope) {
 }
 
 /** El mozo atendió el llamado ("Ya voy"). Si no había, no pasa nada. */
-async function clearWaiterCall(tenantId, sessionId) {
+async function clearWaiterCall(tenantId, sessionId, req) {
   const s = await repo.findSessionById(tenantId, sessionId);
   if (!s) throw new NotFoundError('Esa sesión no existe.');
+  // Quien va a la mesa queda como su mozo si no tenía.
+  if (!TERMINAL.has(s.status)) await repo.claimWaiterIfEmpty(tenantId, s.id, actorOf(req));
   if (waiterCalls.clear(tenantId, s.id)) {
     publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId: s.id } });
     publish({ tenantId, branchId: s.branch_id, topic: 'session', event: 'waiter_call', data: { sessionId: s.public_id, pending: false } });
