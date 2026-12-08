@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-08 — cambiar el nombre del personal (rama `feat/ola1-ux`)
+- Personal (Usuarios y roles): botón **Cambiar nombre** en cada persona (el nombre sale en "Cobró" y "Mozo"). Usa el `PATCH /api/platform/users/:id` que ya existía con `displayName`.
+- **Servidor:** cambiarle el nombre a OTRO ahora exige no tener menos permisos que esa persona (mismo control que roles y baja); el propio, siempre. Antes el servidor lo permitía sin ese control (ninguna pantalla lo usaba). Tests en `users-role-escalation.test.js` (2). Suite 387/387.
+
 ## 2026-12-07 — quién cobró, en Caja (rama `feat/ola1-ux`)
 - `GET /api/payments` trae `created_by_name` (nombre de quien cobró o el principio de su correo; null si pagó el comensal online). Caja (pagos de la mesa e Historial) suma la columna **Cobró** ("El cliente (online)" para Mercado Pago sin persona). Devoluciones sin tocar. Tutorial de Caja actualizado. Test en `waiter-assign.test.js`. Suite 385/385.
 

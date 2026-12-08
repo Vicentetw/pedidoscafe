@@ -155,6 +155,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'En <strong>Invitar a una persona</strong> poné su email, su nombre, el rol y la sucursal, y tocá <strong>Invitar</strong>.',
       'Te damos un link para que elija su contraseña: mandáselo por WhatsApp. Si usa Gmail, también puede entrar con <strong>Continuar con Google</strong>.',
+      'Con <strong>Cambiar nombre</strong> le ponés cómo se llama: es el nombre que sale en Caja (<strong>Cobró</strong>) y en Mesas (<strong>Mozo</strong>). Sin nombre, sale el principio de su email.',
       'Para cambiarle tareas, usá <strong>Cambiar rol</strong>. Si deja de trabajar, <strong>Dar de baja</strong> (se puede reactivar).',
     ],
     tip: 'Cada rol ve sólo las pantallas que necesita: el mozo, Salón; cocina, Cocina; el encargado, casi todo.',

@@ -107,3 +107,20 @@ test('un administrador general no da de baja al dueño ni le cambia el rol', asy
   await usersSvc.updateUser(T, ids.admin, { status: 'disabled' }, owner);
   await usersSvc.updateUser(T, ids.admin, { status: 'active' }, owner);
 });
+
+// "Cambiar nombre" (2026-12-07): el nombre sale en "Cobró" (Caja) y "Mozo" (Salón).
+const nameOf = async (id) => (await db.query('SELECT display_name FROM app_users WHERE id = ?', [id]))[0][0].display_name;
+
+test('cambiar nombre: el dueño le pone nombre a un mozo y cada uno se cambia el suyo', async () => {
+  await usersSvc.updateUser(T, ids.mozo, { displayName: 'Juan' }, await reqAs(ids.owner, 'owner'));
+  assert.equal(await nameOf(ids.mozo), 'Juan');
+  await usersSvc.updateUser(T, ids.mozo, { displayName: 'Juancito' }, await reqAs(ids.mozo, 'mozo'));
+  assert.equal(await nameOf(ids.mozo), 'Juancito');
+  assert.deepEqual(await rolesOf(ids.mozo), ['mozo'], 'cambiar el nombre no toca los roles');
+});
+
+test('cambiar nombre: un administrador general no le cambia el nombre al dueño', async () => {
+  const before = await nameOf(ids.owner);
+  await assert.rejects(async () => usersSvc.updateUser(T, ids.owner, { displayName: 'Otro' }, await reqAs(ids.admin, 'admin_general')), forbidden);
+  assert.equal(await nameOf(ids.owner), before);
+});

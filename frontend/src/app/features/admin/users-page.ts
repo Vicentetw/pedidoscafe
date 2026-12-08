@@ -88,6 +88,22 @@ interface Branch { id: number; name: string; }
             </div>
             <p class="small roles">{{ u.roles.length ? rolesLabel(u) : 'Sin rol: no puede entrar a nada' }}</p>
 
+            <!-- "Cambiar nombre" (2026-12-07): el nombre es el que sale en "Cobró" (Caja) y "Mozo" (Mesas). -->
+            @if (canRename(u)) {
+              @if (renamingId() === u.id) {
+                <div class="editor">
+                  <label [for]="'nm-' + u.id">Nombre</label>
+                  <input [id]="'nm-' + u.id" [(ngModel)]="draftName" maxlength="160" placeholder="Cómo se llama" (keyup.enter)="saveName(u)" />
+                  <div class="row">
+                    <button class="primary" [disabled]="saving()" (click)="saveName(u)">Guardar</button>
+                    <button [disabled]="saving()" (click)="renamingId.set(null)">Cancelar</button>
+                  </div>
+                </div>
+              } @else {
+                <div class="row"><button (click)="startRename(u)">Cambiar nombre</button></div>
+              }
+            }
+
             @if (canEdit(u)) {
               @if (editingId() === u.id) {
                 <div class="editor">
@@ -175,6 +191,8 @@ export class UsersPage implements OnInit {
   readonly editingId = signal<number | null>(null);
   readonly draftRoles = signal<{ roleId: number; branchId: number | null }[]>([]);
   readonly saving = signal(false);
+  readonly renamingId = signal<number | null>(null);
+  draftName = '';
   readonly rowError = signal<{ id: number; msg: string } | null>(null);
 
   invEmail = '';
@@ -192,6 +210,10 @@ export class UsersPage implements OnInit {
 
   canManage() { return this.currentUser.hasPermission('staff:manage'); }
   isMe(u: UserRow) { return u.id === this.currentUser.profile()?.id; }
+  /** El nombre propio, siempre; el de otro, si no tiene permisos que uno no tiene (igual que el servidor). */
+  canRename(u: UserRow) { return this.canManage() && !u.is_superadmin && (this.isMe(u) || !this.hasForeignRole(u)); }
+  startRename(u: UserRow) { this.draftName = u.display_name ?? ''; this.renamingId.set(u.id); }
+  saveName(u: UserRow) { this.patch(u, { displayName: this.draftName.trim() }, () => this.renamingId.set(null)); }
   canEdit(u: UserRow) { return this.canManage() && !this.isMe(u) && !u.is_superadmin; }
 
   private canGrant(r: Role) {

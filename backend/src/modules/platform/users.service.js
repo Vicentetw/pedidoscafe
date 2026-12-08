@@ -147,6 +147,9 @@ async function updateUser(tenantId, id, patch, req) {
   // Tampoco se toca (roles ni alta/baja) a alguien con más permisos que uno:
   // un administrador no da de baja al dueño ni le cambia el rol.
   if (patch.roles || patch.status) await assertOutranksUser(tenantId, id, req);
+  // "Cambiar nombre" (2026-12-07): el nombre sale en "Cobró" y "Mozo", así que
+  // tampoco se le cambia a alguien con más permisos (el propio, siempre).
+  else if (patch.displayName !== undefined && req?.appUser?.id !== id) await assertOutranksUser(tenantId, id, req);
   if (patch.roles) await validateRoles(tenantId, patch.roles, req);
   if (patch.defaultBranchId != null && !(await branchRepo.findById(tenantId, patch.defaultBranchId))) {
     throw new ValidationError('Esa sucursal no existe en tu empresa.');
