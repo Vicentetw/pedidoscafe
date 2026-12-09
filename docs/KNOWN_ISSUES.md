@@ -27,7 +27,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 3.5 Seguridad del comensal: quitar a otros, "soy yo", volver tras ser quitado. (R10) · locks faltantes. (R11)
 
 **4. Flujo del salón**
-- 4.1 "Pide la cuenta" falso (T4) → lo marca sólo el cliente con un botón, o el mozo. (R12)
+- 4.1 ~~"Pide la cuenta" falso (T4)~~ **Hecho 2026-12-09** (sólo se marca de paso al entrar un pago). **Falta:** el botón real → lo marca sólo el cliente con un botón, o el mozo. (R12)
 - 4.2 Aviso de "listo" al mozo (M1) → cocina toca "Listo" y al mozo le suena/vibra. (R16)
 - 4.3 Mesas por urgencia (M2), cobrar dentro de la mesa (M3), una sola forma de agregar (M4), "Cobrar" al cerrar con saldo (M5), aclaraciones y extras al cargar.
 - 4.4 Pedido duplicado por toques rápidos del comensal. (R13)

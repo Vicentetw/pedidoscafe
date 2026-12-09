@@ -9,7 +9,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'staff-mesas': {
     title: '¿Cómo se usa Salón?',
     steps: [
-      'Arriba ves las mesas abiertas con su estado ("Pidiendo", "Pide la cuenta"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
+      'Arriba ves las mesas abiertas con su estado ("Sirviendo", "Pago parcial", "Pagada"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
       'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',
       'Para agregar algo a una mesa ya abierta: tocala y usá <strong>+ Nuevo pedido para esta mesa</strong>.',
       'Si cerraste la carga sin enviar, el pedido queda "Sin confirmar": tocá <strong>Seguir cargando</strong> para terminarlo.',

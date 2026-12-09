@@ -659,7 +659,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 
 | # | Riesgo | Estado |
 |---|---|---|
-| R12 | **T4 — "Pide la cuenta" falso:** cualquier cambio de pago o pedido sube la mesa a BILL_REQUESTED | verificado (`payments.service.js` `syncSessionStatus`) |
+| R12 | ~~**T4 — "Pide la cuenta" falso:**~~ **corregido 2026-12-09** (falta el botón real de pedir la cuenta). cualquier cambio de pago o pedido sube la mesa a BILL_REQUESTED | verificado (`payments.service.js` `syncSessionStatus`) |
 | R13 | Pedido duplicado por toques rápidos del comensal (dos borradores) | anotado, no reproducido |
 | R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
 | R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |

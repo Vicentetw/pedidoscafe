@@ -33,13 +33,17 @@ function assertPayable(session) {
 async function syncSessionStatus(tenantId, sessionId, conn) {
   const session = await tablesRepo.findSessionById(tenantId, sessionId, conn);
   let cur = session.status;
-  if (['OPEN', 'ORDERING', 'SERVING', 'ABANDONED'].includes(cur) && sessionSM.canTransition(cur, 'BILL_REQUESTED')) {
-    await tablesRepo.setSessionStatus(tenantId, sessionId, 'BILL_REQUESTED', {}, conn);
-    cur = 'BILL_REQUESTED';
-  }
   const paid = toCents(session.paid_amount);
   const total = toCents(session.total_amount);
   const target = total > 0 && paid >= total ? 'PAID' : paid > 0 ? 'PARTIALLY_PAID' : null;
+  // BILL_REQUESTED es sólo el paso de la máquina de estados para llegar a
+  // un estado de pago. Antes se marcaba siempre, también al cambiar o
+  // cancelar un pedido sin ningún pago, y el Salón mostraba "Pide la
+  // cuenta" sin que nadie la pidiera (R12/T4). Ahora sólo si hay pago.
+  if (target && ['OPEN', 'ORDERING', 'SERVING', 'ABANDONED'].includes(cur) && sessionSM.canTransition(cur, 'BILL_REQUESTED')) {
+    await tablesRepo.setSessionStatus(tenantId, sessionId, 'BILL_REQUESTED', {}, conn);
+    cur = 'BILL_REQUESTED';
+  }
   if (target && target !== cur && sessionSM.canTransition(cur, target)) {
     await tablesRepo.setSessionStatus(tenantId, sessionId, target, {}, conn);
     cur = target;

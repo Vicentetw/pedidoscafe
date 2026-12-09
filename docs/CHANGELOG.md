@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — R12/T4: no más "Pide la cuenta" falso (rama `feat/ola1-ux`)
+- Antes: cambiar o cancelar un pedido de una mesa (sin ningún pago) la pasaba a `BILL_REQUESTED` y el Salón mostraba "Pide la cuenta" sin que nadie la pidiera.
+- `payments.service syncSessionStatus`: el paso por `BILL_REQUESTED` (que la máquina de estados necesita para llegar a Pago parcial / Saldada) se hace sólo cuando hay un pago. Sin pago, la mesa queda como estaba ("Sirviendo"). Pagos, sin cambios.
+- Las mesas que hoy ya dicen "Pide la cuenta" quedan así hasta su próximo pago o cierre. Falta (aparte): un botón real "Pedir la cuenta" del comensal o del mozo.
+- Test nuevo `session-no-false-bill.test.js` (3; 2 fallaban antes). Suite 433/433. Tutorial del Salón.
+
 ## 2026-12-09 — permisos R7, R8 y R9 (rama `feat/ola1-ux`)
 - **R7 — avisos en vivo (`/api/stream`):** cada tema llega sólo a quien tiene un permiso que lo justifica (`http/sse.js` `TOPIC_PERMISSIONS`: pagos → `payments:view`/`payments:charge`/`cash:view`/`tables:view`; mesas → `tables:view`; cocina → `kitchen:view`/`orders:view`; etc.). `?topics=` sólo recorta, nunca amplía. Sin ningún permiso de avisos → 403. Quien tiene **sucursal asignada** (`default_branch_id`) escucha sólo la suya aunque la URL pida otra; sin sucursal asignada, como antes. El superadmin, sin cambios. Para la app no cambia nada: ya mandaba la sucursal del usuario y sólo abre el canal con `orders:view`. Cocina deja de recibir avisos de pagos y mesas (no los usa).
 - **R8 — `POST /api/analytics/rollup/recompute`:** además de `reports:view_sales` pide `settings:manage` (escribe en la base). Ver reportes, sin cambios. Ninguna pantalla lo usa.
