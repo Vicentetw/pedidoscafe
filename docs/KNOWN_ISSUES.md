@@ -1,5 +1,6 @@
 # Problemas conocidos
 
+Qué falta para salir a la venta (primer cliente y varios clientes): `LANZAMIENTO.md` (2026-12-09).
 Resumen priorizado de todo lo abierto (riesgos R1–R16 y orden recomendado): `SYSTEM_MAP.md` §15 (2026-12-08).
 
 Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el 2026-10-30; "Código" = visto al leer, no reproducido.
@@ -35,6 +36,10 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 5.1 ~~**Códigos que no se aceptan sin aviso**~~ **Hecho 2026-12-09** (más editar nombre/precio y eliminar producto, A1) → no pedir código: se arma solo del nombre ("Cafetería" → `cafeteria`); si se muestra, que se corrija solo y el error salga al lado del campo.
 - 5.2 Errores lejos del botón (G6) y ventanas del navegador `prompt/confirm/alert` (G5).
 - 5.3 G4 (dos pantallas "Mesas"), A1 cambiar precio y nombre desde la pantalla, A2 "agotado por hoy", A3 primeros pasos en Inicio, A5 condiciones de promo en formato técnico.
+
+- 5.4 **Código escrito a mano** (pedido 2026-12-09): el código se arma solo, pero una empresa que ya tiene sus códigos (de su sistema anterior, de su lista de precios) tiene que poder escribirlo al crear y cambiarlo al editar. El servidor ya acepta `code` al crear (en minúsculas); falta en pantalla un campo plegado "Código (opcional)" en menú, categoría, producto e ingrediente, y **editar el código** del producto (hoy `updateProduct` lo omite a propósito). **Antes de hacerlo, revisar:** los pedidos guardan `product_id` y el nombre (no se rompen), pero el comensal agrega por **código** (`orders.service addItem` busca por `productCode`): quien tenga el menú abierto con el código viejo recibe "no está disponible" hasta recargar. Hay que avisarle al celular (evento de menú) o aceptar el código viejo por un rato. Además, el código es único en la empresa (incluye borrados) y hay que buscar si lo usan promociones, fiscal o la analítica.
+- 5.5 **Menú: al agregar una categoría queda elegida otra** (reporte 2026-12-09: "los productos no tienen categoría, agrego categoría y están ahí porque sí"). Causa vista en el código, sin reproducir en producción: después de crear la categoría, `catalog-page.ts addCat` recarga el menú y **elige la primera categoría** (`pickMenu` → `r.data[0]`), no la nueva. Abajo siguen los productos de la primera, y la categoría elegida sólo se distingue en negrita, así que parece que la nueva ya tiene productos. El servidor filtra bien (`listProducts` por `category_id`). Arreglo propuesto: elegir la categoría recién creada, mostrar la elegida como botón marcado (no sólo negrita) y "Todavía no hay productos en «Bebidas»". **Confirmar con el dueño** que es esto (captura) antes de cambiar.
+- 5.6 **Agregar producto con foto en un paso** (pedido 2026-12-09): hoy "Agregar producto" pide sólo nombre y precio, y la foto se sube después desde editar. Propuesta: un panel (modal) "Nuevo producto" con nombre, precio, categoría, descripción, foto (con el mismo recorte) y "Controlar stock"; se crea el producto y después se sube la foto (son dos llamadas: si falla la foto, el producto queda creado y se avisa).
 
 **6. Comensal (personas mayores)**
 - 6.1 Botón "Agregar" grande; lo más pedido primero; fotos grandes y menos texto; nunca pedir escribir.

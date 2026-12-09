@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — informe de lanzamiento y arreglos anotados (sólo documentación)
+- `docs/LANZAMIENTO.md` nuevo: qué falta para el primer cliente (A1–A15, servidor pago), para vender a varios (B1–B8), costos y checklist del día de salida.
+- Hallazgo: R18 (una sola cuenta de Mercado Pago para todo el sistema), bloqueante para el segundo cliente.
+- Anotados en la lista de mejoras: 5.4 código escrito a mano (con riesgos), 5.5 categoría recién creada que no queda elegida (causa probable, a confirmar), 5.6 producto nuevo con foto en un paso.
+
 ## 2026-12-09 — Stock: lista de Productos y código automático de ingredientes (rama `feat/ola1-ux`)
 - Reporte del dueño: "tampoco el stock". La pantalla Stock mostraba sólo ingredientes; los productos con "Controlar stock" no aparecían (el tutorial decía lo contrario) y sólo se cambiaban en Menú → editar, con `catalog:manage` (el encargado no podía).
 - **Servidor** (inventory): `GET /api/inventory/products-stock` [inventory:view] (productos con `track_stock`, con categoría) y `PUT /api/inventory/products-stock/:id` `{qty}` [inventory:adjust] (nuevo total, entero ≥ 0; 409 `STOCK_NOT_TRACKED` si el producto no controla stock; auditado `stock_set`). El stock simple es de toda la empresa (`products.stock_qty`), no por sucursal. Código de ingrediente: en minúsculas automáticas y opcional al crear (se arma desde el nombre, `catalog/codes.js`).

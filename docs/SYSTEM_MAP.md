@@ -662,6 +662,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 | R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
 | R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |
 | R16 | El mozo no se entera cuando la comida está lista (M1) | verificado (ningún aviso de "listo" en Salón ni en el shell) |
+| R18 | **Mercado Pago es uno solo para todo el sistema** (`MP_ACCESS_TOKEN`): con dos empresas, los cobros online de ambas van a la misma cuenta | verificado 2026-12-09 (`mercadopago.provider.js`, `config.js`) |
 | R17 | ~~Menú: un código con mayúsculas se rechaza sin decir qué corregir~~ | **corregido 2026-12-09** (código automático, errores al lado del formulario) |
 
 **D. Deuda técnica**
@@ -692,6 +693,8 @@ Lista única y numerada de todo lo pendiente, con la solución propuesta y si va
 | General | G4 (dos "Mesas"), G5 (ventanas del navegador), G6 (errores lejos del botón), C3 (dos botones para mandar), C5 (reintentar al unirse); manual de uso |
 
 ### 15.5 Orden recomendado
+
+Para salir a la venta, ver `LANZAMIENTO.md` (2026-12-09): primer cliente (parte A) y varios clientes (parte B; bloqueante: **una sola cuenta de Mercado Pago para todo el sistema**, `config.mercadopago.accessToken`).
 
 1. **Infraestructura antes de abrir al público (R1, R2, R6):** subir de plan la base y Render, y revisar el TTL en Render. No es código: es decisión y costo del dueño.
 2. **Dinero que traba (R3, R4, R5):** vencer los pagos de MP pendientes, cerrar la mesa cobrada de más y bloquear la cancelación de lo ya entregado. Uno por vez, con un test que falle primero.
