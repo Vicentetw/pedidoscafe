@@ -14,7 +14,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 1.3 Pase del comensal: Render tiene 2 h, el código 6 h → revisar en Render; el corte real lo da la inactividad (`tables.guest_idle_minutes`), así que el límite puede ser largo. (R6)
 
 **2. Dinero que traba mesas**
-- 2.1 Pago de MP a medias nunca vence (T2) → vence solo pasado un tiempo: se consulta a MP y, si no se pagó, se anula. **Configurable por sucursal** (minutos, default 30). MP permite poner vencimiento al link. (R3)
+- 2.1 ~~Pago de MP a medias nunca vence (T2)~~ **Hecho 2026-12-09** (job `expireMpPayments`, setting `payments.mp_pending_expire_minutes`; red de seguridad EXPIRED→APPROVED). Falta: poner vencimiento también al link en MP (`expiration_date_to` en la preferencia), **probarlo antes en el sandbox de MP**. Detalle original: vence solo pasado un tiempo: se consulta a MP y, si no se pagó, se anula. **Configurable por sucursal** (minutos, default 30). MP permite poner vencimiento al link. (R3)
 - 2.2 Mesa cobrada de más no cierra (T1) → se cierra igual; lo de más queda como devolución pendiente en Caja. Regla fija. (R4)
 - 2.3 Se puede cancelar lo ya entregado (A1) → no se cancela; el encargado lo **anula** con motivo y queda en un reporte de anulaciones. Regla fija. (R5)
 - 2.4 Dos pagos de MP de toda la mesa a la vez (A2), reserva no liberada (A3), reservas liberadas de pedidos entregados. (R15)

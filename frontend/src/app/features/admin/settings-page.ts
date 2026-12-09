@@ -122,6 +122,10 @@ interface Branch { id: number; name: string; }
             <input type="number" min="5" max="720" [(ngModel)]="paidClose" style="width:70px" /> min sin movimiento
             <span class="muted">(nunca mientras cocina tenga algo de esa mesa).</span>
           </label>
+          <label class="small">Un pago de <strong>Mercado Pago</strong> que el cliente empezó y no terminó vence a los
+            <input type="number" min="5" max="1440" [(ngModel)]="mpExpire" style="width:70px" /> min
+            <span class="muted">(así la mesa se puede cobrar de otra forma y cerrar. Si igual lo termina después, el pago se registra: suma a la cuenta, o queda como devolución si ya estaba paga).</span>
+          </label>
           <label class="small">El link de <strong>📤 Invitar</strong> que comparten los clientes dura
             <input type="number" min="10" max="1440" [(ngModel)]="inviteMinutes" style="width:70px" /> min
             <span class="muted">(y deja de servir apenas se cierra la mesa, lo que pase primero).</span>
@@ -209,12 +213,13 @@ export class SettingsPage implements OnInit {
   staleMinutes = 120;
   private readonly MOZO_KEY = 'staff.mozo_can_charge';
   // Mantenimiento de mesas (backend: tables.housekeeping.js). Mismos defaults que el backend.
-  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid'];
+  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid', 'payments.mp_pending_expire_minutes'];
   inviteMinutes = 60;
   guestIdleMinutes = 45;
   readonly hkEnabled = signal(true);
   autoRelease = 60;
   paidClose = 30;
+  mpExpire = 30; // pago de MP a medias → vence (2026-12-09)
   closeWhenPaid = false; // de fábrica: la mesa paga sigue abierta (2026-12-09)
   staleHours = 3;
   dayCloseHour: number | null = 4;
@@ -238,6 +243,7 @@ export class SettingsPage implements OnInit {
       ['tables.auto_release_minutes', Number(this.autoRelease)],
       ['tables.paid_autoclose_minutes', Number(this.paidClose)],
       ['tables.close_when_paid', this.closeWhenPaid === true],
+      ['payments.mp_pending_expire_minutes', Number(this.mpExpire)],
       ['tables.stale_hours', Number(this.staleHours)],
       ['tables.day_close_hour', this.dayCloseHour],
       ['tables.invite_minutes', Number(this.inviteMinutes)],
@@ -297,6 +303,7 @@ export class SettingsPage implements OnInit {
         this.autoRelease = typeof d['tables.auto_release_minutes'] === 'number' ? d['tables.auto_release_minutes'] as number : 60;
         this.paidClose = typeof d['tables.paid_autoclose_minutes'] === 'number' ? d['tables.paid_autoclose_minutes'] as number : 30;
         this.closeWhenPaid = d['tables.close_when_paid'] === true;
+        this.mpExpire = typeof d['payments.mp_pending_expire_minutes'] === 'number' ? d['payments.mp_pending_expire_minutes'] as number : 30;
         this.guestIdleMinutes = typeof d['tables.guest_idle_minutes'] === 'number' ? d['tables.guest_idle_minutes'] as number : 45;
         this.inviteMinutes = typeof d['tables.invite_minutes'] === 'number' ? d['tables.invite_minutes'] as number : 60;
         this.staleHours = typeof d['tables.stale_hours'] === 'number' ? d['tables.stale_hours'] as number : 3;

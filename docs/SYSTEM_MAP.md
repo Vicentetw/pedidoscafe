@@ -336,7 +336,7 @@ Reglas:
 
 ```
 CREATED ─► PENDING ─► APPROVED ─► SETTLED ─► (PARTIALLY_)REFUNDED
-   └──────────────► APPROVED          PENDING ─► REJECTED | EXPIRED | CANCELLED
+   └──────────────► APPROVED          PENDING ─► REJECTED | EXPIRED | CANCELLED     EXPIRED ─► APPROVED (pago tardío, 2026-12-09)
 ```
 
 **Modos:**
@@ -483,6 +483,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 | `tables.housekeeping_enabled` | true | `tables.housekeeping` |
 | `tables.auto_release_minutes` | 60 | idem |
 | `tables.paid_autoclose_minutes` | 30 | idem |
+| `payments.mp_pending_expire_minutes` | 30 | `payments.service expireStaleMpPayments` (job `expireMpPayments`, cada 5 min): pago de MP a medias → EXPIRED (desde 2026-12-09) |
 | `tables.close_when_paid` | false | idem (desde 2026-12-09). false = la mesa paga sigue abierta (✅ Pagada en Salón, se puede pedir más) hasta "Liberar mesa" o `paid_autoclose_minutes`; true = se cierra al instante |
 | `tables.guest_idle_minutes` | 45 | sin movimiento (entrada o cambio de sus pedidos) → el comensal no puede pedir ni tocar la mesa (409 `GUEST_IDLE`); mirar y pagar sí. Lo lee `auth/sessionToken.js` |
 | `tables.invite_minutes` | 60 | cuánto dura el link de 📤 Invitar (10–1440); igual vence al cerrarse la mesa. Lo lee `tables.service createInvite` |
@@ -548,6 +549,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 | releaseExpiredReservations | 60 s | Libera reservas de stock vencidas |
 | purgeDomainEvents | 60 s después de arrancar, luego cada 6 h | Borra eventos despachados de más de 7 días, por lotes |
 | tableHousekeeping | 5 min | Cierre automático y mesas colgadas (§7.5) |
+| expireMpPayments | 5 min | Pagos de MP a medias: consulta a MP y vence los que no existen (desde 2026-12-09) |
 
 **Auditoría:** `audit_log` registra quién, qué entidad, la acción y el antes y después. Las acciones del sistema llevan `req: null`.
 
@@ -638,7 +640,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 |---|---|---|
 | R1 | **Base de 10 MB:** alcanza para unos 900 pedidos. Cuando se llena, no se pueden crear pedidos | anotado (medido 2026-11) |
 | R2 | **Render free se duerme a los 15 min:** el primer cliente espera varios segundos; mientras duerme no corren los jobs (cierre de mesas, reservas vencidas); cada reinicio borra los llamados al mozo pendientes | anotado; verificado (`waiterCalls.js` en memoria) |
-| R3 | **T2 — un pago de MP pendiente nunca vence:** no hay job que lo pase a EXPIRED, y esa mesa no se cierra sola nunca | verificado (ningún código pone EXPIRED) |
+| R3 | ~~**T2 — un pago de MP pendiente nunca vence:**~~ **corregido 2026-12-09** (job `expireMpPayments`). no hay job que lo pase a EXPIRED, y esa mesa no se cierra sola nunca | verificado (ningún código pone EXPIRED) |
 | R4 | **T1 — mesa cobrada de más no cierra:** cancelar un pedido ya cobrado deja `paid > total`; sólo sale con cierre forzado | reproducido 2026-12-04 |
 | R5 | **A1 — un pedido con dos tickets se puede cancelar** aunque uno ya se entregó | reproducido 2026-12-04 |
 | R6 | **`SESSION_TOKEN_TTL_HOURS=2` en `render.yaml`** contra 6 h del código: el pase del comensal vence a las 2 h, y el código anota que 2 h causaba personas duplicadas. Verificar el valor real en Render | verificado (`render.yaml` dice "2") |

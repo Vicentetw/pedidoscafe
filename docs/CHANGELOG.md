@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — R3/T2: el pago de Mercado Pago a medias vence (rama `feat/ola1-ux`)
+- Antes: un pago de MP en PENDING (el cliente abrió el link y no pagó) no vencía nunca, y su mesa no se cerraba sola (`payments_in_flight`).
+- Job nuevo `jobs/expireMpPayments.js` (cada 5 min, arrancado en `server.js`) → `payments.service expireStaleMpPayments`: pasado `payments.mp_pending_expire_minutes` (setting nuevo por sucursal, **default 30**, 5–1440) consulta a MP **fuera de la transacción** (`findPaymentByExternalReference`): aprobado o rechazado → se aplica igual que el webhook (`applyMpPaymentUpdate`); en proceso → se deja; nada → `EXPIRED` (CREATED → `CANCELLED`), auditado `auto_expire`; MP no responde → se reintenta. Después, `notifySession`.
+- **Red de seguridad:** `EXPIRED → APPROVED` en `payment.stateMachine.js`. Si un pago vencido igual se completa en MP, el webhook lo registra (suma a la cuenta, o devolución PENDING si ya estaba paga). Hasta hoy nada ponía EXPIRED, así que no cambia nada existente.
+- **No** se tocó la preferencia de MP (vencimiento del link en MP): no se puede probar sin sandbox; anotado en KNOWN_ISSUES.
+- Configuración → Mesas: "Un pago de Mercado Pago… vence a los N min". Tutorial de Configuración.
+- Test nuevo `payments-mp-expire.test.js` (8). Suite 412/412.
+
 ## 2026-12-09 — Menú: categoría nueva elegida, producto nuevo con foto y código a mano (rama `feat/ola1-ux`)
 - **5.5** `admin/catalog-page.ts`: al crear una categoría queda elegida la NUEVA (antes volvía a la primera y parecía tener sus productos); al crear un menú, queda elegido el nuevo. Categorías como botones grandes con la elegida pintada (`aria-pressed`); "Todavía no hay productos en «X»" fuera de la tabla. Respuestas tardías de otro menú se descartan.
 - **5.6** nuevo `admin/product-new-sheet.ts`: panel "Nuevo producto" (nombre, precio, categoría, descripción, foto con el mismo recorte, controlar stock con cantidad, código en "Más opciones"). Crea el producto y después sube la foto; si la foto falla, el producto queda y se avisa. Reemplaza los campos sueltos de "Agregar producto".

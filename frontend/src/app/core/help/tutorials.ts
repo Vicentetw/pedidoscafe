@@ -171,6 +171,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       '<strong>El mozo puede cobrar</strong>: le habilita Caja a los mozos.',
       '<strong>Cierre automático</strong>: cuánto esperar para liberar las mesas sin consumo y marcar las que quedan con saldo.',
       '<strong>Cuando la mesa queda paga</strong>: elegí <strong>Dejarla abierta</strong> (recomendado: si pagan apenas piden, pueden quedarse y pedir algo más; el mozo toca <strong>Liberar mesa</strong> cuando se van) o <strong>Cerrarla al instante</strong> (para locales donde se paga y se va). Abajo, cuántos minutos sin movimiento esperar para liberarla sola si nadie la libera.',
+      '<strong>Pago de Mercado Pago sin terminar</strong>: si el cliente abre el pago y no lo completa, a los 30 minutos (o lo que pongas) vence y la mesa se puede cobrar de otra forma. Si igual lo paga después, queda registrado.',
       '<strong>Cliente sin usar la mesa</strong>: pasados esos minutos (45 si no lo cambiás) tiene que volver a entrar para seguir pidiendo; así el que se fue no sigue sumando a la cuenta. Mirar y pagar no se frenan.',
       '<strong>Link de 📤 Invitar</strong>: cuántos minutos dura el link que comparten los clientes (60 si no lo cambiás). Igual deja de servir apenas se cierra la mesa.',
     ],

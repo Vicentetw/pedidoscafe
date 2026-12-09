@@ -6,6 +6,7 @@ const { startOutboxWorker, stopOutboxWorker } = require('./src/events/outbox');
 const releaseExpired = require('./src/jobs/releaseExpiredReservations');
 const purgeEvents = require('./src/jobs/purgeDomainEvents');
 const tableHousekeeping = require('./src/jobs/tableHousekeeping');
+const expireMpPayments = require('./src/jobs/expireMpPayments');
 const { closeAll: closeSse } = require('./src/http/sse');
 const pool = require('./src/db');
 
@@ -42,6 +43,7 @@ async function main() {
   releaseExpired.start({ intervalMs: 60000 });
   purgeEvents.start();
   tableHousekeeping.start();
+  expireMpPayments.start();
 
   const shutdown = (signal) => {
     logger.info('shutdown', { signal });
@@ -49,6 +51,7 @@ async function main() {
     releaseExpired.stop();
     purgeEvents.stop();
     tableHousekeeping.stop();
+    expireMpPayments.stop();
     closeSse();
     server.close(() => pool.end().then(() => process.exit(0)));
     setTimeout(() => process.exit(1), 10000).unref();

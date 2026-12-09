@@ -490,6 +490,71 @@ async function checkPendingMpPayment(tenantId, paymentId, actor) {
   return { ...(await getPayment(tenantId, paymentId)), checked: outcome.checked, foundUpdate: !!outcome.found };
 }
 
+// ============================================================ vencimiento de pagos MP (R3 / T2, 2026-12-09)
+// Un pago de MercadoPago que quedó a medias (el cliente abrió el link y no
+// pagó) nunca vencía, y su mesa no se cerraba sola nunca (payments_in_flight).
+// Pasado `payments.mp_pending_expire_minutes` (30 por defecto, por sucursal)
+// se le pregunta a MercadoPago (fuera de la transacción):
+//  - aprobado/rechazado → se aplica igual que el webhook;
+//  - en proceso → se deja (hay un pago real andando);
+//  - nada → EXPIRED (CREATED → CANCELLED);
+//  - MP no responde → se reintenta en la próxima vuelta.
+// Si después igual llega aprobado, EXPIRED → APPROVED lo registra.
+const MP_EXPIRE_DEFAULT_MINUTES = 30;
+async function mpExpireMinutes(tenantId, branchId, cache) {
+  const key = `${tenantId}:${branchId}`;
+  if (!cache.has(key)) {
+    const all = await require('../platform/settings.repository').getAll(tenantId, branchId); // sucursal pisa empresa
+    const v = all['payments.mp_pending_expire_minutes'];
+    cache.set(key, typeof v === 'number' ? v : MP_EXPIRE_DEFAULT_MINUTES);
+  }
+  return cache.get(key);
+}
+async function expireStaleMpPayments() {
+  const { logger } = require('../../logger');
+  const out = { expired: 0, resolved: 0 };
+  const cache = new Map();
+  for (const r of await repo.listStaleMpPayments(5)) {
+    try {
+      const minutes = await mpExpireMinutes(r.tenant_id, r.branch_id, cache);
+      if (Number(r.age_minutes) < minutes) continue;
+      let real = null;
+      if (r.status === 'PENDING') {
+        try {
+          real = await mpProvider.findPaymentByExternalReference(r.external_reference);
+        } catch (err) {
+          if (err.code !== 'MP_NOT_CONFIGURED') { logger.warn('mp_expire_check_failed', { paymentId: r.id, message: err.message }); continue; }
+        }
+      }
+      const res = await withTransaction(async (conn) => {
+        const p = await repo.lockPayment(r.tenant_id, r.id, conn);
+        if (!p || !['CREATED', 'PENDING'].includes(p.status)) return null; // ya se resolvió por otro camino
+        if (real) {
+          if (p.status !== 'PENDING') return null;
+          const upd = await applyMpPaymentUpdate(r.tenant_id, p, real, conn);
+          return upd.mapped ? { kind: 'resolved', mapped: upd.mapped, p } : null; // en proceso: se deja
+        }
+        const target = p.status === 'PENDING' ? 'EXPIRED' : 'CANCELLED';
+        await repo.setPaymentStatus(r.tenant_id, p.id, target, { statusDetail: `Vencido: sin pago en Mercado Pago tras ${minutes} min` }, conn);
+        return { kind: 'expired', target, p };
+      });
+      if (!res) continue;
+      const { p } = res;
+      if (res.kind === 'expired') {
+        out.expired += 1;
+        await writeAudit({ req: null, tenantId: p.tenant_id, branchId: p.branch_id, entityType: 'payment', entityId: p.id, action: 'auto_expire', before: { status: p.status }, after: { status: res.target } });
+      } else {
+        out.resolved += 1;
+        if (res.mapped === 'APPROVED') publish({ tenantId: p.tenant_id, branchId: p.branch_id, topic: 'payments', event: 'payment_approved', data: { paymentId: p.id } });
+      }
+      if (p.session_id) await notifySession(p.tenant_id, p.session_id, p.branch_id);
+    } catch (err) {
+      logger.error('mp_expire_failed', { paymentId: r.id, message: err.message });
+    }
+  }
+  return out;
+}
+
 // ============================================================ devoluciones
 async function refundPayment(tenantId, paymentId, input, actor) {
   const result = await withTransaction(async (conn) => {
@@ -601,7 +666,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
 
 module.exports = {
   getSessionBalance, chargeSession, splitEqual, chargeOrder,
-  processMpWebhookNotification, checkPendingMpPayment, refundPayment,
+  processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments,
   getPayment, listPayments, getReconciliation,
   // Re-sincroniza el status de la mesa contra su saldo real — lo usa
   // orders.service.js (require diferido, evita el ciclo con

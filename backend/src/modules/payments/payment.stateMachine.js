@@ -12,7 +12,10 @@ const TRANSITIONS = {
   SETTLED: ['REFUNDED', 'PARTIALLY_REFUNDED'],
   PARTIALLY_REFUNDED: ['REFUNDED', 'PARTIALLY_REFUNDED'],
   REJECTED: [],
-  EXPIRED: [],
+  // EXPIRED -> APPROVED: red de seguridad (2026-12-09). Si un pago vencido
+  // igual se completa en MercadoPago, se registra (suma a la cuenta o queda
+  // como devolución pendiente si ya estaba paga). Nunca se pierde plata.
+  EXPIRED: ['APPROVED'],
   CANCELLED: [],
   REFUNDED: [],
 };

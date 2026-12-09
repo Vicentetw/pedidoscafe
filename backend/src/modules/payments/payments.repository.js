@@ -37,6 +37,22 @@ async function findPaymentByProviderRef(providerRef, conn = pool) {
   const [[row]] = await conn.query(`SELECT ${PAYMENT_COLS} FROM payments WHERE provider_ref = :providerRef`, { providerRef });
   return row || null;
 }
+// Pagos de MercadoPago todavía en curso (CREATED/PENDING) creados hace más
+// de `minMinutes`, de TODAS las empresas (lo usa el job de vencimiento; cada
+// fila lleva su tenant y sucursal, y el plazo real se mira por sucursal).
+async function listStaleMpPayments(minMinutes, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id, tenant_id, branch_id, status, external_reference,
+            TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age_minutes
+       FROM payments
+      WHERE provider = 'MERCADOPAGO' AND status IN ('CREATED','PENDING')
+        AND created_at < NOW() - INTERVAL :minMinutes MINUTE
+      ORDER BY id
+      LIMIT 500`,
+    { minMinutes }
+  );
+  return rows;
+}
 async function lockPayment(tenantId, id, conn) {
   const [[row]] = await conn.query(`SELECT ${PAYMENT_COLS} FROM payments WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`, { tenantId, id });
   return row || null;
@@ -166,6 +182,7 @@ async function sumRefunded(tenantId, paymentId, conn = pool) {
 }
 
 module.exports = {
+  listStaleMpPayments,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,
   addTransaction, listTransactions,
