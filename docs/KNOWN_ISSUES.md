@@ -41,6 +41,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 6.2 C3 (dos botones para mandar), C5 (reintentar al unirse).
 
 **7. Mesas**
+- 7.0 ~~Mesa paga que sigue ocupada~~ **Hecho 2026-12-09**: `tables.close_when_paid` (de fábrica queda abierta; "Liberar mesa").
 - 7.1 El mozo habilita la mesa (configurable por sucursal) · plano de mesas · Juntar mesas · reconocer el celular que vuelve.
 
 **8. Mostrador, caja y cocina**

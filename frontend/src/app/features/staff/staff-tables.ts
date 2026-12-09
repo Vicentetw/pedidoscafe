@@ -72,6 +72,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
           <li>
             <button class="srow" [class.sel]="selected()?.id === s.id" (click)="select(s)">
               <span>@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'Mozo: ' + s.waiter_name : 'sin mozo' }}
+                @if (s.status === 'PAID') { <span class="badge badge-success">✅ Pagada</span> }
                 @if (isStale(s)) { <span class="badge badge-warning">⏱ hace {{ openMinutes(s) }} min</span> }
                 @if (s.stale) { <span class="badge badge-danger" title="Tiene saldo sin cobrar y nadie la movió hace rato. Nadie nuevo puede sumarse por QR hasta que la revises.">⚠ Cuenta colgada · sin movimiento hace {{ idleLabel(s) }}</span> }
               </span>
@@ -79,6 +80,9 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
             </button>
             @if (selected()?.id === s.id) {
               <div class="detail">
+                @if (s.status === 'PAID') {
+                  <p class="paid-help">✅ <span><strong>Ya está todo pagado.</strong> Si siguen sentados, pueden pedir algo más (se suma a la cuenta). Cuando se vayan, tocá <strong>Liberar mesa</strong>.</span></p>
+                }
                 @if (s.stale) {
                   <p class="stale-help">
                     ⚠ Esta mesa tiene saldo sin cobrar y no tuvo movimiento hace {{ idleLabel(s) }}.
@@ -96,7 +100,11 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                   }
                   @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
                   @if (s.stale) { <button (click)="reactivate(s)" title="La mesa sigue ocupada: saca el aviso y vuelve a dejar entrar por QR.">Sigue ocupada</button> }
-                  <button (click)="close(s)">Cerrar mesa</button>
+                  @if (s.status === 'PAID') {
+                    <button class="primary" (click)="close(s)">✅ Liberar mesa</button>
+                  } @else {
+                    <button (click)="close(s)">Cerrar mesa</button>
+                  }
                   @if (canForceClose()) { <button class="danger" (click)="forceClose(s)">Cierre forzado</button> }
                 </div>
                 @if (moving() === s.id) {
@@ -127,6 +135,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .live { color: var(--success); font-size: .85rem; font-weight: 600; }
     .ok { color: var(--success); font-weight: 600; }
     .calling { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-soft, var(--surface-2)); border: 2px solid var(--warning, var(--primary)); font-size: 1.05rem; }
+    .paid-help { display: flex; gap: 8px; align-items: flex-start; background: var(--success-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); margin: 0 0 10px; }
     .calling button { min-height: 48px; min-width: 110px; font-size: 1.05rem; }
     .free { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin: 8px 0; }
     .free button { min-height: 56px; font-size: 1.1rem; font-weight: 700; }

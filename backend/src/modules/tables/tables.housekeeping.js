@@ -18,6 +18,9 @@ const DEFAULTS = {
   paidAutocloseMinutes: 30,
   staleHours: 3,
   dayCloseHour: 4,
+  // 2026-12-09: de fábrica la mesa paga SIGUE ABIERTA (pueden quedarse
+  // comiendo y pedir más); true = se cierra apenas queda paga.
+  closeWhenPaid: false,
 };
 
 async function getPolicy(tenantId, branchId, conn) {
@@ -30,6 +33,7 @@ async function getPolicy(tenantId, branchId, conn) {
     staleHours: num('tables.stale_hours', DEFAULTS.staleHours),
     // null guardado = sin cierre del día; sin fila = default.
     dayCloseHour: all['tables.day_close_hour'] === null ? null : num('tables.day_close_hour', DEFAULTS.dayCloseHour),
+    closeWhenPaid: typeof all['tables.close_when_paid'] === 'boolean' ? all['tables.close_when_paid'] : DEFAULTS.closeWhenPaid,
   };
 }
 
@@ -69,6 +73,7 @@ function isStale(s, idleMinutes, policy, tz, now = new Date()) {
 // preparando y entregando igual), salvo un pago de MP todavía en curso.
 function decideAutoFinish(s, facts, policy, tz, now = new Date(), { settledNow = false } = {}) {
   if (settledNow) {
+    if (!policy.closeWhenPaid) return null; // queda abierta: la libera el mozo o la inactividad
     if (hasBalance(s) || facts.paymentsInFlight > 0 || facts.consumedOrders === 0) return null;
     return { kind: 'settled' };
   }

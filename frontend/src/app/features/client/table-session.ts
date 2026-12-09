@@ -135,6 +135,9 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
         } @else {
           <button type="button" class="call-btn" [disabled]="calling()" (click)="callWaiter()">{{ calling() ? 'Llamando…' : '🙋 Llamar al mozo' }}</button>
         }
+        @if (state()?.session?.status === 'PAID') {
+          <p class="paid-note" role="status">✅ <span><strong>Ya está todo pagado.</strong> Si quieren algo más, pídanlo acá: se suma a la cuenta de la mesa.</span></p>
+        }
         @if (callError()) { <p class="err" role="alert">{{ callError() }}</p> }
         @if (shareError()) { <p class="err" role="alert">{{ shareError() }}</p> }
         @if (movedTo()) {
@@ -278,6 +281,7 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
     .closed-icon { font-size: 3rem; line-height: 1; }
     .closed-screen h1 { margin: 0; font-size: 1.6rem; }
     .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    .paid-note { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
     .call-btn { width: 100%; min-height: 56px; font-size: 1.2rem; font-weight: 700; margin: 0 0 var(--space-3); }
     .call-done { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); color: var(--text); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.1rem; margin: 0 0 var(--space-3); }
     .moved-note { background: var(--primary-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }

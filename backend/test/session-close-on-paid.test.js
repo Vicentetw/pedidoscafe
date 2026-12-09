@@ -28,6 +28,8 @@ let n = 0;
 before(async () => {
   await resetTenant(T);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Cierre al pagar', 'cierre-al-pagar-test']);
+  // Estas pruebas cubren "cerrar al instante" (tables.close_when_paid = true; de fábrica, desde 2026-12-09, la mesa paga sigue abierta).
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true')", [T]);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [T, 'centro', 'Centro']);
   ctx.branchId = b.insertId;
   await openCash(T, b.insertId);

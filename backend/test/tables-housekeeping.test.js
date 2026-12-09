@@ -26,6 +26,8 @@ let n = 0;
 before(async () => {
   await resetTenant(T);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Mesas solas', 'mesas-solas-test']);
+  // Estas pruebas cubren "cerrar al instante" (tables.close_when_paid = true; de fábrica, desde 2026-12-09, la mesa paga sigue abierta).
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true')", [T]);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name, timezone) VALUES (?, ?, ?, ?)', [T, 'centro', 'Centro', TZ]);
   ctx.branchId = b.insertId;
   const [m] = await db.query('INSERT INTO menus (tenant_id, branch_id, code, name) VALUES (?, NULL, ?, ?)', [T, 'p', 'P']);
@@ -38,6 +40,7 @@ beforeEach(async () => {
   // dependería de la hora a la que se corre).
   await db.query('DELETE FROM settings WHERE tenant_id = ?', [T]);
   await settingsRepo.set(T, 'tables.day_close_hour', null);
+  await settingsRepo.set(T, 'tables.close_when_paid', true); // ver before()
 });
 
 after(async () => {

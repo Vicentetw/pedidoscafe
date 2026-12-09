@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — mesa paga que sigue ocupada: "Dejarla abierta" o "Cerrarla al instante" (rama `feat/ola1-ux`)
+- Pregunta del dueño: si pagan apenas piden y se quedan comiendo, la mesa se cerraba al instante, Salón la mostraba libre y para un postre había que escanear de nuevo.
+- Setting nuevo por sucursal **`tables.close_when_paid`** (default **false**): de fábrica la mesa paga **sigue abierta** (PAID, ocupada) y pueden pedir algo más (vuelve a tener saldo); se libera con **✅ Liberar mesa** (el `POST /sessions/:id/close` de siempre) o sola a los `tables.paid_autoclose_minutes` sin movimiento (nunca con algo en cocina). `true` = lo de 2026-12-06 (se cierra al instante). **Cambia el comportamiento de fábrica, aprobado por el dueño.**
+- Código: `tables.housekeeping.js` (`closeWhenPaid` en la política; `decideAutoFinish` con `settledNow` no cierra si está apagado), `settings.routes.js` (clave nueva).
+- Pantallas: Configuración → Mesas, elección "Cuando la mesa queda paga" (radio grande); Salón: marca **✅ Pagada**, explicación y botón **✅ Liberar mesa**; comensal: "✅ Ya está todo pagado. Si quieren algo más, pídanlo acá". Tutoriales de Salón, Configuración y comensal.
+- Tests: nuevo `tables-paid-keep-open.test.js` (5). Las pruebas del cierre al instante (`session-close-on-paid`, `payments-flow`, `session-invite`, `tables-housekeeping`) ahora activan `tables.close_when_paid=true` para su empresa y siguen probando lo mismo. Suite 398/398. Capturas: Configuración y comensal; Salón sólo compilado.
+
 ## 2026-12-09 — Menú: códigos automáticos, errores claros, editar nombre/precio y eliminar (rama `feat/ola1-ux`)
 - Reporte del dueño: una categoría con mayúscula en el código no se creaba y no había aviso; editar un producto no dejaba cambiar nombre ni precio, ni eliminarlo.
 - **Servidor** (`catalog.schema.js`, nuevo `catalog/codes.js`, `catalog.repository.js takenCodes`, `catalog.service.js autoCode`): el código se pasa solo a minúsculas (todos los códigos del catálogo); en menú, categoría y producto es **opcional**: si no viene se arma desde el nombre ("Cafetería Especial" → `cafeteria-especial`; si existe, `-2`, `-3`…, contando también los borrados, que antes hacían chocar al volver a crear un producto con el mismo código). Mensaje del 422 más claro.

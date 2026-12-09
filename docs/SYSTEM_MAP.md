@@ -378,8 +378,8 @@ Lo corre el job `tableHousekeeping` cada 5 minutos. Las reglas están en `tables
 | Situación | Qué pasa |
 |---|---|
 | Sin consumo y saldo 0, inactiva `auto_release_minutes` (60) | Pasa a `ABANDONED` y la mesa queda libre |
-| **Recién saldada** (desde 2026-12-06, no lo corre el job: lo dispara cada pago aprobado en `payments.service notifySession`) | Pasa a `CLOSED` **en el momento** y la mesa queda libre, aunque cocina tenga algo (se entrega igual). No si hay un pago en curso. Los celulares de esa mesa ven "¡Mesa pagada, gracias!" y ya no pueden pedir (sí leer); escanear de nuevo abre una cuenta nueva |
-| Saldada, inactiva `paid_autoclose_minutes` (30) | Pasa a `CLOSED`. **Nunca** si cocina tiene algo pendiente o hay un pago en curso (CREATED/PENDING). Desde 2026-12-06 sólo queda para las que no se cerraron al pagar (había un pago de MP en curso) |
+| **Recién saldada, sólo con `tables.close_when_paid = true`** (desde 2026-12-09; de fábrica queda abierta y se aplica la fila siguiente) (desde 2026-12-06, no lo corre el job: lo dispara cada pago aprobado en `payments.service notifySession`) | Pasa a `CLOSED` **en el momento** y la mesa queda libre, aunque cocina tenga algo (se entrega igual). No si hay un pago en curso. Los celulares de esa mesa ven "¡Mesa pagada, gracias!" y ya no pueden pedir (sí leer); escanear de nuevo abre una cuenta nueva |
+| Saldada, inactiva `paid_autoclose_minutes` (30) | Pasa a `CLOSED`. **Nunca** si cocina tiene algo pendiente o hay un pago en curso (CREATED/PENDING). De fábrica (`close_when_paid` false) es la forma normal de liberar una mesa paga si el mozo no toca **✅ Liberar mesa** |
 | Con saldo | **Nunca** se cierra sola. Pasadas `stale_hours` (3) queda "colgada": la mesa la muestra, Conciliación la lista y un QR nuevo recibe `SESSION_STALE`. El mozo puede tocar "Sigue ocupada" (`reactivate`) |
 | Pasada la `day_close_hour` (4, hora local de la sucursal; null = sin cierre) | Lo que no se movió desde esa hora se trata como inactivo |
 
@@ -482,6 +482,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 | `tables.housekeeping_enabled` | true | `tables.housekeeping` |
 | `tables.auto_release_minutes` | 60 | idem |
 | `tables.paid_autoclose_minutes` | 30 | idem |
+| `tables.close_when_paid` | false | idem (desde 2026-12-09). false = la mesa paga sigue abierta (✅ Pagada en Salón, se puede pedir más) hasta "Liberar mesa" o `paid_autoclose_minutes`; true = se cierra al instante |
 | `tables.guest_idle_minutes` | 45 | sin movimiento (entrada o cambio de sus pedidos) → el comensal no puede pedir ni tocar la mesa (409 `GUEST_IDLE`); mirar y pagar sí. Lo lee `auth/sessionToken.js` |
 | `tables.invite_minutes` | 60 | cuánto dura el link de 📤 Invitar (10–1440); igual vence al cerrarse la mesa. Lo lee `tables.service createInvite` |
 | `tables.stale_hours` | 3 | idem |

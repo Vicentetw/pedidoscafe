@@ -111,8 +111,16 @@ interface Branch { id: number; name: string; }
           <label class="small">Mesa sin consumo (escanearon y no pidieron nada): se libera tras
             <input type="number" min="5" max="720" [(ngModel)]="autoRelease" style="width:70px" /> min sin movimiento
           </label>
-          <label class="small">Mesa ya cobrada por completo: <strong>se cierra apenas queda paga</strong>. Si en ese momento había un pago de Mercado Pago en curso, se cierra tras
+          <fieldset class="small paid-choice">
+            <legend>Cuando la mesa queda <strong>paga</strong>:</legend>
+            <label><input type="radio" name="closeWhenPaid" [value]="false" [(ngModel)]="closeWhenPaid" />
+              <span><strong>Dejarla abierta</strong> (recomendado): si pagan apenas piden, pueden quedarse comiendo y pedir algo más. En Salón se ve "✅ Pagada" y el mozo toca <strong>Liberar mesa</strong> cuando se van.</span></label>
+            <label><input type="radio" name="closeWhenPaid" [value]="true" [(ngModel)]="closeWhenPaid" />
+              <span><strong>Cerrarla al instante</strong>: la mesa queda libre apenas se paga (para locales donde se paga y se va). Para pedir algo más hay que volver a escanear el QR.</span></label>
+          </fieldset>
+          <label class="small">Si nadie la libera, una mesa paga se libera sola tras
             <input type="number" min="5" max="720" [(ngModel)]="paidClose" style="width:70px" /> min sin movimiento
+            <span class="muted">(nunca mientras cocina tenga algo de esa mesa).</span>
           </label>
           <label class="small">El link de <strong>📤 Invitar</strong> que comparten los clientes dura
             <input type="number" min="10" max="1440" [(ngModel)]="inviteMinutes" style="width:70px" /> min
@@ -174,6 +182,10 @@ interface Branch { id: number; name: string; }
     .switch input:checked + .slider { background: var(--primary); }
     .switch input:checked + .slider::before { transform: translateX(18px); }
     .switch input:disabled + .slider { opacity: .6; cursor: not-allowed; }
+    .paid-choice { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 10px; margin: 0; }
+    .paid-choice legend { padding: 0 4px; }
+    .paid-choice label { display: flex; gap: 10px; align-items: flex-start; }
+    .paid-choice input[type=radio] { width: 22px; height: 22px; flex: none; margin-top: 2px; }
   `],
 })
 export class SettingsPage implements OnInit {
@@ -197,12 +209,13 @@ export class SettingsPage implements OnInit {
   staleMinutes = 120;
   private readonly MOZO_KEY = 'staff.mozo_can_charge';
   // Mantenimiento de mesas (backend: tables.housekeeping.js). Mismos defaults que el backend.
-  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes'];
+  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid'];
   inviteMinutes = 60;
   guestIdleMinutes = 45;
   readonly hkEnabled = signal(true);
   autoRelease = 60;
   paidClose = 30;
+  closeWhenPaid = false; // de fábrica: la mesa paga sigue abierta (2026-12-09)
   staleHours = 3;
   dayCloseHour: number | null = 4;
   readonly hours = Array.from({ length: 24 }, (_, i) => i);
@@ -224,6 +237,7 @@ export class SettingsPage implements OnInit {
     const pairs: [string, unknown][] = [
       ['tables.auto_release_minutes', Number(this.autoRelease)],
       ['tables.paid_autoclose_minutes', Number(this.paidClose)],
+      ['tables.close_when_paid', this.closeWhenPaid === true],
       ['tables.stale_hours', Number(this.staleHours)],
       ['tables.day_close_hour', this.dayCloseHour],
       ['tables.invite_minutes', Number(this.inviteMinutes)],
@@ -282,6 +296,7 @@ export class SettingsPage implements OnInit {
         this.hkEnabled.set(typeof d['tables.housekeeping_enabled'] === 'boolean' ? d['tables.housekeeping_enabled'] as boolean : true);
         this.autoRelease = typeof d['tables.auto_release_minutes'] === 'number' ? d['tables.auto_release_minutes'] as number : 60;
         this.paidClose = typeof d['tables.paid_autoclose_minutes'] === 'number' ? d['tables.paid_autoclose_minutes'] as number : 30;
+        this.closeWhenPaid = d['tables.close_when_paid'] === true;
         this.guestIdleMinutes = typeof d['tables.guest_idle_minutes'] === 'number' ? d['tables.guest_idle_minutes'] as number : 45;
         this.inviteMinutes = typeof d['tables.invite_minutes'] === 'number' ? d['tables.invite_minutes'] as number : 60;
         this.staleHours = typeof d['tables.stale_hours'] === 'number' ? d['tables.stale_hours'] as number : 3;

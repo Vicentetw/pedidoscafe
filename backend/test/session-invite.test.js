@@ -30,6 +30,8 @@ let n = 0;
 async function tenant(id, slug) {
   await resetTenant(id);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [id, slug, slug]);
+  // Estas pruebas cubren "cerrar al instante" (tables.close_when_paid = true; de fábrica, desde 2026-12-09, la mesa paga sigue abierta).
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true')", [id]);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [id, 'centro', 'Centro']);
   return b.insertId;
 }
@@ -81,6 +83,7 @@ test('la duración sale de la configuración de la sucursal', async () => {
   const { exp, iat } = jwt.decode(inv.token);
   assert.equal(exp - iat, 15 * 60);
   await db.query('DELETE FROM settings WHERE tenant_id = ?', [T]);
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true')", [T]);
 });
 
 test('una invitación vencida no deja entrar', async () => {
