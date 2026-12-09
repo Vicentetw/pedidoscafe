@@ -204,6 +204,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - **Seguimiento sin login:** GET `/api/public/orders/:publicId/status` y `/stream`.
 
 ### inventory — `/api/inventory`
+- Desde 2026-12-09: `GET /products-stock` [inventory:view] y `PUT /products-stock/:id` `{qty}` [inventory:adjust]: stock simple de productos (toda la empresa) desde la pantalla Stock. El código de ingrediente es opcional al crear (se arma desde el nombre).
 - Ingredientes, recetas, stock, movimientos, ajustes [inventory:adjust], punto de pedido, compras y proveedores [inventory:purchase].
 - `stock.service.js`:
   - `reserveForOrder` (lock `FOR UPDATE` en orden de `ingredient_id`), `releaseForOrder`, `consumeForOrder`;

@@ -9,6 +9,7 @@ import { EsPipe, FechaPipe } from '../../core/labels';
 interface Branch { id: number; name: string; }
 interface Ingredient { id: number; code: string; name: string; unit: string; is_tracked: boolean; }
 interface StockRow { ingredient_id: number; code: string; name: string; unit: string; qty_on_hand: string; qty_reserved: string; qty_available: string; reorder_point: string | null; }
+interface ProductStock { id: number; name: string; stock_qty: number | null; stock_min: number | null; is_active: boolean; category_name: string; }
 interface Movement { ingredient_name: string; type: string; qty: string; reason: string | null; created_at: string; }
 
 @Component({
@@ -16,7 +17,38 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
   template: `
     <div class="page-head"><h1>Stock</h1><app-screen-help id="admin-stock" /></div>
-    @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
+    @if (error() && !errWhere()) { <p class="err">{{ error() }}</p> }
+
+    <!-- Productos con "Controlar stock" (Menú → editar). Es de toda la empresa, no por sucursal. -->
+    <div class="card">
+      <h3>Productos</h3>
+      @if (products().length) {
+        <ul class="plist">
+          @for (p of products(); track p.id) {
+            <li class="prow">
+              <div class="pinfo">
+                <strong>{{ p.name }}</strong>
+                <span class="muted small">{{ p.category_name }}</span>
+                @if ((p.stock_qty ?? 0) <= 0) { <span class="badge badge-danger">Agotado</span> }
+                @else if (p.stock_min != null && (p.stock_qty ?? 0) <= p.stock_min) { <span class="badge badge-warning">Queda poco</span> }
+              </div>
+              <div class="pqty">Quedan <strong class="big">{{ p.stock_qty ?? 0 }}</strong></div>
+              @if (canAdjust()) {
+                <div class="pset">
+                  <label class="small">Cantidad nueva
+                    <input type="number" min="0" step="1" inputmode="numeric" [(ngModel)]="drafts[p.id]" [attr.aria-label]="'Cantidad nueva de ' + p.name" />
+                  </label>
+                  <button class="primary" [disabled]="savingId() === p.id" (click)="saveProduct(p)">{{ savedId() === p.id ? '✓ Guardado' : 'Guardar' }}</button>
+                </div>
+                @if (errWhere() === 'p' + p.id) { <p class="err">{{ error() }}</p> }
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Ningún producto controla stock. Para controlarlo (por ejemplo, 20 medialunas por día), andá a <strong>Menú</strong>, tocá el producto y marcá <strong>Controlar stock</strong>.</p>
+      }
+    </div>
 
     @if (branches().length > 1) {
       <div class="card">
@@ -28,7 +60,7 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
     }
 
     <div class="card">
-      <h3>Existencias</h3>
+      <h3>Ingredientes: existencias</h3>
       <table style="width:100%; border-collapse:collapse;">
         <thead><tr><th>Ingrediente</th><th>En stock</th><th>Reservado</th><th>Disponible</th><th>Punto de repo.</th></tr></thead>
         <tbody>
@@ -53,21 +85,24 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
           <label class="chk"><input type="checkbox" [(ngModel)]="adjWaste" /> merma</label>
           <button class="primary" (click)="adjust()">Ajustar</button>
         </div>
+        @if (errWhere() === 'adj') { <p class="err">{{ error() }}</p> }
       }
     </div>
 
     <div class="card">
       <h3>Ingredientes</h3>
       <ul class="muted">
-        @for (i of ingredients(); track i.id) { <li>{{ i.code }} — {{ i.name }} ({{ i.unit | es:'unit' }}){{ i.is_tracked ? '' : ' · sin seguimiento' }}</li> }
+        @for (i of ingredients(); track i.id) { <li>{{ i.name }} ({{ i.unit | es:'unit' }}){{ i.is_tracked ? '' : ' · sin seguimiento' }}</li> }
       </ul>
       @if (canManageRecipes()) {
         <div class="row">
-          <input placeholder="código" [(ngModel)]="niCode" />
-          <input placeholder="nombre" [(ngModel)]="niName" />
-          <select [(ngModel)]="niUnit"><option>unit</option><option>g</option><option>kg</option><option>ml</option><option>l</option></select>
+          <input placeholder="Nombre del ingrediente" [(ngModel)]="niName" />
+          <select [(ngModel)]="niUnit" aria-label="Unidad">
+            @for (u of units; track u) { <option [value]="u">{{ u | es:'unit' }}</option> }
+          </select>
           <button class="primary" (click)="addIngredient()">Agregar</button>
         </div>
+        @if (errWhere() === 'ing') { <p class="err">{{ error() }}</p> }
       }
     </div>
 
@@ -90,6 +125,16 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
     .chk { display:flex; gap:4px; align-items:center; width:auto; }
     .chk input { width:auto; }
     tr.low td { color: var(--danger); }
+    .err { color: var(--danger); font-weight: 600; margin: 8px 0 0; }
+    .small { font-size: .85rem; }
+    .plist { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .prow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .pinfo { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; flex: 1 1 200px; }
+    .pqty .big { font-size: 1.4rem; }
+    .pset { display: flex; gap: 8px; align-items: flex-end; }
+    .pset label { display: flex; flex-direction: column; gap: 2px; }
+    .pset input { width: 110px; min-height: 44px; font-size: 1.1rem; }
+    .pset button { min-height: 44px; }
   `],
 })
 export class StockPage implements OnInit {
@@ -102,9 +147,16 @@ export class StockPage implements OnInit {
   readonly stock = signal<StockRow[]>([]);
   readonly movements = signal<Movement[]>([]);
   readonly error = signal('');
+  // Dónde mostrar el error: '' arriba, 'adj' ajuste, 'ing' ingrediente, 'p<id>' en el producto.
+  readonly errWhere = signal('');
+  readonly products = signal<ProductStock[]>([]);
+  readonly savingId = signal<number | null>(null);
+  readonly savedId = signal<number | null>(null);
+  drafts: Record<number, number | null> = {};
+  readonly units = ['unit', 'g', 'kg', 'ml', 'l'];
 
   adjCode = ''; adjValue: number | null = null; adjReason = ''; adjWaste = false;
-  niCode = ''; niName = ''; niUnit = 'unit';
+  niName = ''; niUnit = 'unit';
 
   canAdjust() { return this.currentUser.hasPermission('inventory:adjust'); }
   canManageRecipes() { return this.currentUser.hasPermission('inventory:manage_recipes'); }
@@ -119,8 +171,39 @@ export class StockPage implements OnInit {
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
     this.loadIngredients();
+    this.loadProducts();
   }
-  private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
+  // Con error de validación muestra qué corregir (details del servidor).
+  private fail = (e: any, m: string, where = '') => {
+    const details: { message: string }[] | undefined = e?.error?.details;
+    this.error.set(details?.length ? details.map((d) => d.message).join(' ') : (e?.error?.error ?? m));
+    this.errWhere.set(where);
+  };
+  private clearError() { this.error.set(''); this.errWhere.set(''); }
+
+  loadProducts() {
+    this.api.get<{ data: ProductStock[] }>('/api/inventory/products-stock').subscribe({
+      next: (r) => { this.products.set(r.data); this.drafts = Object.fromEntries(r.data.map((p) => [p.id, p.stock_qty ?? 0])); },
+      error: () => {},
+    });
+  }
+  saveProduct(p: ProductStock) {
+    this.clearError();
+    const qty = this.drafts[p.id];
+    if (qty == null || !Number.isInteger(Number(qty)) || Number(qty) < 0) {
+      this.fail(null, 'Poné una cantidad entera, 0 o más.', 'p' + p.id); return;
+    }
+    this.savingId.set(p.id);
+    this.api.put<ProductStock>(`/api/inventory/products-stock/${p.id}`, { qty: Number(qty) }).subscribe({
+      next: (r) => {
+        this.savingId.set(null);
+        this.products.update((list) => list.map((x) => (x.id === p.id ? { ...x, stock_qty: r.stock_qty } : x)));
+        this.savedId.set(p.id);
+        setTimeout(() => { if (this.savedId() === p.id) this.savedId.set(null); }, 2500);
+      },
+      error: (e) => { this.savingId.set(null); this.fail(e, 'No se pudo guardar.', 'p' + p.id); },
+    });
+  }
 
   loadIngredients() {
     this.api.get<{ data: Ingredient[] }>('/api/inventory/ingredients').subscribe({ next: (r) => this.ingredients.set(r.data), error: () => {} });
@@ -132,19 +215,20 @@ export class StockPage implements OnInit {
     this.api.get<{ data: Movement[] }>(`/api/inventory/movements?branchId=${id}`).subscribe({ next: (r) => this.movements.set(r.data), error: () => {} });
   }
   adjust() {
-    this.error.set('');
+    this.clearError();
     this.api.post(`/api/inventory/stock/adjust?branchId=${this.branchId()}`, {
       ingredientCode: this.adjCode, newOnHand: this.adjValue, reason: this.adjReason || undefined, waste: this.adjWaste,
     }).subscribe({
       next: () => { this.adjValue = null; this.adjReason = ''; this.adjWaste = false; this.pickBranch(this.branchId()!); },
-      error: (e) => this.fail(e, 'No se pudo ajustar.'),
+      error: (e) => this.fail(e, 'No se pudo ajustar.', 'adj'),
     });
   }
   addIngredient() {
-    this.error.set('');
-    this.api.post('/api/inventory/ingredients', { code: this.niCode.trim(), name: this.niName.trim(), unit: this.niUnit }).subscribe({
-      next: () => { this.niCode = this.niName = ''; this.loadIngredients(); },
-      error: (e) => this.fail(e, 'No se pudo crear el ingrediente.'),
+    this.clearError();
+    if (this.niName.trim().length < 2) { this.fail(null, 'Escribí el nombre del ingrediente (al menos 2 letras).', 'ing'); return; }
+    this.api.post('/api/inventory/ingredients', { name: this.niName.trim(), unit: this.niUnit }).subscribe({
+      next: () => { this.niName = ''; this.loadIngredients(); },
+      error: (e) => this.fail(e, 'No se pudo crear el ingrediente.', 'ing'),
     });
   }
 }

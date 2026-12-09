@@ -19,6 +19,35 @@ async function findIngredient(tenantId, id, conn = pool) {
   );
   return row || null;
 }
+// Códigos de ingrediente ya usados que empiezan con `base` (incluye borrados).
+async function takenIngredientCodes(tenantId, base, conn = pool) {
+  const [rows] = await conn.query(
+    'SELECT code FROM ingredients WHERE tenant_id = :tenantId AND (code = :base OR code LIKE :like)',
+    { tenantId, base, like: `${base}-%` }
+  );
+  return new Set(rows.map((r) => r.code));
+}
+// Productos con stock simple controlado (track_stock), para la pantalla Stock.
+async function listTrackedProducts(tenantId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT p.id, p.name, p.stock_qty, p.stock_min, p.is_active, c.name AS category_name
+       FROM products p JOIN menu_categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id
+      WHERE p.tenant_id = :tenantId AND p.deleted_at IS NULL AND p.track_stock = 1
+      ORDER BY c.name, p.name`,
+    { tenantId }
+  );
+  return rows;
+}
+async function findTrackedProduct(tenantId, id, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT id, name, track_stock, stock_qty, stock_min FROM products WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL`,
+    { tenantId, id }
+  );
+  return row || null;
+}
+async function setProductStock(tenantId, id, qty, conn = pool) {
+  await conn.query('UPDATE products SET stock_qty = :qty WHERE tenant_id = :tenantId AND id = :id AND track_stock = 1', { tenantId, id, qty });
+}
 async function findIngredientByCode(tenantId, code, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT id, name, is_tracked FROM ingredients WHERE tenant_id = :tenantId AND code = :code AND deleted_at IS NULL`,
@@ -250,6 +279,7 @@ async function availabilityByProduct(tenantId, branchId, productIds, conn = pool
 }
 
 module.exports = {
+  takenIngredientCodes, listTrackedProducts, findTrackedProduct, setProductStock,
   listIngredients, findIngredient, findIngredientByCode, createIngredient, updateIngredient,
   getRecipe, resolveRecipe, upsertRecipe,
   listStock, ensureStockRow, lockStockRows, adjustStockQty, setReorderPoint,

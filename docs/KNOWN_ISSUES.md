@@ -45,6 +45,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 7.1 El mozo habilita la mesa (configurable por sucursal) · plano de mesas · Juntar mesas · reconocer el celular que vuelve.
 
 **8. Mostrador, caja y cocina**
+- 8.0 ~~Stock de productos invisible en la pantalla Stock~~ **Hecho 2026-12-09** (tarjeta Productos; código de ingrediente automático).
 - 8.1 X1 menú con categorías y buscador · X3 tarjeta y transferencia · pedidos de mesa visibles en Mostrador.
 - 8.2 K2 recordar la estación · K3 deshacer.
 

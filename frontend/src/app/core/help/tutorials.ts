@@ -84,9 +84,10 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-stock': {
     title: '¿Cómo se lleva el stock?',
     steps: [
-      'Si tenés más de una sucursal, elegila arriba. En <strong>Existencias</strong> ves cuánto queda de cada producto.',
-      'Para corregir una cantidad (llegó mercadería, se rompió algo), escribí el <strong>nuevo total</strong> y el motivo, y tocá <strong>Ajustar</strong>.',
-      'En <strong>Ingredientes</strong> cargás los insumos; si el producto tiene receta, al venderlo se descuentan solos.',
+      'En <strong>Productos</strong> ves cuánto queda de cada producto que controla stock (por ejemplo, medialunas): dice <strong>Agotado</strong> o <strong>Queda poco</strong> cuando corresponde.',
+      '¿Llegó mercadería? Escribí la <strong>Cantidad nueva</strong> (lo que hay ahora, no lo que llegó) y tocá <strong>Guardar</strong>. Si estaba agotado, vuelve a aparecer en el menú.',
+      'Para que un producto controle stock, andá a <strong>Menú</strong>, tocá el producto y marcá <strong>Controlar stock</strong>.',
+      'Si usás recetas: en <strong>Ingredientes</strong> cargás los insumos con su nombre y unidad, y al vender se descuentan solos. Si tenés más de una sucursal, elegila arriba. Para corregir un ingrediente, elegilo, escribí el <strong>nuevo total</strong> y el motivo, y tocá <strong>Ajustar</strong>.',
       'En <strong>Últimos movimientos</strong> ves quién cambió qué y por qué.',
     ],
   },

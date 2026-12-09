@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — Stock: lista de Productos y código automático de ingredientes (rama `feat/ola1-ux`)
+- Reporte del dueño: "tampoco el stock". La pantalla Stock mostraba sólo ingredientes; los productos con "Controlar stock" no aparecían (el tutorial decía lo contrario) y sólo se cambiaban en Menú → editar, con `catalog:manage` (el encargado no podía).
+- **Servidor** (inventory): `GET /api/inventory/products-stock` [inventory:view] (productos con `track_stock`, con categoría) y `PUT /api/inventory/products-stock/:id` `{qty}` [inventory:adjust] (nuevo total, entero ≥ 0; 409 `STOCK_NOT_TRACKED` si el producto no controla stock; auditado `stock_set`). El stock simple es de toda la empresa (`products.stock_qty`), no por sucursal. Código de ingrediente: en minúsculas automáticas y opcional al crear (se arma desde el nombre, `catalog/codes.js`).
+- **Pantalla Stock:** tarjeta **Productos** arriba (Quedan N, Agotado / Queda poco, "Cantidad nueva" + Guardar con "✓ Guardado"); si ninguno controla stock, explica cómo activarlo. Ingredientes sin campo de código y unidades en castellano; errores al lado de cada formulario. Tutorial de Stock reescrito.
+- Test nuevo `inventory-product-stock.test.js` (4; empresas 998979/998981; la 998980 ya era de `fiscal-flow`). Suite 402/402. Capturas: lista, guardado, error, ingrediente, sin productos.
+
 ## 2026-12-09 — mesa paga que sigue ocupada: "Dejarla abierta" o "Cerrarla al instante" (rama `feat/ola1-ux`)
 - Pregunta del dueño: si pagan apenas piden y se quedan comiendo, la mesa se cerraba al instante, Salón la mostraba libre y para un postre había que escanear de nuevo.
 - Setting nuevo por sucursal **`tables.close_when_paid`** (default **false**): de fábrica la mesa paga **sigue abierta** (PAID, ocupada) y pueden pedir algo más (vuelve a tener saldo); se libera con **✅ Liberar mesa** (el `POST /sessions/:id/close` de siempre) o sola a los `tables.paid_autoclose_minutes` sin movimiento (nunca con algo en cocina). `true` = lo de 2026-12-06 (se cierra al instante). **Cambia el comportamiento de fábrica, aprobado por el dueño.**

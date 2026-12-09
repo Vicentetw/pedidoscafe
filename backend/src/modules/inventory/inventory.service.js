@@ -12,6 +12,11 @@ async function listIngredients(tenantId) {
   return repo.listIngredients(tenantId);
 }
 async function createIngredient(tenantId, input, req) {
+  if (!input.code) {
+    const { slugify, firstFree } = require('../catalog/codes');
+    const base = slugify(input.name, 'ingrediente');
+    input.code = firstFree(base, await repo.takenIngredientCodes(tenantId, base));
+  }
   if (await repo.findIngredientByCode(tenantId, input.code)) throw new ConflictError('Ya existe un ingrediente con ese código.');
   const id = await repo.createIngredient(tenantId, input);
   await writeAudit({ req, tenantId, entityType: 'ingredient', entityId: id, action: 'create', after: input });
@@ -126,7 +131,22 @@ async function createSupplier(tenantId, input, req) {
   return { id };
 }
 
+// ---- stock simple de productos (pantalla Stock, 2026-12-09)
+async function listProductStock(tenantId) {
+  return repo.listTrackedProducts(tenantId);
+}
+async function setProductStock(tenantId, productId, qty, req) {
+  const before = await repo.findTrackedProduct(tenantId, productId);
+  if (!before) throw new NotFoundError('Ese producto no existe.');
+  if (!before.track_stock) throw new ConflictError('Ese producto no controla stock. Activalo en Menú → editar → "Controlar stock".', { code: 'STOCK_NOT_TRACKED' });
+  await repo.setProductStock(tenantId, productId, qty);
+  const after = await repo.findTrackedProduct(tenantId, productId);
+  await writeAudit({ req, tenantId, entityType: 'product', entityId: productId, action: 'stock_set', before: { stock_qty: before.stock_qty }, after: { stock_qty: after.stock_qty } });
+  return { id: after.id, name: after.name, stock_qty: after.stock_qty, stock_min: after.stock_min };
+}
+
 module.exports = {
+  listProductStock, setProductStock,
   listIngredients, createIngredient, updateIngredient,
   getRecipe, setRecipe,
   listStock, listMovements, adjustStock, setReorderPoint,

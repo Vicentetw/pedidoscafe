@@ -26,6 +26,12 @@ router.get('/products/:productId/recipe', view, asyncHandler(async (req, res) =>
 router.put('/products/:productId/recipe', requirePermission('inventory:manage_recipes'), asyncHandler(async (req, res) =>
   res.json(await svc.setRecipe(req.tenantId, +req.params.productId, s.setRecipe.parse(req.body), req))));
 
+// -------- stock simple de productos (toda la empresa; 2026-12-09)
+router.get('/products-stock', view, asyncHandler(async (req, res) =>
+  res.json({ data: await svc.listProductStock(req.tenantId) })));
+router.put('/products-stock/:id', requirePermission('inventory:adjust'), asyncHandler(async (req, res) =>
+  res.json(await svc.setProductStock(req.tenantId, +req.params.id, s.productStock.parse(req.body).qty, req))));
+
 // -------- stock por sucursal
 router.get('/stock', view, asyncHandler(async (req, res) => {
   const branchId = req.query.branchId ? +req.query.branchId : null;
