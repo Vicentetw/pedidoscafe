@@ -3,7 +3,9 @@ const { z } = require('zod');
 const money = z.coerce.number().nonnegative().max(1e8).multipleOf(0.01);
 
 const createRegister = z.object({
-  code: z.string().trim().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, 'Sólo minúsculas, números, guión y guión bajo.'),
+  // Opcional desde 2026-12-09: si no viene, se arma del nombre ("Caja 1" → "caja-1").
+  code: z.preprocess((v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v),
+    z.string().max(40).regex(/^[a-z0-9][a-z0-9_-]*$/, 'El código sólo puede tener minúsculas sin tilde, números, guión (-) y guión bajo (_).').optional()),
   name: z.string().trim().min(2).max(80),
 });
 

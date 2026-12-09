@@ -63,6 +63,8 @@ De la lista de mejoras (`KNOWN_ISSUES.md`), los que más se van a notar el prime
 
 ---
 
+Requisitos, copias de seguridad y procedimiento de migración: `INFRAESTRUCTURA.md`. **Decisión 2026-12-09:** se contrata recién cuando el sistema esté listo para vender.
+
 ## C. Costos mensuales a considerar (verificar precios al contratar)
 
 - **Render (servidor):** plan Starter, alrededor de USD 7 por mes. El plan de arriba, si hace falta más memoria.

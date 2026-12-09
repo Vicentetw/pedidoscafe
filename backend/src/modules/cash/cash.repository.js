@@ -44,6 +44,24 @@ async function findOpenSessionByRegister(tenantId, registerId, conn = pool) {
   );
   return row || null;
 }
+// Para mostrar: la sesión con el nombre de la caja y de quién abrió y cerró.
+async function findSessionView(tenantId, id, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT s.id, s.tenant_id, s.branch_id, s.register_id, s.status, s.opened_by, s.opening_amount, s.opened_at,
+            s.closed_by, s.closing_amount, s.expected_amount, s.difference, s.closed_at,
+            r.name AS register_name,
+            (SELECT COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) FROM app_users u WHERE u.id = s.opened_by) AS opened_by_name,
+            (SELECT COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) FROM app_users u WHERE u.id = s.closed_by) AS closed_by_name
+       FROM cash_sessions s JOIN cash_registers r ON r.id = s.register_id
+      WHERE s.tenant_id = :tenantId AND s.id = :id`, { tenantId, id });
+  return row || null;
+}
+async function takenRegisterCodes(tenantId, branchId, base, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT code FROM cash_registers WHERE tenant_id = :tenantId AND branch_id = :branchId AND (code = :base OR code LIKE :like)`,
+    { tenantId, branchId, base, like: `${base}-%` });
+  return new Set(rows.map((r) => r.code));
+}
 async function findSession(tenantId, id, conn = pool) {
   const [[row]] = await conn.query(`SELECT ${SESSION_COLS} FROM cash_sessions WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id });
   return row || null;
@@ -55,7 +73,10 @@ async function lockSession(tenantId, id, conn) {
 async function listOpenSessions(tenantId, branchId, conn = pool) {
   const [rows] = await conn.query(
     `SELECT s.id, s.register_id, s.status, s.opened_by, s.opening_amount, s.opened_at,
-            r.code AS register_code, r.name AS register_name
+            r.code AS register_code, r.name AS register_name,
+            (SELECT COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) FROM app_users u WHERE u.id = s.opened_by) AS opened_by_name,
+            s.opening_amount + COALESCE((SELECT SUM(m.amount) FROM cash_movements m
+              WHERE m.tenant_id = s.tenant_id AND m.cash_session_id = s.id), 0) AS current_balance
        FROM cash_sessions s JOIN cash_registers r ON r.id = s.register_id
       WHERE s.tenant_id = :tenantId AND s.branch_id = :branchId AND s.status = 'OPEN'
       ORDER BY s.opened_at`,
@@ -90,8 +111,10 @@ async function addMovement(tenantId, branchId, cashSessionId, d, conn = pool) {
 }
 async function listMovements(tenantId, cashSessionId, conn = pool) {
   const [rows] = await conn.query(
-    `SELECT type, amount, payment_id, reason, actor_user_id, created_at FROM cash_movements
-      WHERE tenant_id = :tenantId AND cash_session_id = :cashSessionId ORDER BY created_at`,
+    `SELECT m.type, m.amount, m.payment_id, m.reason, m.actor_user_id, m.created_at,
+            (SELECT COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) FROM app_users u WHERE u.id = m.actor_user_id) AS actor_name
+       FROM cash_movements m
+      WHERE m.tenant_id = :tenantId AND m.cash_session_id = :cashSessionId ORDER BY m.created_at, m.id`,
     { tenantId, cashSessionId }
   );
   return rows;
@@ -104,7 +127,7 @@ async function sumMovements(tenantId, cashSessionId, conn = pool) {
   return Number(s);
 }
 
-module.exports = {
+module.exports = { findSessionView, takenRegisterCodes,
   listRegisters, findRegister, findRegisterByCode, createRegister,
   findOpenSessionByRegister, findSession, lockSession, listOpenSessions, createSession, closeSession,
   addMovement, listMovements, sumMovements,

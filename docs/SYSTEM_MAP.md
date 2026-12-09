@@ -226,6 +226,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 
 ### cash — `/api/cash`
 - Cajas físicas (`registers`), abrir [cash:open], movimientos [cash:movement] y cerrar con arqueo [cash:close].
+- Desde 2026-12-09 (Cajas paso 1): `POST /registers` con `code` opcional (se arma del nombre); `GET /sessions/open` trae `opened_by_name` y `current_balance`; `GET /sessions/:id` trae `register_name`, `opened_by_name`, `closed_by_name` y `actor_name` en cada movimiento. Pantalla `admin/cash-page.ts`: tarjetas por caja, paneles para abrir, mover y cerrar (cierre en dos pasos con sobrante/faltante).
 - Un cobro en efectivo exige una caja abierta (`resolveSessionForCashPayment`).
 
 ### fiscal — `/api/fiscal`
@@ -697,7 +698,7 @@ Lista única y numerada de todo lo pendiente, con la solución propuesta y si va
 
 ### 15.5 Orden recomendado
 
-Para salir a la venta, ver `LANZAMIENTO.md` (2026-12-09): primer cliente (parte A) y varios clientes (parte B; bloqueante: **una sola cuenta de Mercado Pago para todo el sistema**, `config.mercadopago.accessToken`).
+Infraestructura de producción, copias de seguridad y migración futura: `INFRAESTRUCTURA.md` (2026-12-09; se sigue en planes gratis hasta comercializar). Para salir a la venta, ver `LANZAMIENTO.md` (2026-12-09): primer cliente (parte A) y varios clientes (parte B; bloqueante: **una sola cuenta de Mercado Pago para todo el sistema**, `config.mercadopago.accessToken`).
 
 1. **Infraestructura antes de abrir al público (R1, R2, R6):** subir de plan la base y Render, y revisar el TTL en Render. No es código: es decisión y costo del dueño.
 2. **Dinero que traba (R3, R4, R5):** vencer los pagos de MP pendientes, cerrar la mesa cobrada de más y bloquear la cancelación de lo ya entregado. Uno por vez, con un test que falle primero.

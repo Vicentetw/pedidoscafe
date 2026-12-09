@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — Cajas paso 1: pantalla clara (rama `feat/ola1-ux`; publicado con autorización del dueño)
+- Pedido del dueño (8.3): `/admin/cajas` funcional e intuitiva. Paso 1 de 3.
+- Pantalla (`admin/cash-page.ts`, rehecha): una tarjeta grande por caja (🟢 Abierta / Cerrada, plata en la caja ahora, desde cuándo y quién la abrió, "Ver caja"); abrir con un panel ("¿Con cuánto cambio arranca?") en vez del `prompt()` del navegador; montos con $ y puntos de miles; "➕ Entra plata" / "➖ Sale plata" con motivos para tocar (motivo obligatorio, como ya exigía el servidor); "Corregir el saldo (ajuste)" en "Más opciones"; cerrar en dos pasos (contar → "✅ Está justo" / "⚠️ Sobran $X" / "❌ Faltan $X" en color → "Sí, cerrar la caja"); cada movimiento dice quién lo hizo; crear caja sólo con el nombre; errores al lado del formulario.
+- Servidor (sólo lectura y un campo opcional; **sin migración, sin cambio de cálculos**): `GET /api/cash/sessions/open` suma `opened_by_name` y `current_balance`; `GET /api/cash/sessions/:id` (y las respuestas de abrir, mover y cerrar) suma `register_name`, `opened_by_name`, `closed_by_name` y `actor_name` por movimiento; `POST /api/cash/registers`: `code` opcional (se arma del nombre, sin repetir) y se pasa a minúsculas. Esperado, diferencia y cierre: mismo código que antes.
+- Mostrador y Caja leen el mismo listado de cajas abiertas: sólo usan `id`, `register_code` y `register_name` (sin cambios); verificado con captura del cobro con dos cajas abiertas.
+- Test nuevo `cash-page-data.test.js` (2). Suite 436/436 y con `DB_CONNECTION_LIMIT=1`. Capturas: celular (lista, abrir, error, nueva caja, detalle, sale plata, confirmar cierre, cerrada) y computadora (detalle, confirmar, cerrada). Tutorial de Cajas.
+- Siguen: paso 2 (informe del turno por medio de pago, cierre a ciegas configurable) y paso 3 (historial de cajas cerradas).
+
 ## 2026-12-09 — R16/M1: aviso de "listo" al mozo (rama `feat/ola1-ux`)
 - Antes: cuando cocina o barra marcaba "Listo", el mozo no se enteraba (ningún aviso en Salón ni en el shell).
 - Backend: `kitchen.service advanceTicket`, después de confirmar, publica en el tema `tables` `ticket_ready` (ticket de una mesa que pasó a LISTO; con mesa, estación y mozo asignado) y `ticket_ready_cleared` (al entregarlo). Por ticket: lo de la barra avisa aunque la cocina siga. Pedidos de mostrador, sin cambio (ya tienen su aviso).

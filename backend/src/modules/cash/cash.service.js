@@ -4,6 +4,7 @@ const { toCents, fromCents } = require('../catalog/pricing');
 const { withTransaction } = require('../../withTransaction');
 const { writeAudit } = require('../../audit/audit');
 const { NotFoundError, ConflictError, ValidationError } = require('../../errors');
+const { slugify, firstFree } = require('../catalog/codes');
 
 const actorOf = (req) => req?.appUser?.id ?? null;
 
@@ -12,6 +13,12 @@ async function listRegisters(tenantId, branchId) {
 }
 async function createRegister(tenantId, branchId, input, req) {
   if (!(await branchRepo.findById(tenantId, branchId))) throw new ValidationError('Esa sucursal no existe.');
+  if (!input.code) {
+    // Código automático del nombre (como en el menú). Cuenta también las
+    // cajas borradas: el UNIQUE de la base las incluye.
+    const base = slugify(input.name, 'caja').slice(0, 36).replace(/-+$/, '') || 'caja';
+    input = { ...input, code: firstFree(base, await repo.takenRegisterCodes(tenantId, branchId, base)) };
+  }
   if (await repo.findRegisterByCode(tenantId, branchId, input.code)) throw new ConflictError('Ya existe una caja con ese código en esa sucursal.');
   const id = await repo.createRegister(tenantId, branchId, input);
   await writeAudit({ req, tenantId, branchId, entityType: 'cash_register', entityId: id, action: 'create', after: input });
@@ -37,7 +44,7 @@ async function listOpenSessions(tenantId, branchId) {
   return repo.listOpenSessions(tenantId, branchId);
 }
 async function getSession(tenantId, id) {
-  const s = await repo.findSession(tenantId, id);
+  const s = await repo.findSessionView(tenantId, id);
   if (!s) throw new NotFoundError('Esa sesión de caja no existe.');
   const movements = await repo.listMovements(tenantId, id);
   const balance = toCents(s.opening_amount) + movements.reduce((a, m) => a + toCents(m.amount), 0);

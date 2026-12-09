@@ -108,10 +108,11 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-cajas': {
     title: '¿Cómo se usan las cajas?',
     steps: [
-      'Creá una caja por cada cajón físico (<strong>Nueva caja</strong>: código y nombre).',
-      'Al empezar el turno, tocá <strong>Abrir</strong> y poné con cuánto cambio arranca.',
-      'Si sacás o ponés plata fuera de una venta (p. ej. pagar a un proveedor), registralo con monto y motivo.',
-      'Al terminar, contá el efectivo, escribí el <strong>monto contado</strong> y tocá <strong>Cerrar y arquear</strong>: te muestra si sobra o falta.',
+      'Creá una caja por cada cajón de efectivo: <strong>+ Nueva caja</strong> y su nombre (ej. "Caja principal"). El código se arma solo.',
+      'Al empezar el turno, en la tarjeta de la caja tocá <strong>Abrir caja</strong>, poné con cuánto cambio arranca y tocá <strong>Abrir caja</strong> otra vez.',
+      'Cada caja abierta muestra cuánta plata tiene ahora, desde cuándo y quién la abrió. Tocá <strong>Ver caja</strong> para ver sus movimientos y quién hizo cada uno.',
+      'Si ponés o sacás plata fuera de una venta, tocá <strong>➕ Entra plata</strong> o <strong>➖ Sale plata</strong>, poné el monto y tocá el motivo (ej. "Pago a proveedor"). El motivo es obligatorio.',
+      'Al terminar el turno tocá <strong>Cerrar caja</strong>, contá el efectivo del cajón, escribí cuánto hay y tocá <strong>Seguir</strong>. Te muestra si está justo, si sobra o si falta, y recién ahí confirmás con <strong>Sí, cerrar la caja</strong>.',
     ],
   },
   'admin-clientes': {
