@@ -1,17 +1,22 @@
 const { z } = require('zod');
 
-const code = z
-  .string()
-  .trim()
-  .min(1)
-  .max(48)
-  .regex(/^[a-z0-9][a-z0-9_-]*$/, 'Sólo minúsculas, números, guión y guión bajo.');
+// Se pasa solo a minúsculas (2026-12-09: antes "Bebidas" se rechazaba sin
+// aviso claro). En menú, categoría y producto es opcional: si no viene, el
+// service lo arma desde el nombre (catalog/codes.js).
+const code = z.preprocess(
+  (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v),
+  z.string()
+    .min(1, 'Falta el código.')
+    .max(48, 'El código puede tener hasta 48 caracteres.')
+    .regex(/^[a-z0-9][a-z0-9_-]*$/, 'El código sólo puede tener minúsculas sin tilde, números, guión (-) y guión bajo (_).')
+);
+const optCode = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), code.optional());
 const money = z.coerce.number().nonnegative().max(99999999).multipleOf(0.01, 'Máximo 2 decimales.');
 const moneyDelta = z.coerce.number().min(-99999999).max(99999999).multipleOf(0.01, 'Máximo 2 decimales.');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM.');
 
 const createMenu = z.object({
-  code,
+  code: optCode,
   name: z.string().trim().min(2).max(160),
   branchId: z.coerce.number().int().positive().nullable().optional(),
   status: z.enum(['active', 'archived']).default('active'),
@@ -25,7 +30,7 @@ const updateMenu = z.object({
 
 const createCategory = z.object({
   menuId: z.coerce.number().int().positive(),
-  code,
+  code: optCode,
   name: z.string().trim().min(2).max(120),
   icon: z.string().trim().max(16).optional(),
   sortOrder: z.coerce.number().int().default(0),
@@ -38,7 +43,7 @@ const updateCategory = createCategory.partial().omit({ menuId: true, code: true 
 
 const createProduct = z.object({
   categoryId: z.coerce.number().int().positive(),
-  code,
+  code: optCode,
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().max(1000).optional(),
   basePrice: money,

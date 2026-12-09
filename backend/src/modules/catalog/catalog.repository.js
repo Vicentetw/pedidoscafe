@@ -130,6 +130,17 @@ async function findProduct(tenantId, id, conn = pool) {
   );
   return row || null;
 }
+// Códigos ya usados que empiezan con `base` (incluye borrados: el UNIQUE los cuenta).
+async function takenCodes(tenantId, kind, base, scope = {}, conn = pool) {
+  const like = `${base}-%`;
+  const sql = {
+    menu: `SELECT code FROM menus WHERE tenant_id = :tenantId AND branch_scope = COALESCE(:branchId, 0) AND (code = :base OR code LIKE :like)`,
+    category: `SELECT code FROM menu_categories WHERE tenant_id = :tenantId AND menu_id = :menuId AND (code = :base OR code LIKE :like)`,
+    product: `SELECT code FROM products WHERE tenant_id = :tenantId AND (code = :base OR code LIKE :like)`,
+  }[kind];
+  const [rows] = await conn.query(sql, { tenantId, base, like, branchId: scope.branchId ?? null, menuId: scope.menuId ?? null });
+  return new Set(rows.map((r) => r.code));
+}
 async function findProductByCode(tenantId, code, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT id FROM products WHERE tenant_id = :tenantId AND code = :code AND deleted_at IS NULL`,
@@ -450,6 +461,7 @@ module.exports = {
   buildPublicMenu,
   listMenus, findMenu, findMenuByCode, createMenu, updateMenu, softDeleteMenu,
   listCategories, findCategory, findCategoryByCode, createCategory, updateCategory, softDeleteCategory, categoryHasProducts,
+  takenCodes,
   listProducts, findProduct, findProductByCode, createProduct, updateProduct, updateProductBasePrice, softDeleteProduct,
   decrementStock, restoreStock, findStockInfo,
   upsertBranchOverride, listBranchOverrides,

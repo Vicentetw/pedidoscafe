@@ -32,7 +32,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 4.4 Pedido duplicado por toques rápidos del comensal. (R13)
 
 **5. Pantallas de administración**
-- 5.1 **Códigos que no se aceptan sin aviso** (nuevo, 2026-12-09, abajo) → no pedir código: se arma solo del nombre ("Cafetería" → `cafeteria`); si se muestra, que se corrija solo y el error salga al lado del campo.
+- 5.1 ~~**Códigos que no se aceptan sin aviso**~~ **Hecho 2026-12-09** (más editar nombre/precio y eliminar producto, A1) → no pedir código: se arma solo del nombre ("Cafetería" → `cafeteria`); si se muestra, que se corrija solo y el error salga al lado del campo.
 - 5.2 Errores lejos del botón (G6) y ventanas del navegador `prompt/confirm/alert` (G5).
 - 5.3 G4 (dos pantallas "Mesas"), A1 cambiar precio y nombre desde la pantalla, A2 "agotado por hoy", A3 primeros pasos en Inicio, A5 condiciones de promo en formato técnico.
 
@@ -54,7 +54,8 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 10.1 Push al celular (FCM) · clientes, cupones y premios (pendiente 5) · manual de uso (pendiente 4) · propinas en pantalla y en MP · AFIP · buzzers.
 - 10.2 Tests automáticos de pantallas (los flujos del comensal primero). Deuda: ruteo a cocina duplicado, outbox sin lectores, configuraciones que nadie lee.
 
-## Menú: código de categoría con mayúsculas no se acepta y no avisa (2026-12-09, verificado en código)
+## Menú: código de categoría con mayúsculas no se acepta y no avisa (2026-12-09) — corregido el mismo día
+- Ver CHANGELOG 2026-12-09. Sigue igual: el código de un producto no se puede cambiar (no hace falta: se arma solo y no se muestra en el celular); variantes, extras y etiquetas siguen pidiendo código (en minúsculas automáticas).
 - Reporte del dueño: al agregar una categoría con mayúscula en el código no se creó y no vio ningún aviso.
 - Causa: el servidor exige `^[a-z0-9][a-z0-9_-]*$` (`catalog.schema.js:8`, "Sólo minúsculas, números, guión y guión bajo") y responde 422 "Revisá los datos del formulario." con el detalle en `details`. La pantalla (`admin/catalog-page.ts` `fail`) muestra sólo ese texto general, **arriba de todo** (lejos del formulario), sin decir qué campo ni por qué; el campo dice sólo "código", sin ejemplo.
 - Igual en menú y producto (mismo esquema de código).

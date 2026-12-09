@@ -161,7 +161,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - `settings`: GET `/settings?branchId=` [settings:view]; PUT `/settings/:key?branchId=` [settings:manage], sólo con las claves de §10.
 
 ### catalog — `/api/catalog` [catalog:view / catalog:manage] y `/api/public/menu`
-- Menús, categorías y productos (CRUD).
+- Menús, categorías y productos (CRUD). Desde 2026-12-09 el `code` se pasa a minúsculas y en menú, categoría y producto es opcional: si falta, se arma desde el nombre sin tildes y, si ya existe (también borrado), con `-2`, `-3`… (`catalog/codes.js`, `repo.takenCodes`). Pantalla Menú: sin campo de código; editar producto = nombre, precio (`PUT …/price`, `catalog:update_price`), visible, stock, foto y 🗑 Eliminar (`DELETE /products/:id`, borrado lógico).
 - `PUT /products/:id/price` [catalog:update_price].
 - `PUT /products/:id/branch-override`: precio o disponibilidad por sucursal.
 - `PUT /products/:id/image` [catalog:manage]: cuerpo = la foto cruda (JPG/PNG/WebP por magic bytes, máx. 2 MB → 413/415/422). Se guarda en el proveedor de `IMAGE_STORAGE` bajo `pedidoscofee/t<tenantId>/` y sólo la URL va a `products.image_url`; la foto anterior se borra sólo si es nuestra y de esa empresa. `DELETE /products/:id/image` la quita. Sin proveedor configurado → 503 `IMAGE_STORAGE_OFF`. Código: `catalog/imageStorage.js` (Cloudinary por REST firmada, Firebase Storage por firebase-admin; sin SDKs nuevos).
@@ -660,7 +660,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 | R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
 | R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |
 | R16 | El mozo no se entera cuando la comida está lista (M1) | verificado (ningún aviso de "listo" en Salón ni en el shell) |
-| R17 | Menú: un código con mayúsculas (categoría, menú, producto) se rechaza con un error general arriba de la pantalla, sin decir qué corregir | verificado 2026-12-09 (`catalog.schema.js:8`, `catalog-page.ts` `fail`) |
+| R17 | ~~Menú: un código con mayúsculas se rechaza sin decir qué corregir~~ | **corregido 2026-12-09** (código automático, errores al lado del formulario) |
 
 **D. Deuda técnica**
 

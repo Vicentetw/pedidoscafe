@@ -5,6 +5,7 @@ const { withTransaction } = require('../../withTransaction');
 const { NotFoundError, ConflictError, ValidationError } = require('../../errors');
 const { writeAudit } = require('../../audit/audit');
 const images = require('./imageStorage');
+const { slugify, firstFree } = require('./codes');
 
 const actorOf = (req) => req?.appUser?.id ?? null;
 
@@ -12,10 +13,17 @@ const actorOf = (req) => req?.appUser?.id ?? null;
 async function listMenus(tenantId) {
   return repo.listMenus(tenantId);
 }
+async function autoCode(tenantId, kind, input, scope, fallback) {
+  if (input.code) return;
+  const base = slugify(input.name, fallback);
+  input.code = firstFree(base, await repo.takenCodes(tenantId, kind, base, scope));
+}
+
 async function createMenu(tenantId, input, req) {
   if (input.branchId && !(await branchRepo.findById(tenantId, input.branchId))) {
     throw new ValidationError('Esa sucursal no existe en tu empresa.');
   }
+  await autoCode(tenantId, 'menu', input, { branchId: input.branchId ?? null }, 'menu');
   if (await repo.findMenuByCode(tenantId, input.branchId ?? null, input.code)) {
     throw new ConflictError('Ya existe un menú con ese código para ese alcance.');
   }
@@ -45,6 +53,7 @@ async function listCategories(tenantId, menuId) {
 }
 async function createCategory(tenantId, input, req) {
   if (!(await repo.findMenu(tenantId, input.menuId))) throw new ValidationError('Ese menú no existe en tu empresa.');
+  await autoCode(tenantId, 'category', input, { menuId: input.menuId }, 'categoria');
   if (await repo.findCategoryByCode(tenantId, input.menuId, input.code)) {
     throw new ConflictError('Ya existe una categoría con ese código en ese menú.');
   }
@@ -100,6 +109,7 @@ async function createProduct(tenantId, input, req) {
   if (!(await repo.findCategory(tenantId, input.categoryId))) {
     throw new ValidationError('Esa categoría no existe en tu empresa.');
   }
+  await autoCode(tenantId, 'product', input, {}, 'producto');
   if (await repo.findProductByCode(tenantId, input.code)) {
     throw new ConflictError('Ya existe un producto con ese código.');
   }

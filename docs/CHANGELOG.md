@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — Menú: códigos automáticos, errores claros, editar nombre/precio y eliminar (rama `feat/ola1-ux`)
+- Reporte del dueño: una categoría con mayúscula en el código no se creaba y no había aviso; editar un producto no dejaba cambiar nombre ni precio, ni eliminarlo.
+- **Servidor** (`catalog.schema.js`, nuevo `catalog/codes.js`, `catalog.repository.js takenCodes`, `catalog.service.js autoCode`): el código se pasa solo a minúsculas (todos los códigos del catálogo); en menú, categoría y producto es **opcional**: si no viene se arma desde el nombre ("Cafetería Especial" → `cafeteria-especial`; si existe, `-2`, `-3`…, contando también los borrados, que antes hacían chocar al volver a crear un producto con el mismo código). Mensaje del 422 más claro.
+- **Pantalla Menú** (`admin/catalog-page.ts`): no pide código; los errores salen debajo del formulario que se usó y dicen qué corregir (`details`); al editar un producto, **Nombre** y **Precio** (el precio sólo con `catalog:update_price`, por su ruta de siempre) y **🗑 Eliminar producto** con confirmación en la misma pantalla (borrado lógico de siempre); tocar el nombre del producto abre la edición; en el celular se ocultan las columnas Código y Stock y el formulario entra en pantalla. El código no se edita: ya no hace falta verlo.
+- Tutorial del Menú actualizado. Test nuevo `catalog-auto-code.test.js` (6). Suite 393/393. Pantalla verificada con capturas (categoría, error al lado, guardar nombre+precio, eliminar).
+
 ## 2026-12-09 — lista única de mejoras (sólo documentación)
 - `KNOWN_ISSUES.md`: "Lista única de mejoras a hacer" (10 grupos, con solución propuesta según otros sistemas y qué va configurable: vencimiento de pagos MP sí, mesa cobrada de más y anular lo entregado no).
 - Anotado reporte del dueño: código de categoría con mayúsculas se rechaza sin aviso útil (causa verificada; R17 en `SYSTEM_MAP.md` §15).

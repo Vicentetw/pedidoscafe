@@ -65,7 +65,8 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'Creá un <strong>menú</strong> (p. ej. "Principal") y tocalo.',
       'Adentro creá las <strong>categorías</strong> (Cafetería, Panadería…) y tocá una.',
-      'Agregá los <strong>productos</strong> con código, nombre y precio. Podés subir una foto y ajustarla con <strong>Ajustar foto</strong>.',
+      'Agregá los <strong>productos</strong> con nombre y precio. El código se arma solo. Podés subir una foto y ajustarla con <strong>Ajustar foto</strong>.',
+      'Para cambiar el <strong>nombre</strong> o el <strong>precio</strong> de un producto, tocá su nombre (o <strong>editar</strong>), cambialo y tocá <strong>Guardar</strong>. Para sacarlo del menú, <strong>🗑 Eliminar producto</strong> (o destildá "Mostrar en el menú" si sólo querés ocultarlo un tiempo).',
       'Si un producto tiene cantidad limitada, cargá la <strong>Cantidad disponible</strong> y desde cuánto avisar. Cuando se termina, el cliente lo ve como "No disponible".',
     ],
     tip: 'Usá el buscador para encontrar un producto por nombre o código.',
