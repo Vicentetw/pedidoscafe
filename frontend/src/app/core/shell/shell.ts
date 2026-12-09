@@ -102,6 +102,19 @@ interface NavItem {
           </div>
         </div>
       </div>
+    } @else if (readies()[0]; as r) {
+      <!-- Aviso de "listo" (R16): cocina o barra marcó listo algo de una mesa. -->
+      <div class="modal-scrim">
+        <div class="modal-card" role="alertdialog">
+          <p class="modal-icon">🍽️</p>
+          <h3>Mesa {{ r.tableCode }}: listo para llevar</h3>
+          @if (r.station) { <p class="muted">Lo preparó {{ r.station }}.</p> }
+          @if (readies().length > 1) { <p class="muted">Hay {{ readies().length - 1 }} más esperando.</p> }
+          <div class="modal-actions">
+            <button class="primary" (click)="dismissReady(r.ticketId)">👍 Ya lo llevo</button>
+          </div>
+        </div>
+      </div>
     } @else if (alerts.pending(); as n) {
       <div class="modal-scrim" (click)="dismissNewOrders()">
         <div class="modal-card" (click)="$event.stopPropagation()">
@@ -281,6 +294,10 @@ export class Shell implements OnDestroy {
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
   readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
+  // "Listo para llevar" (R16): tickets de mesa que la cocina marcó listos.
+  // Le llega a quien atiende el salón; si la mesa tiene mozo asignado, sólo
+  // a ese mozo. Se saca solo cuando el ticket se entrega o la mesa se cierra.
+  readonly readies = signal<{ ticketId: number; sessionId: number; tableCode: string; station: string | null }[]>([]);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
 
@@ -357,6 +374,16 @@ export class Shell implements OnDestroy {
         this.alerts.ring(`Mesa ${code} te llama`);
       } else if (e.event === 'waiter_call_cleared' || e.event === 'session_closed') {
         this.calls.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
+        if (e.event === 'session_closed') this.readies.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
+      } else if (e.event === 'ticket_ready' && this.currentUser.hasPermission('tables:view')) {
+        const d = e.data ?? {};
+        const me = this.profile()?.id;
+        if (d.waiterUserId && d.waiterUserId !== me) return; // la mesa tiene otro mozo
+        const code = d.tableCode ?? '?';
+        this.readies.update((l) => [...l.filter((x) => x.ticketId !== d.ticketId), { ticketId: d.ticketId, sessionId: d.sessionId, tableCode: code, station: d.station ?? null }]);
+        this.alerts.ring(`Mesa ${code}: listo para llevar`);
+      } else if (e.event === 'ticket_ready_cleared') {
+        this.dismissReady(e.data?.ticketId);
       }
     });
     // El sonido sólo puede sonar después de un primer toque en la página.
@@ -368,6 +395,7 @@ export class Shell implements OnDestroy {
   ngOnDestroy() {}
 
   dismissNewOrders() { this.alerts.dismiss(); }
+  dismissReady(ticketId: number) { this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   attendCall(sessionId: number) {
     this.dismissCall(sessionId);

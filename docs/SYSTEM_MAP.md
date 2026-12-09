@@ -527,6 +527,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
 - `/api/stream` filtra por permiso y sucursal asignada (R7, 2026-12-09).
+- Aviso de "listo" (R16): `kitchen.service advanceTicket` publica `ticket_ready` (ticket de mesa → READY: `ticketId, orderId, sessionId, tableCode, station, waiterUserId`) y `ticket_ready_cleared` (→ DELIVERED) en el tema `tables`. El shell muestra "🍽️ Mesa N: listo para llevar" con sonido a quien tiene `tables:view`; si la mesa tiene mozo asignado, sólo a ese. Se saca con "👍 Ya lo llevo", al entregarse o al cerrarse la mesa.
 
 **Eventos publicados:**
 - **tables:** session_opened, session_updated, session_closed, y desde 2026-12-07 waiter_called (`{sessionId, tableId, tableCode, by}`; el shell hace sonar y muestra "Mesa N te llama") y waiter_call_cleared.
@@ -663,7 +664,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 | R13 | Pedido duplicado por toques rápidos del comensal (dos borradores) | anotado, no reproducido |
 | R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
 | R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |
-| R16 | El mozo no se entera cuando la comida está lista (M1) | verificado (ningún aviso de "listo" en Salón ni en el shell) |
+| R16 | ~~El mozo no se entera cuando la comida está lista (M1)~~ **corregido 2026-12-09**: evento `ticket_ready` / `ticket_ready_cleared` (tema `tables`) y cartel en el shell. | verificado (ningún aviso de "listo" en Salón ni en el shell) |
 | R18 | **Mercado Pago es uno solo para todo el sistema** (`MP_ACCESS_TOKEN`): con dos empresas, los cobros online de ambas van a la misma cuenta | verificado 2026-12-09 (`mercadopago.provider.js`, `config.js`) |
 | R17 | ~~Menú: un código con mayúsculas se rechaza sin decir qué corregir~~ | **corregido 2026-12-09** (código automático, errores al lado del formulario) |
 

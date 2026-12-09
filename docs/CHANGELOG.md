@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — R16/M1: aviso de "listo" al mozo (rama `feat/ola1-ux`)
+- Antes: cuando cocina o barra marcaba "Listo", el mozo no se enteraba (ningún aviso en Salón ni en el shell).
+- Backend: `kitchen.service advanceTicket`, después de confirmar, publica en el tema `tables` `ticket_ready` (ticket de una mesa que pasó a LISTO; con mesa, estación y mozo asignado) y `ticket_ready_cleared` (al entregarlo). Por ticket: lo de la barra avisa aunque la cocina siga. Pedidos de mostrador, sin cambio (ya tienen su aviso).
+- Shell: cartel "🍽️ Mesa 7: listo para llevar · Lo preparó Barra · Hay N más esperando" con el mismo sonido y vibración que el llamado; un solo botón grande "👍 Ya lo llevo". Le llega a quien tiene `tables:view`; si la mesa tiene mozo asignado, sólo a ese mozo. Se saca solo si otro lo entrega o la mesa se cierra. El llamado del comensal tiene prioridad sobre este cartel.
+- Test nuevo `ticket-ready-alert.test.js` (fallaba antes). Suite 434/434. Captura del cartel en celular. Tutorial del Salón.
+
 ## 2026-12-09 — R12/T4: no más "Pide la cuenta" falso (rama `feat/ola1-ux`)
 - Antes: cambiar o cancelar un pedido de una mesa (sin ningún pago) la pasaba a `BILL_REQUESTED` y el Salón mostraba "Pide la cuenta" sin que nadie la pidiera.
 - `payments.service syncSessionStatus`: el paso por `BILL_REQUESTED` (que la máquina de estados necesita para llegar a Pago parcial / Saldada) se hace sólo cuando hay un pago. Sin pago, la mesa queda como estaba ("Sirviendo"). Pagos, sin cambios.

@@ -110,6 +110,24 @@ async function advanceTicket(tenantId, ticketId, req, actorId) {
     const [[o]] = await pool.query(`SELECT public_id FROM orders WHERE id = :id`, { id: out.orderId });
     publish({ tenantId, branchId: out.branchId, topic: 'session', event: 'order_status',
       data: { sessionId: s?.public_id, orderPublicId: o?.public_id, status: out.orderStatus } });
+    // Aviso al mozo (R16): un ticket de una mesa quedó LISTO para llevar.
+    // Por ticket (no por pedido): lo de la barra sale aunque la cocina siga.
+    // Al entregarlo, el aviso se saca solo de las otras pantallas.
+    if (out.ticketStatus === 'READY' || out.ticketStatus === 'DELIVERED') {
+      const [[t]] = await pool.query(
+        `SELECT tb.code AS table_code, ts.waiter_user_id, ks.name AS station
+           FROM table_sessions ts
+           JOIN tables tb ON tb.id = ts.table_id
+           LEFT JOIN kitchen_tickets kt ON kt.id = :ticketId
+           LEFT JOIN kitchen_stations ks ON ks.id = kt.station_id
+          WHERE ts.tenant_id = :tenantId AND ts.id = :sid`,
+        { tenantId, sid: out.sessionId, ticketId }
+      );
+      publish({ tenantId, branchId: out.branchId, topic: 'tables',
+        event: out.ticketStatus === 'READY' ? 'ticket_ready' : 'ticket_ready_cleared',
+        data: { ticketId, orderId: out.orderId, sessionId: out.sessionId, tableCode: t?.table_code ?? null,
+          station: t?.station ?? null, waiterUserId: t?.waiter_user_id ?? null } });
+    }
   }
   // Aviso (buzzer + digital, Fase 13) — DESPUÉS de que la transacción
   // confirmó; notifyOrderReady lee con su propia conexión y necesita ver el
