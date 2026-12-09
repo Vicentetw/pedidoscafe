@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — R5/A1: no se cancela entero un pedido con una parte ya servida (rama `feat/ola1-ux`)
+- Antes: el estado del pedido es el de su ticket MENOS avanzado; con un ticket ENTREGADO y otro en cola, el comensal cancelaba todo (200, mesa en $0).
+- `orders.service cancelOrder`: mira además el ticket MÁS avanzado (`furthestTicketRank`). Una parte lista o entregada → 409 `ORDER_PARTLY_SERVED` para todos ("quitá sólo lo que no se sirvió"), igual que ya pasaba con un pedido entero listo o entregado. Una parte en preparación → el comensal no puede y el personal necesita `orders:cancel_after_prep`, igual que con un pedido entero en preparación. Se vuelve a chequear con el pedido bloqueado.
+- Sin cambios: cancelar con todo en cola. Queda pendiente la otra mitad de A1: quitar o cambiar ítems de un ticket ya en preparación (anotado).
+- Test nuevo `order-cancel-partly-served.test.js` (4). Suite 420/420. Sin cambios de pantalla (el personal ya muestra el mensaje del servidor; el comensal no tiene botón de cancelar).
+
 ## 2026-12-09 — R4/T1: la mesa cobrada de más se puede cerrar (rama `feat/ola1-ux`)
 - Antes: cancelar o achicar un pedido ya cobrado dejaba `paid > total`; "Cerrar mesa" decía "queda un saldo pendiente", el cierre automático la salteaba y a las 3 h quedaba "colgada" (sólo salía con cierre forzado).
 - Ahora sólo traba lo que **falta** cobrar: `tables.service closeSession` (`paid < total` → 409 `SESSION_HAS_BALANCE`, igual que antes) y `tables.housekeeping hasBalance` (`paid < total`; antes `!==`). Lo cobrado de más no traba ni deja colgada la mesa.

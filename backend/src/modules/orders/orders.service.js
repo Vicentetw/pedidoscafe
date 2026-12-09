@@ -503,6 +503,18 @@ async function submitOrder(tenantId, orderId, actor) {
 }
 
 // ============================================================ cancelar
+const TICKET_RANK = { QUEUED: 0, PREPARING: 1, READY: 2, DELIVERED: 3 };
+// El ticket más avanzado del pedido (-1 si no tiene tickets).
+async function furthestTicketRank(tenantId, orderId, conn = pool) {
+  const [rows] = await conn.query('SELECT status FROM kitchen_tickets WHERE tenant_id = :tenantId AND order_id = :orderId', { tenantId, orderId });
+  return rows.reduce((m, r) => Math.max(m, TICKET_RANK[r.status] ?? -1), -1);
+}
+function assertNotPartlyServed(rank) {
+  if (rank >= TICKET_RANK.READY) {
+    throw new ConflictError('Una parte de este pedido ya está lista o entregada, así que no se puede cancelar entero. Si algo no se sirvió, quitá sólo eso.', { code: 'ORDER_PARTLY_SERVED' });
+  }
+}
+
 async function cancelOrder(tenantId, orderId, { reason } = {}, actor) {
   const order = await repo.findOrder(tenantId, orderId);
   if (!order) throw new NotFoundError('Ese pedido no existe.');
@@ -510,11 +522,17 @@ async function cancelOrder(tenantId, orderId, { reason } = {}, actor) {
   if (['READY', 'DELIVERED'].includes(order.status)) {
     throw new ConflictError('El pedido ya está listo o entregado; no se puede cancelar.');
   }
+  // R5/A1 (2026-12-09): el estado del pedido es el de su ticket MENOS
+  // avanzado, así que un pedido con una parte ya servida figuraba "en cola".
+  // Para cancelar se mira el ticket MÁS avanzado (mismas reglas de siempre).
+  const furthest = await furthestTicketRank(tenantId, orderId);
+  assertNotPartlyServed(furthest);
+  const effPreparing = order.status === 'PREPARING' || furthest >= TICKET_RANK.PREPARING;
 
-  if (actor.kind === 'guest' && !GUEST_CANCELLABLE.has(order.status)) {
+  if (actor.kind === 'guest' && (!GUEST_CANCELLABLE.has(order.status) || effPreparing)) {
     throw new ForbiddenError('El pedido ya está en preparación. Pedile al personal que lo cancele.');
   }
-  if (actor.kind === 'staff' && order.status === 'PREPARING' && !actor.canCancelAfterPrep) {
+  if (actor.kind === 'staff' && effPreparing && !actor.canCancelAfterPrep) {
     throw new ForbiddenError('Cancelar un pedido en preparación requiere el permiso "orders:cancel_after_prep".', { details: { permission: 'orders:cancel_after_prep' } });
   }
   // Pedido ya cobrado (falla 5): cancelarlo NO devuelve dinero (las
@@ -531,6 +549,8 @@ async function cancelOrder(tenantId, orderId, { reason } = {}, actor) {
   await withTransaction(async (conn) => {
     const fresh = await repo.lockOrder(tenantId, orderId, conn);
     if (TERMINAL.has(fresh.status)) return;
+    // Re-chequeo con el pedido bloqueado: cocina pudo avanzar un ticket recién.
+    assertNotPartlyServed(await furthestTicketRank(tenantId, orderId, conn));
     const wasConfirmed = ['CONFIRMED', 'QUEUED', 'PREPARING'].includes(fresh.status);
     if (wasConfirmed) {
       await repo.recordEvent(tenantId, orderId, fresh.status, 'CANCEL_REQUESTED', { actorKind: actor.kind, actorId: actor.actorId, reason }, conn);
