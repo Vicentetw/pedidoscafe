@@ -1,6 +1,6 @@
 # Mapa completo del sistema
 
-> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado contra el código el 2026-12-05 (commit `97d1fd8`).
+> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado contra el código el 2026-12-08 (commit `6202e8c`). El análisis de estado, riesgos y prioridades está en §15.
 > El estado del trabajo en curso está en `AGENT_HANDOFF.md`; los bugs conocidos, en `KNOWN_ISSUES.md`.
 > **Regla:** quien cambie una ruta, tabla, setting, job, evento, permiso o pantalla actualiza la sección correspondiente de este archivo **en el mismo commit**. Ver §14.
 
@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                63 archivos node:test, 341 tests; helpers/ y support/fake-firebase.js
+│   └── test/                71 archivos node:test, 387 tests; helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -155,6 +155,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - GET `/users` [staff:view];
   - POST `/users` [staff:manage]: crea el usuario en Firebase con contraseña aleatoria y devuelve un link para que elija la suya;
   - PATCH `/users/:id` [staff:manage].
+    Con `displayName`: botón "Cambiar nombre" (desde 2026-12-08). El propio, siempre; el de otro, sólo si uno tiene todos sus permisos (`assertOutranksUser`). Es el nombre que sale en "Cobró" y "Mozo".
   - **Reglas anti-escalada** (`platform/grantGuard.js`, desde 2026-12-03): sólo se asigna un rol si quien lo asigna tiene todos sus permisos (el superadmin queda libre); `platform_superadmin` nunca se asigna desde una empresa; nadie cambia sus propios roles ni se da de baja; no se modifica (roles o alta/baja) a alguien con permisos que uno no tiene; los roles propios no se crean ni editan con permisos que uno no tiene.
 - `roles`: GET `/roles/permissions`, GET `/roles` [staff:view]; POST, PATCH, DELETE `/roles` [staff:manage].
 - `settings`: GET `/settings?branchId=` [settings:view]; PUT `/settings/:key?branchId=` [settings:manage], sólo con las claves de §10.
@@ -179,8 +180,6 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
-  - (Personal) `PATCH /api/platform/users/:id` con `displayName`: botón "Cambiar nombre" desde 2026-12-08; a otro sólo si uno no tiene menos permisos (`assertOutranksUser`).
-  - (Pagos) `GET /api/payments` trae `created_by_name` desde 2026-12-07 (columna "Cobró" en Caja).
   - Mozo de la mesa (`waiter_user_id`): lo pone abrir desde Salón o `PUT /sessions/:id/waiter`; desde 2026-12-07, si está vacío lo toma el primero del personal que carga un pedido de la mesa, toca "Ya voy" o la cambia de mesa. `GET /sessions/open` trae `waiter_name`.
   - POST `/sessions/:id/waiter-call/clear` [tables:view] (desde 2026-12-07): "Ya voy", apaga el llamado 🙋 de esa mesa. `GET /sessions/open` trae `waiter_call` (`{at, by}` o null) en cada mesa.
   - POST `/sessions/:id/move` `{tableId}` [tables:open_session]: "Cambiar de mesa". La cuenta entera pasa a una mesa **libre de la misma sucursal** (`table_sessions.table_id`; pedidos, pagos y personas cuelgan de la sesión y no se tocan). La mesa vieja queda FREE y su QR abre una cuenta nueva. Ocupada → 409 `TABLE_OCCUPIED`; cerrada → 409 `SESSION_CLOSED`. Auditado (`move`), evento `TableSessionMoved`. Los pases de los comensales siguen sirviendo; `GET /api/session/` devuelve `table` (mesa actual) y las invitaciones entran por la mesa actual de la cuenta.
@@ -212,7 +211,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 
 ### payments — `/api/payments`, `/api/session/payments`, `/webhooks/mercadopago`
 - **Staff:**
-  - GET `/`, `/:id`;
+  - GET `/`, `/:id`; la lista trae `created_by_name` (desde 2026-12-07; columna "Cobró" en Caja);
   - GET `/reconciliation` [payments:view]: conciliación y mesas colgadas;
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
@@ -253,7 +252,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 
 ## 6. Base de datos
 
-MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 15 migraciones y unas 66 tablas; el detalle está en `DATABASE_SCHEMA.md`.
+MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 15 migraciones y unas 70 tablas; el detalle está en `DATABASE_SCHEMA.md`.
 
 | Migración | Tablas |
 |---|---|
@@ -554,7 +553,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 63 archivos y 341 tests, todos verdes al 2026-12-03. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 71 archivos y 387 tests, todos verdes al 2026-12-08. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;
@@ -582,5 +581,116 @@ Al terminar cualquier cambio, en el mismo commit:
 7. **Cambio de flujo o de máquina de estados:** §7 y `BUSINESS_LOGIC.md`.
 8. Actualizar la línea "verificado contra el código" del encabezado con la fecha y el commit.
 9. Además, como siempre: `CHANGELOG.md`, `KNOWN_ISSUES.md` y `AGENT_HANDOFF.md`.
+10. **§15 (análisis):** si el cambio corrige o crea un riesgo de §15.3, marcarlo o agregarlo ahí. Rehacer el análisis completo cada tanto, cifras de §15.1 incluidas.
 
 Si algo de este mapa no coincide con el código, **manda el código**: corregí el mapa y dejalo anotado en el CHANGELOG.
+
+---
+
+## 15. Análisis del sistema (2026-12-08, commit `6202e8c`)
+
+Foto del estado del sistema: qué tamaño tiene, qué está sólido, qué riesgos quedan y en qué orden conviene atacarlos. Cada riesgo dice cómo se verificó:
+- **verificado** = mirado en el código ese día;
+- **reproducido** = probado con un test;
+- **anotado** = viene de `KNOWN_ISSUES.md` y no se volvió a probar.
+
+El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-05.md`.
+
+### 15.1 Tamaño
+
+| Qué | Cuánto |
+|---|---|
+| Backend (`backend/src`) | ~10 800 líneas JS; 14 módulos; ~149 rutas |
+| Frontend (`frontend/src/app`) | ~8 600 líneas TS; 21 pantallas con ruta, todas con tutorial |
+| Base | 15 migraciones, ~70 tablas |
+| Tests | 71 archivos, **387/387** con `test-local.sh` (2026-12-08). Frontend: **0 tests automáticos** |
+| Dependencias backend | 11 directas (express, mysql2, zod, firebase-admin, jsonwebtoken, helmet, cors, express-rate-limit, geoip-lite, ulid, dotenv) |
+| Archivos más grandes | `orders.service.js` 678, `tables.service.js` 628, `payments.service.js` 615, `client/table-session.ts` 592, `client/order-panel.ts` 560 |
+| Historia | 82 commits en `main`; producción en Render + Firebase, **todavía sin clientes reales** |
+
+### 15.2 Qué está sólido
+
+- **Aislamiento multiempresa:** `tenant_id` sale siempre de la identidad (staff) o del JWT firmado (comensal), nunca del body, y hay tests de aislamiento entre empresas y entre mesas (también del canal en vivo).
+- **Dinero:**
+  - todo en centavos;
+  - el precio lo calcula el servidor;
+  - transacciones con orden de locks fijo (sesión → pedido → stock);
+  - el webhook de MP es idempotente y vuelve a consultar el pago;
+  - lo pagado nunca supera el total, y el excedente queda como devolución pendiente.
+- **Máquinas de estado explícitas** para mesa, pedido y pago (`*.stateMachine.js`).
+- **Permisos** con un catálogo único y reglas anti-escalada (`grantGuard.js`), probadas.
+- **Tests seguros:** `test-local.sh` aborta si la base no es la descartable y bloquea la red.
+- **Tiempo real:** un solo canal SSE por pestaña, con refresco de respaldo cada 30 s.
+- **Uso:**
+  - cada rol entra a su pantalla;
+  - los textos están en castellano;
+  - toda pantalla tiene tutorial;
+  - el comensal pide sin escribir, manda el pedido en un paso, llama al mozo y puede agrandar la letra.
+- **Trazabilidad:** quién cobró y qué mozo atendió se ven en pantalla. El resto (eventos de pedido, caja, `audit_log`) queda guardado.
+
+### 15.3 Riesgos, por gravedad
+
+**A. Antes de usarlo con clientes reales**
+
+| # | Riesgo | Estado |
+|---|---|---|
+| R1 | **Base de 10 MB:** alcanza para unos 900 pedidos. Cuando se llena, no se pueden crear pedidos | anotado (medido 2026-11) |
+| R2 | **Render free se duerme a los 15 min:** el primer cliente espera varios segundos; mientras duerme no corren los jobs (cierre de mesas, reservas vencidas); cada reinicio borra los llamados al mozo pendientes | anotado; verificado (`waiterCalls.js` en memoria) |
+| R3 | **T2 — un pago de MP pendiente nunca vence:** no hay job que lo pase a EXPIRED, y esa mesa no se cierra sola nunca | verificado (ningún código pone EXPIRED) |
+| R4 | **T1 — mesa cobrada de más no cierra:** cancelar un pedido ya cobrado deja `paid > total`; sólo sale con cierre forzado | reproducido 2026-12-04 |
+| R5 | **A1 — un pedido con dos tickets se puede cancelar** aunque uno ya se entregó | reproducido 2026-12-04 |
+| R6 | **`SESSION_TOKEN_TTL_HOURS=2` en `render.yaml`** contra 6 h del código: el pase del comensal vence a las 2 h, y el código anota que 2 h causaba personas duplicadas. Verificar el valor real en Render | verificado (`render.yaml` dice "2") |
+
+**B. Seguridad y permisos**
+
+| # | Riesgo | Estado |
+|---|---|---|
+| R7 | `/api/stream` no pide un permiso puntual: cualquier usuario de la empresa ve los eventos de pagos y de todas las sucursales | verificado (`routerRegistry.js`) |
+| R8 | `POST /analytics/rollup/recompute` escribe con un permiso de lectura (`reports:view_sales`) | verificado |
+| R9 | **`settingsRepo.get` lee al revés** (gana la empresa sobre la sucursal). Lo usan **3 claves**: `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`. Con un valor propio de sucursal y otro de empresa, manda el de empresa. Además, `orders.reservation_ttl_minutes` se lee sin sucursal: un valor de sucursal se ignora | verificado; **la extensión a 4 claves es nueva** |
+| R10 | Un comensal puede quitar a otros, agregar personas sin límite y tomar otra identidad con "Sí, soy yo". Quitar a alguien no lo veta: puede volver a escanear | anotado |
+| R11 | Sin lock: `forceCloseSession`, `completeOrder`, `cash.addMovement`, `advanceTicket` | anotado |
+
+**C. Fallas de flujo (molestan, no pierden plata)**
+
+| # | Riesgo | Estado |
+|---|---|---|
+| R12 | **T4 — "Pide la cuenta" falso:** cualquier cambio de pago o pedido sube la mesa a BILL_REQUESTED | verificado (`payments.service.js` `syncSessionStatus`) |
+| R13 | Pedido duplicado por toques rápidos del comensal (dos borradores) | anotado, no reproducido |
+| R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
+| R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |
+| R16 | El mozo no se entera cuando la comida está lista (M1) | verificado (ningún aviso de "listo" en Salón ni en el shell) |
+
+**D. Deuda técnica**
+
+- **Frontend sin tests:** hoy se prueba sólo compilando y con capturas a mano. Es lo más frágil cuando se cambia una pantalla.
+- **Servicios grandes:** `orders`, `tables` y `payments` rondan las 650 líneas cada uno. Funcionan y tienen tests; no partirlos sin pedido.
+- **Lógica duplicada:** el ruteo a cocina está en `submitOrder` y en `routeItemsToKitchen`; hay que corregir las dos copias.
+- **Outbox sin lectores:** `domain_events` se escribe y nadie lo lee (`bus.js` no tiene suscriptores). Es la tabla que más crece (R1).
+- **Configuraciones que se guardan y nadie lee:** `tips.*`, `loyalty.points_*`, `alcohol.min_age`, `cancellation.free_window_minutes`, `currency`.
+- **23 ventanas del navegador** (`prompt`/`confirm`/`alert`): problema G5 de la auditoría.
+- **Proveedores sin implementar a propósito:** AFIP (falta CUIT y certificado) y buzzers por radio.
+- **Devoluciones congeladas** por decisión del dueño: el refund de MP llama a la red con la transacción abierta.
+
+### 15.4 Lo que falta de producto
+
+| Tema | Qué falta |
+|---|---|
+| Personas mayores (comensal) | Botón "Agregar" grande; lo más pedido primero; fotos grandes y menos texto |
+| Salón / mozo | M1 aviso de "listo"; M2 mesas por urgencia; M3 cobrar dentro de la mesa; M4 una sola forma de agregar; M5 "Cobrar" al cerrar con saldo; aclaraciones y extras al cargar |
+| Mesas | El mozo habilita la mesa; plano de mesas; Juntar mesas; reconocer el celular que vuelve |
+| Mostrador y caja | X1 menú con categorías y buscador; X3 tarjeta/transferencia; pedidos de mesa a la vista (hoy sólo en Mesas, Cocina y Caja) |
+| Cocina | K2 recordar la estación; K3 deshacer |
+| Quién hizo qué | Resumen por persona en Analítica; quién cambió cada pedido |
+| Avisos | Push al celular (FCM) con la app cerrada |
+| Clientes | Registro del comensal, cupones al pagar, premios por visitas (la base `crm`/`loyalty`/`promotions` ya existe) |
+| General | G4 (dos "Mesas"), G5 (ventanas del navegador), G6 (errores lejos del botón), C3 (dos botones para mandar), C5 (reintentar al unirse); manual de uso |
+
+### 15.5 Orden recomendado
+
+1. **Infraestructura antes de abrir al público (R1, R2, R6):** subir de plan la base y Render, y revisar el TTL en Render. No es código: es decisión y costo del dueño.
+2. **Dinero que traba (R3, R4, R5):** vencer los pagos de MP pendientes, cerrar la mesa cobrada de más y bloquear la cancelación de lo ya entregado. Uno por vez, con un test que falle primero.
+3. **Permisos (R7, R8, R9):** cortos y con poco riesgo de romper algo; R9 afecta configuraciones que ya están en uso.
+4. **Flujo del salón (R12, R16, M3):** el "Pide la cuenta" falso y el aviso de "listo".
+5. **Producto en el orden del dueño:** personas mayores → mesas → reconocer el celular → resto de la Ola 1 → manual → clientes y cupones.
+6. **Tests de frontend:** sumar al menos pruebas de los flujos del comensal (entrar, pedir, mandar, pagar) antes de seguir cambiando esas pantallas.

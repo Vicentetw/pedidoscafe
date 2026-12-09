@@ -1,5 +1,7 @@
 # Problemas conocidos
 
+Resumen priorizado de todo lo abierto (riesgos R1–R16 y orden recomendado): `SYSTEM_MAP.md` §15 (2026-12-08).
+
 Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el 2026-10-30; "Código" = visto al leer, no reproducido.
 
 ## Plan de corrección
@@ -94,7 +96,7 @@ Auditoría de uso completa (2026-12-05), con hallazgos por actor y plan por olas
 - Un mozo con `staff.mozo_can_charge` no tiene `cash:view`: no ve las cajas; con una sola abierta funciona, con varias no puede elegir.
 
 ## Vistos durante la falla 8 (no corregidos)
-- `settings.repository.get()` devuelve el valor de EMPRESA aunque la sucursal tenga uno propio (orden invertido). `getAll()` está bien. El código nuevo usa `getAll`.
+- `settings.repository.get()` devuelve el valor de EMPRESA aunque la sucursal tenga uno propio (orden invertido). `getAll()` está bien. **Verificado 2026-12-08: lo siguen usando `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`** (un valor de sucursal no pisa al de empresa), y `orders.reservation_ttl_minutes` se lee sin sucursal. Riesgo R9 de `SYSTEM_MAP.md` §15.
 - 2026-11-10: con Docker apagado y el archivo de entorno de prueba borrado, una corrida de test arrancó con el `.env` real (MySQL local de 3307) y se cortó; pudo dejar filas del tenant de prueba 998915 en esa base local. Por eso existe `scripts/test-local.sh`.
 
 ## No cambiar sin decisión explícita

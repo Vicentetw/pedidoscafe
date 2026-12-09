@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-08 — análisis completo del sistema (sólo documentación)
+- `SYSTEM_MAP.md` §15 nuevo: tamaño, qué está sólido, riesgos por gravedad (R1–R16, cada uno con cómo se verificó), deuda técnica, lo que falta de producto y orden recomendado. §14 suma mantener §15.
+- Mapa corregido: encabezado al commit `6202e8c`, cifras de tests (71 archivos, 387) y tablas (~70); las líneas de "Cambiar nombre" y "Cobró" pasan de la sección de mesas a las de usuarios y pagos.
+- Hallazgo nuevo (sin corregir): `settingsRepo.get` (precedencia invertida) lo usan 3 claves en producción (`tables.invite_minutes`, `orders.allow_individual_payment`, `staff.mozo_can_charge`), y `orders.reservation_ttl_minutes` ignora el valor de sucursal. Suite 387/387 (sin cambios de código). "Cambiar nombre" publicado (main 6202e8c + Firebase).
+
 ## 2026-12-08 — cambiar el nombre del personal (rama `feat/ola1-ux`)
 - Personal (Usuarios y roles): botón **Cambiar nombre** en cada persona (el nombre sale en "Cobró" y "Mozo"). Usa el `PATCH /api/platform/users/:id` que ya existía con `displayName`.
 - **Servidor:** cambiarle el nombre a OTRO ahora exige no tener menos permisos que esa persona (mismo control que roles y baja); el propio, siempre. Antes el servidor lo permitía sin ese control (ninguna pantalla lo usaba). Tests en `users-role-escalation.test.js` (2). Suite 387/387.
