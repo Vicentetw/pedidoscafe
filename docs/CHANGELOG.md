@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — R4/T1: la mesa cobrada de más se puede cerrar (rama `feat/ola1-ux`)
+- Antes: cancelar o achicar un pedido ya cobrado dejaba `paid > total`; "Cerrar mesa" decía "queda un saldo pendiente", el cierre automático la salteaba y a las 3 h quedaba "colgada" (sólo salía con cierre forzado).
+- Ahora sólo traba lo que **falta** cobrar: `tables.service closeSession` (`paid < total` → 409 `SESSION_HAS_BALANCE`, igual que antes) y `tables.housekeeping hasBalance` (`paid < total`; antes `!==`). Lo cobrado de más no traba ni deja colgada la mesa.
+- Conciliación (`GET /api/payments/reconciliation`) suma `overpaidSessions` (mesas con `paid > total`, abiertas o cerradas, con su mesa). Caja → Conciliación: "Mesas cobradas de más (revisar)" con "Mesa N · $ X de más". **Nada se devuelve solo** (devoluciones congeladas).
+- Test nuevo `tables-overpaid-close.test.js` (4, reproduce T1). Suite 416/416. Caja sólo compilada (sin captura). Tutorial de Caja.
+
 ## 2026-12-09 — R3/T2: el pago de Mercado Pago a medias vence (rama `feat/ola1-ux`)
 - Antes: un pago de MP en PENDING (el cliente abrió el link y no pagó) no vencía nunca, y su mesa no se cerraba sola (`payments_in_flight`).
 - Job nuevo `jobs/expireMpPayments.js` (cada 5 min, arrancado en `server.js`) → `payments.service expireStaleMpPayments`: pasado `payments.mp_pending_expire_minutes` (setting nuevo por sucursal, **default 30**, 5–1440) consulta a MP **fuera de la transacción** (`findPaymentByExternalReference`): aprobado o rechazado → se aplica igual que el webhook (`applyMpPaymentUpdate`); en proceso → se deja; nada → `EXPIRED` (CREATED → `CANCELLED`), auditado `auto_expire`; MP no responde → se reintenta. Después, `notifySession`.

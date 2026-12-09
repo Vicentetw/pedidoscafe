@@ -56,6 +56,9 @@ const STATUS_LABEL: Record<string, string> = {
             <li>Mesas cerradas por la fuerza con saldo: {{ rec.forceClosedWithBalance.length }}</li>
             <li>Devoluciones pendientes: {{ rec.pendingRefunds.length }}</li>
             <li title="Se cancelaron después de cobrarlos: el dinero sigue cobrado. Revisá cada caso con el cliente.">Pedidos cancelados ya cobrados (revisar): {{ rec.cancelledPaidOrders?.length ?? 0 }}</li>
+            <li title="Se cobró más de lo que quedó en la cuenta (cancelaron o quitaron algo ya pagado). La mesa se puede cerrar; revisá con el cliente si hay que devolver la diferencia.">Mesas cobradas de más (revisar): {{ rec.overpaidSessions?.length ?? 0 }}
+              @for (m of rec.overpaidSessions ?? []; track m.id) { <span class="badge badge-warning">Mesa {{ m.table_code }} · $ {{ overpaid(m) }} de más</span> }
+            </li>
             <li title="Mesas con saldo sin cobrar y sin movimiento hace rato. No se cierran solas: cobralas, cerralas o marcalas como ocupadas desde Mesas.">Mesas con cuenta colgada: {{ rec.staleSessions?.length ?? 0 }}
               @for (m of rec.staleSessions ?? []; track m.id) { <span class="badge badge-danger">Mesa {{ m.table_code }}</span> }
             </li>
@@ -286,6 +289,7 @@ export class PaymentsPage implements OnInit {
 
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
   /** Quién cobró: la persona del personal, o "el cliente" si pagó online desde su celular. */
+  overpaid(m: { paid_amount: string; total_amount: string }) { return (Number(m.paid_amount) - Number(m.total_amount)).toFixed(2); }
   whoCharged(p: Payment) { return p.created_by_name || (p.provider === 'MERCADOPAGO' ? 'El cliente (online)' : '—'); }
 
   showHistory() {

@@ -302,7 +302,7 @@ Pasos:
 3. Si la mesa quedó colgada, responde `SESSION_STALE`.
 
 Reglas:
-- Una mesa sólo se cierra saldada (`paid == total`, con la fila bloqueada); si no, hay que forzar el cierre.
+- Una mesa sólo se cierra si no falta cobrar (`paid >= total`, con la fila bloqueada; desde 2026-12-09 lo cobrado de más no traba y aparece en Conciliación); si falta, hay que cobrar o forzar el cierre.
 - Una mesa terminal rechaza escrituras de pedidos.
 
 ### 7.2 Pedido (orders)
@@ -641,7 +641,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 | R1 | **Base de 10 MB:** alcanza para unos 900 pedidos. Cuando se llena, no se pueden crear pedidos | anotado (medido 2026-11) |
 | R2 | **Render free se duerme a los 15 min:** el primer cliente espera varios segundos; mientras duerme no corren los jobs (cierre de mesas, reservas vencidas); cada reinicio borra los llamados al mozo pendientes | anotado; verificado (`waiterCalls.js` en memoria) |
 | R3 | ~~**T2 — un pago de MP pendiente nunca vence:**~~ **corregido 2026-12-09** (job `expireMpPayments`). no hay job que lo pase a EXPIRED, y esa mesa no se cierra sola nunca | verificado (ningún código pone EXPIRED) |
-| R4 | **T1 — mesa cobrada de más no cierra:** cancelar un pedido ya cobrado deja `paid > total`; sólo sale con cierre forzado | reproducido 2026-12-04 |
+| R4 | ~~**T1 — mesa cobrada de más no cierra:**~~ **corregido 2026-12-09** (sólo traba lo que falta cobrar; Conciliación `overpaidSessions`). cancelar un pedido ya cobrado deja `paid > total`; sólo sale con cierre forzado | reproducido 2026-12-04 |
 | R5 | **A1 — un pedido con dos tickets se puede cancelar** aunque uno ya se entregó | reproducido 2026-12-04 |
 | R6 | **`SESSION_TOKEN_TTL_HOURS=2` en `render.yaml`** contra 6 h del código: el pase del comensal vence a las 2 h, y el código anota que 2 h causaba personas duplicadas. Verificar el valor real en Render | verificado (`render.yaml` dice "2") |
 

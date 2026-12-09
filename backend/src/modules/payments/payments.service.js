@@ -614,7 +614,7 @@ async function refundPayment(tenantId, paymentId, input, actor) {
 // quedaron PENDING sin resolver, pedidos de mostrador entregados sin
 // cobrar, mesas cerradas por la fuerza con saldo, y excedentes sin devolver.
 async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {}) {
-  const [staleRes, unpaidRes, forceClosedRes, refundsRes, cancelledPaidRes] = await Promise.all([
+  const [staleRes, unpaidRes, forceClosedRes, refundsRes, cancelledPaidRes, overpaidRes] = await Promise.all([
     pool.query(
       `SELECT id, public_id, kind, amount, currency, created_at FROM payments
         WHERE tenant_id = :tenantId AND branch_id = :branchId AND status = 'PENDING'
@@ -652,6 +652,15 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
         ORDER BY cancelled_at DESC LIMIT 100`,
       { tenantId, branchId }
     ),
+    // Mesas cobradas de MÁS (cancelaron o quitaron algo ya pagado; R4/T1,
+    // 2026-12-09): la mesa se puede cerrar, pero la diferencia queda acá.
+    pool.query(
+      `SELECT s.id, s.public_id, s.status, s.total_amount, s.paid_amount, s.currency, s.closed_at, s.opened_at, t.code AS table_code
+         FROM table_sessions s JOIN tables t ON t.id = s.table_id AND t.tenant_id = s.tenant_id
+        WHERE s.tenant_id = :tenantId AND s.branch_id = :branchId AND s.paid_amount > s.total_amount
+        ORDER BY COALESCE(s.closed_at, s.opened_at) DESC LIMIT 100`,
+      { tenantId, branchId }
+    ),
   ]);
   return {
     stalePending: staleRes[0],
@@ -659,6 +668,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
     forceClosedWithBalance: forceClosedRes[0],
     pendingRefunds: refundsRes[0],
     cancelledPaidOrders: cancelledPaidRes[0],
+    overpaidSessions: overpaidRes[0],
     // Mesas con saldo y sin actividad ("colgadas", falla 8 parte 2A).
     staleSessions: await require('../tables/tables.service').listStaleSessions(tenantId, branchId),
   };

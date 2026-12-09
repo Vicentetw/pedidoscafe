@@ -56,8 +56,11 @@ function inactiveSinceDayClose(idleMinutes, policy, tz, now) {
   return idleMinutes > minutesSinceDayClose(tz, policy.dayCloseHour, now);
 }
 
+// "Con saldo" = falta cobrar. Lo cobrado de MÁS (paid > total: cancelaron o
+// quitaron algo ya pagado) no traba la mesa ni la deja colgada (R4/T1,
+// 2026-12-09); la diferencia se ve en Conciliación ("mesas cobradas de más").
 function hasBalance(s) {
-  return Number(s.paid_amount) !== Number(s.total_amount);
+  return Number(s.paid_amount) < Number(s.total_amount);
 }
 
 // "Colgada": tiene saldo y nadie la tocó en `staleHours` (o desde el cierre del día).

@@ -100,7 +100,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Cobrá toda la mesa, a cada persona por separado, o dividí en partes iguales. Si te entregan de más, el sistema te calcula el vuelto.',
       'En la lista de pagos, la columna <strong>Cobró</strong> dice quién cobró cada uno (o "El cliente (online)" si pagó desde su celular).',
       'Cada cobro en efectivo se suma a la caja abierta; al cerrarla, el sistema compara lo contado con lo esperado.',
-      'En <strong>Historial de pagos</strong> ves todos los cobros; en <strong>Conciliación</strong>, los pagos pendientes y las devoluciones a revisar.',
+      'En <strong>Historial de pagos</strong> ves todos los cobros; en <strong>Conciliación</strong>, los pagos pendientes, las devoluciones a revisar y las <strong>mesas cobradas de más</strong> (cancelaron algo ya pagado: la mesa se cierra igual, y ahí ves cuánto hay que revisar con el cliente).',
     ],
     tip: 'Los pedidos de mostrador se cobran desde Mostrador, no desde acá.',
   },

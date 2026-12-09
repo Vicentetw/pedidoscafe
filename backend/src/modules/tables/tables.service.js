@@ -209,7 +209,9 @@ async function closeSession(tenantId, sessionId, req) {
     const cur = await repo.lockSession(tenantId, sessionId, conn);
     if (!cur) throw new NotFoundError('Esa sesión no existe.');
     if (TERMINAL.has(cur.status)) return null;
-    if (Number(cur.paid_amount) !== Number(cur.total_amount)) {
+    // Sólo traba lo que FALTA cobrar. Lo cobrado de más (cancelaron o quitaron
+    // algo ya pagado, R4/T1 2026-12-09) no traba la mesa: queda en Conciliación.
+    if (Number(cur.paid_amount) < Number(cur.total_amount)) {
       throw new DomainError('No se puede cerrar la mesa: queda un saldo pendiente. Usá "cierre forzado" si corresponde.', {
         status: 409, code: 'SESSION_HAS_BALANCE',
         details: { total: cur.total_amount, paid: cur.paid_amount },
