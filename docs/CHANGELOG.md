@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — códigos: únicos entre los activos; el de un borrado se puede reusar (rama `feat/ola1-ux`)
+- Pedido del dueño: "como lo hacen otros sistemas". El borrado sigue siendo **lógico** (`deleted_at`, la fila y su historial quedan), pero el código de un menú, categoría o producto borrado se puede volver a usar.
+- `catalog.repository`: `takenCodes` mira sólo activos; `freeDeletedCode` pasa el código de la fila borrada a `código~id` (`~` nunca es válido en un código) justo antes de crear o cambiar a ese código, así el UNIQUE de la base no choca. Sin migración: también libera los borrados que ya existen en producción, la primera vez que alguien reusa su código. Pedidos, promociones y analítica usan `product_id`, no el código.
+- Arreglo previo encontrado: `menus.code` es VARCHAR(40) pero el esquema aceptaba 48 → un código de menú de 41–48 letras daba error de base. Ahora 422 claro, y el código automático de menú se corta a 36 (deja lugar a "-2").
+- Ingredientes sin cambio (no hay forma de borrarlos todavía). Tutorial del Menú. Tests en `catalog-auto-code.test.js` (2 ajustados a la regla nueva, 1 nuevo). Suite 421/421.
+
 ## 2026-12-09 — R5/A1: no se cancela entero un pedido con una parte ya servida (rama `feat/ola1-ux`)
 - Antes: el estado del pedido es el de su ticket MENOS avanzado; con un ticket ENTREGADO y otro en cola, el comensal cancelaba todo (200, mesa en $0).
 - `orders.service cancelOrder`: mira además el ticket MÁS avanzado (`furthestTicketRank`). Una parte lista o entregada → 409 `ORDER_PARTLY_SERVED` para todos ("quitá sólo lo que no se sirvió"), igual que ya pasaba con un pedido entero listo o entregado. Una parte en preparación → el comensal no puede y el personal necesita `orders:cancel_after_prep`, igual que con un pedido entero en preparación. Se vuelve a chequear con el pedido bloqueado.

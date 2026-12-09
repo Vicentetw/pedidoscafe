@@ -14,21 +14,25 @@ async function listMenus(tenantId) {
   return repo.listMenus(tenantId);
 }
 // Código escrito a mano ya usado (también por uno borrado: el UNIQUE de la base lo cuenta).
+// Códigos únicos entre los ACTIVOS; el de uno borrado se puede reusar (2026-12-09).
 const TAKEN_MSG = {
   menu: 'Ya existe un menú con ese código para ese alcance.',
   category: 'Ya existe una categoría con ese código en ese menú.',
-  product: 'Ya hay otro producto con ese código (o lo usó uno que se borró). Elegí otro.',
+  product: 'Ya hay otro producto con ese código. Elegí otro.',
 };
 async function assertCodeFree(tenantId, kind, code, scope) {
   if ((await repo.takenCodes(tenantId, kind, code, scope)).has(code)) {
     throw new ConflictError(TAKEN_MSG[kind], { code: 'CODE_TAKEN' });
   }
+  await repo.freeDeletedCode(tenantId, kind, code, scope);
 }
 
 async function autoCode(tenantId, kind, input, scope, fallback) {
   if (input.code) { await assertCodeFree(tenantId, kind, input.code, scope); return; }
-  const base = slugify(input.name, fallback);
+  // El menú guarda hasta 40 caracteres: se deja lugar para el "-2", "-3"…
+  const base = slugify(input.name, fallback).slice(0, kind === 'menu' ? 36 : 40).replace(/-+$/, '') || fallback;
   input.code = firstFree(base, await repo.takenCodes(tenantId, kind, base, scope));
+  await repo.freeDeletedCode(tenantId, kind, input.code, scope);
 }
 
 async function createMenu(tenantId, input, req) {

@@ -130,16 +130,30 @@ async function findProduct(tenantId, id, conn = pool) {
   );
   return row || null;
 }
-// Códigos ya usados que empiezan con `base` (incluye borrados: el UNIQUE los cuenta).
+// Códigos ACTIVOS que empiezan con `base`. Desde 2026-12-09 el código de un
+// borrado se puede reusar (como otros sistemas): ver freeDeletedCode.
+const CODE_TABLES = {
+  menu: { table: 'menus', scope: 'branch_scope = COALESCE(:branchId, 0)', max: 40 },
+  category: { table: 'menu_categories', scope: 'menu_id = :menuId', max: 48 },
+  product: { table: 'products', scope: '1 = 1', max: 48 },
+};
 async function takenCodes(tenantId, kind, base, scope = {}, conn = pool) {
   const like = `${base}-%`;
-  const sql = {
-    menu: `SELECT code FROM menus WHERE tenant_id = :tenantId AND branch_scope = COALESCE(:branchId, 0) AND (code = :base OR code LIKE :like)`,
-    category: `SELECT code FROM menu_categories WHERE tenant_id = :tenantId AND menu_id = :menuId AND (code = :base OR code LIKE :like)`,
-    product: `SELECT code FROM products WHERE tenant_id = :tenantId AND (code = :base OR code LIKE :like)`,
-  }[kind];
+  const t = CODE_TABLES[kind];
+  const sql = `SELECT code FROM ${t.table} WHERE tenant_id = :tenantId AND ${t.scope} AND deleted_at IS NULL AND (code = :base OR code LIKE :like)`;
   const [rows] = await conn.query(sql, { tenantId, base, like, branchId: scope.branchId ?? null, menuId: scope.menuId ?? null });
   return new Set(rows.map((r) => r.code));
+}
+// Borrado lógico: la fila borrada queda (historial), pero si alguien vuelve a
+// usar su código, el de la borrada pasa a `código~id` para liberar el UNIQUE.
+// `~` nunca está en un código válido, así que no choca con nada.
+async function freeDeletedCode(tenantId, kind, code, scope = {}, conn = pool) {
+  const t = CODE_TABLES[kind];
+  await conn.query(
+    `UPDATE ${t.table} SET code = CONCAT(LEFT(code, ${t.max} - 1 - CHAR_LENGTH(id)), '~', id)
+      WHERE tenant_id = :tenantId AND ${t.scope} AND deleted_at IS NOT NULL AND code = :code`,
+    { tenantId, code, branchId: scope.branchId ?? null, menuId: scope.menuId ?? null }
+  );
 }
 async function findProductByCode(tenantId, code, conn = pool) {
   const [[row]] = await conn.query(
@@ -461,7 +475,7 @@ module.exports = {
   buildPublicMenu,
   listMenus, findMenu, findMenuByCode, createMenu, updateMenu, softDeleteMenu,
   listCategories, findCategory, findCategoryByCode, createCategory, updateCategory, softDeleteCategory, categoryHasProducts,
-  takenCodes,
+  takenCodes, freeDeletedCode,
   listProducts, findProduct, findProductByCode, createProduct, updateProduct, updateProductBasePrice, softDeleteProduct,
   decrementStock, restoreStock, findStockInfo,
   upsertBranchOverride, listBranchOverrides,

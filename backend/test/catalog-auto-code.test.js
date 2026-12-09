@@ -89,7 +89,7 @@ test('código escrito con símbolos: 422 que dice qué corregir', { skip: SKIP }
   assert.match(body.details.map((d) => d.message).join(' '), /minúsculas/);
 });
 
-test('producto sin código; borrado y vuelto a crear con el mismo nombre no choca', { skip: SKIP }, async () => {
+test('producto sin código; borrado y vuelto a crear con el mismo nombre reusa el código (como otros sistemas, 2026-12-09)', { skip: SKIP }, async () => {
   const a = await req('POST', '/api/catalog/products', adminH, { categoryId: catId, name: 'Café con Leche', basePrice: 1500 });
   assert.equal(a.status, 201);
   const p = await a.json();
@@ -97,7 +97,12 @@ test('producto sin código; borrado y vuelto a crear con el mismo nombre no choc
   assert.equal((await req('DELETE', `/api/catalog/products/${p.id}`, adminH)).status, 204);
   const b = await req('POST', '/api/catalog/products', adminH, { categoryId: catId, name: 'Café con Leche', basePrice: 1600 });
   assert.equal(b.status, 201);
-  assert.equal((await b.json()).code, 'cafe-con-leche-2');
+  const nb = await b.json();
+  assert.equal(nb.code, 'cafe-con-leche', 'el código del borrado queda libre');
+  // el borrado sigue en la base (borrado lógico), con el código liberado
+  const [[old]] = await db.query('SELECT code, deleted_at FROM products WHERE id = ?', [p.id]);
+  assert.ok(old.deleted_at);
+  assert.notEqual(old.code, 'cafe-con-leche');
 });
 
 test('editar producto: nombre y precio; borrarlo lo saca de la lista; el mozo no puede', { skip: SKIP }, async () => {
@@ -116,7 +121,7 @@ test('editar producto: nombre y precio; borrarlo lo saca de la lista; el mozo no
 
 // 5.4 (2026-12-09): el código también se puede escribir y cambiar a mano
 // (empresas que ya tienen sus códigos).
-test('editar el código del producto: en minúsculas, único (también contra borrados), sin tocar otra empresa', { skip: SKIP }, async () => {
+test('editar el código del producto: en minúsculas, único entre los activos; el de uno borrado se puede reusar', { skip: SKIP }, async () => {
   const a = await (await req('POST', '/api/catalog/products', adminH, { categoryId: catId, code: 'A-100', name: 'Alfajor', basePrice: 700 })).json();
   assert.equal(a.code, 'a-100');
   const b = await (await req('POST', '/api/catalog/products', adminH, { categoryId: catId, name: 'Budín', basePrice: 900 })).json();
@@ -125,14 +130,26 @@ test('editar el código del producto: en minúsculas, único (también contra bo
   assert.equal((await ok.json()).code, 'b-200');
   // el mismo código que otro producto: 409
   assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' })).status, 409);
-  // el código de uno borrado tampoco (la base no lo deja)
+  // borrado el que lo tenía, el código queda libre
   assert.equal((await req('DELETE', `/api/catalog/products/${a.id}`, adminH)).status, 204);
-  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' })).status, 409);
+  const reuse = await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' });
+  assert.equal(reuse.status, 200);
+  assert.equal((await reuse.json()).code, 'a-100');
   // poner el mismo que ya tiene no es error
-  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'b-200' })).status, 200);
+  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' })).status, 200);
   // símbolos: 422 que dice qué corregir
   const bad = await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'b 200!' });
   assert.equal(bad.status, 422);
   // el mozo no puede
   assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, mozoH, { code: 'zz' })).status, 403);
+});
+
+test('categoría borrada: su código se puede volver a usar; un código de menú de más de 40 letras da 422 claro', { skip: SKIP }, async () => {
+  const c1 = await (await req('POST', '/api/catalog/categories', adminH, { menuId, code: 'postres', name: 'Postres' })).json();
+  assert.equal((await req('DELETE', `/api/catalog/categories/${c1.id}`, adminH)).status, 204);
+  const c2 = await req('POST', '/api/catalog/categories', adminH, { menuId, code: 'postres', name: 'Postres nuevos' });
+  assert.equal(c2.status, 201);
+  assert.equal((await c2.json()).code, 'postres');
+  const long = await req('POST', '/api/catalog/menus', adminH, { code: 'a'.repeat(45), name: 'Largo' });
+  assert.equal(long.status, 422);
 });

@@ -16,7 +16,7 @@ const moneyDelta = z.coerce.number().min(-99999999).max(99999999).multipleOf(0.0
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM.');
 
 const createMenu = z.object({
-  code: optCode,
+  code: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), code.refine((c) => c.length <= 40, 'El código del menú puede tener hasta 40 caracteres.').optional()),
   name: z.string().trim().min(2).max(160),
   branchId: z.coerce.number().int().positive().nullable().optional(),
   status: z.enum(['active', 'archived']).default('active'),
