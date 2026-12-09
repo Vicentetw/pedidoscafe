@@ -17,7 +17,9 @@ let srv;
 let veH;
 let admH;
 let branchId;
-const today = new Date().toISOString().slice(0, 10);
+// Día LOCAL argentino: Analítica corta los días a la hora de la sucursal.
+const arDay = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
+const today = arDay(Date.now());
 
 before(async () => {
   if (!RUN) return;

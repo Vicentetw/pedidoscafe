@@ -4,7 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe, FechaPipe } from '../../core/labels';
+import { EsPipe, FechaPipe, pesos } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Register { id: number; code: string; name: string; }
@@ -21,12 +21,8 @@ interface SessionDetail {
 }
 type Panel = { kind: 'new' } | { kind: 'open'; reg: Register } | { kind: 'move'; type: 'DEPOSIT' | 'PAYOUT' | 'ADJUST' } | { kind: 'close'; step: 'count' | 'confirm' } | null;
 
-const PESOS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-/** "$ 12.300" — los montos de la caja, siempre con signo de pesos y puntos de miles. */
-export function pesos(v: string | number | null | undefined): string {
-  const n = Number(v ?? 0);
-  return PESOS.format(Number.isFinite(n) ? n : 0);
-}
+// "$ 12.300": vive en core/labels (lo comparten Cajas y Analítica).
+export { pesos };
 
 const REASONS: Record<'DEPOSIT' | 'PAYOUT' | 'ADJUST', string[]> = {
   PAYOUT: ['Pago a proveedor', 'Retiro del dueño', 'Gastos del local', 'Depósito en el banco'],

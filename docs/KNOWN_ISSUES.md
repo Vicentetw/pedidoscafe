@@ -60,6 +60,18 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
   - **Paso 1 hecho y publicado 2026-12-09** (ver CHANGELOG). Pasos 2 y 3 pendientes.
   - Propuesta en 3 pasos: (1) **pantalla clara**: tarjetas grandes por caja (Abierta/Cerrada, desde cuándo, quién, saldo), paneles en vez de `prompt`, montos con $, código automático, motivo obligatorio, confirmación al cerrar con "Sobran $X" / "Faltan $X" en color; (2) **cierre completo**: informe del turno por medio de pago y quién hizo cada movimiento, cierre a ciegas configurable, contador de billetes opcional, compartir/imprimir; (3) **historial** de cajas cerradas con filtro por fecha (endpoint nuevo de sólo lectura, sin migración).
 
+**8b. Reportes (hecho 2026-12-09, sin publicar)** — límites conocidos, anotados por los revisores:
+- Propinas por mozo: segundo paso (leer `payments.tip_amount`; `orders.tip_total` siempre vale 0).
+- Mozo y mesa salen del estado actual de la sesión: si cambió de mesa o de mozo, todo va al último. La categoría es la actual del producto (si se mueve de categoría, la historia se reclasifica; ver 5.7).
+- Zonas con horario de verano: un solo desfase por consulta; un período que cruza el cambio queda corrido una hora (Argentina no tiene).
+- La zona horaria de la sucursal no se valida al cargarla; si es inválida, Analítica usa la de Argentina y deja un aviso en el log.
+- Totales y filas del reporte son dos consultas: si entra un cobro justo en el medio pueden diferir por ese pedido.
+- La API REST no limita a un usuario a su sucursal asignada (`default_branch_id` sólo se respeta en el canal en vivo): preexistente, para todas las rutas. Decisión aparte.
+- `assignWaiter` acepta un usuario de otra empresa (preexistente; el reporte ya no muestra su nombre, Salón sí).
+- No hay índice `orders(tenant_id, branch_id, created_at)`: con el volumen actual no importa; si crece, migración.
+- El frontend no tiene corredor de pruebas: CSV y atajos de fecha se verificaron en el navegador de prueba. Para probarlos con `node --test` habría que pasarlos a un archivo sin Angular.
+- Que `window.Capacitor` exista dentro de la app de Android no se probó en el teléfono.
+
 **9. Quién hizo qué**
 - 9.1 Resumen por persona en Analítica (ventas, propinas, cobros) · quién cambió cada pedido.
 

@@ -143,9 +143,12 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-analitica': {
     title: '¿Qué muestra Analítica?',
     steps: [
-      'Elegí las fechas (desde / hasta) y, si tenés más de una, la sucursal.',
-      'Arriba ves las ventas (bruto y neto), descuentos, devoluciones, cantidad de pedidos, ticket promedio, clientes y minutos de preparación.',
-      '<strong>Top productos</strong>: lo que más se vende. <strong>Por día</strong>: cómo fueron las ventas cada día.',
+      'Tocá el período: <strong>Hoy</strong>, <strong>Ayer</strong>, <strong>Esta semana</strong>, <strong>Este mes</strong> o <strong>Mes pasado</strong>. Para otras fechas, <strong>Elegir fechas</strong>. Si tenés más de una sucursal, elegila arriba.',
+      'Arriba ves lo vendido, la cantidad de pedidos, el ticket promedio, descuentos, devoluciones, clientes y minutos de preparación.',
+      'En <strong>Reporte de ventas</strong> tocá cómo querés verlas: por <strong>Productos</strong>, <strong>Categorías</strong>, <strong>Mozos</strong>, <strong>Mesas</strong>, <strong>Horarios</strong>, <strong>Días de la semana</strong> o <strong>Cada día</strong>. El % dice cuánto representa cada fila.',
+      '<strong>📥 Bajar para Excel</strong> guarda la tabla en un archivo que abre Excel. <strong>🖨️ Imprimir / Guardar PDF</strong> abre la impresión: para PDF elegí "Guardar como PDF". Se hace desde la computadora.',
+      'Cuenta como venta el pedido <strong>cobrado y no cancelado</strong>, en el día y la hora del local. Puede no coincidir con el cierre de caja: la caja cuenta el efectivo que entró, y lo cobrado y después cancelado se revisa en <strong>Conciliación</strong>.',
+      'Por producto y por categoría los importes son sin descontar promociones; el total de abajo ya las resta.',
     ],
   },
   'admin-comprobantes': {

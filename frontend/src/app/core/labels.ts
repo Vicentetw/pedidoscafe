@@ -1,5 +1,12 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
+const PESOS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** "$ 12.300" — montos siempre con signo de pesos y puntos de miles (Cajas, Analítica). */
+export function pesos(v: string | number | null | undefined): string {
+  const n = Number(v ?? 0);
+  return PESOS.format(Number.isFinite(n) ? n : 0);
+}
+
 // Textos en castellano para los códigos internos del sistema (auditoría G3).
 // Un solo lugar: si el backend suma un código nuevo, se agrega acá. Lo que
 // no está en el diccionario se muestra tal cual, para no esconder datos.

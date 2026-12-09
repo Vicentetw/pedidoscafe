@@ -16,3 +16,17 @@ Contrastá la documentación con el código y `git status`/`git log` antes de co
 - Sin refactors no pedidos. Todo comportamiento existente es contrato.
 - Toda pantalla lleva tutorial: al crear o cambiar una, actualizá su texto en `frontend/src/app/core/help/tutorials.ts` en el mismo cambio.
 - Al terminar: actualizar `docs/CHANGELOG.md`, `docs/KNOWN_ISSUES.md`, `docs/AGENT_HANDOFF.md` y la sección que corresponda de `docs/SYSTEM_MAP.md` (ver su §14). Si cambia algo del despliegue, también `DEPLOY.md`.
+
+## Reglas permanentes
+- No tocar el motor de dinero (totales, cobros, propinas, caja, reembolsos, stock) sin autorización expresa. Reembolsos congelados.
+- Sin migraciones ni cambios en datos reales sin autorización.
+- Sin commit, publicación ni despliegue sin el "sí" expreso del dueño.
+- Nunca borrar ni desactivar pruebas para que un cambio pase.
+- Antes de cada cambio: listar archivos, APIs, tablas y módulos afectados.
+- Separar hechos comprobados de hipótesis.
+- Toda auditoría informa: hallazgo, severidad, evidencia y recomendación.
+
+## Agentes (.claude/agents/)
+- arquitecto (antes de cambiar), auditor y seguridad (después de cambiar), qa (pruebas).
+- Auditor y seguridad son independientes de quien programa: se les pasa solo el cambio, no las conclusiones.
+- Ningún agente auditor modifica archivos.

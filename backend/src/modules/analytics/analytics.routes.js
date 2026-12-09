@@ -18,6 +18,10 @@ router.get('/top-products', requirePermission('reports:view_sales'), asyncHandle
   res.json({ data: await svc.topProducts(req.tenantId, s.topProductsQuery.parse(req.query)) })));
 router.get('/daily', requirePermission('reports:view_sales'), asyncHandler(async (req, res) =>
   res.json({ data: await svc.dailySeries(req.tenantId, s.dateRange.parse(req.query)) })));
+// Reporte agrupado para la pantalla "Reportes" (sólo lectura; el CSV y el
+// PDF se arman en el navegador con estas mismas filas).
+router.get('/report', requirePermission('reports:view_sales'), asyncHandler(async (req, res) =>
+  res.json(await svc.salesReport(req.tenantId, s.reportQuery.parse(req.query)))));
 
 router.post('/rollup/recompute', requirePermission('reports:view_sales'), requirePermission('settings:manage'), asyncHandler(async (req, res) =>
   res.json(await svc.recomputeRollup(req.tenantId, s.dateRange.parse(req.body)))));

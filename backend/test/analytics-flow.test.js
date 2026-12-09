@@ -16,8 +16,10 @@ const analyticsSvc = require('../src/modules/analytics/analytics.service');
 const T = 998500;
 let ctx = {};
 const staff = { kind: 'staff', actorId: null, req: {} };
-const today = new Date().toISOString().slice(0, 10);
-const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+// Día LOCAL argentino: Analítica corta los días a la hora de la sucursal.
+const arDay = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
+const today = arDay(Date.now());
+const yesterday = arDay(Date.now() - 86400000);
 
 async function paidOrder({ qty = 1, customerId = null, promoCode = null, backdateTo = null } = {}) {
   const o = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER', customerId }, staff);

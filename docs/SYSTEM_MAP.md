@@ -245,8 +245,10 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 ### analytics, devices, health
 - `/api/analytics`:
   - sales-summary, top-products, daily y rollup/daily [reports:view_sales];
-  - `POST /rollup/recompute` pide `reports:view_sales` y `settings:manage` (escribe);
-  - venta = pagado y no cancelado.
+  - `GET /report?by=product|category|waiter|table|hour|weekday|day` [reports:view_sales]: reporte agrupado de la pantalla, hasta un año; CSV y PDF se arman en el navegador;
+  - `POST /rollup/recompute` pide `reports:view_sales` y `settings:manage` (escribe; borra el rango antes de recalcular);
+  - venta = pagado y no cancelado;
+  - días cortados a la hora de la sucursal (`branches.timezone`; `analytics.service localRange`), sin depender de la zona de la sesión MySQL. Mozo y mesa son los de la sesión al momento de consultar (si cambió de mesa, va a la última); la categoría es la actual del producto.
 - `/api/devices`: buzzers, impresoras y pantallas [devices:*]. Proveedor `buzzerRadio`: **no implementado**; tira un error claro y documenta qué falta para integrarlo.
 - `/health`, `/health/db`.
 

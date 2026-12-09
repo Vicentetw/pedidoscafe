@@ -294,3 +294,15 @@ th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: 
    no pasar el presupuesto de estilos del shell. */
 .nav-section { margin: 14px 10px 4px; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .alerts-btn { margin: 10px 0 0; width: 100%; font-size: .88rem; background: var(--warning-soft); border-color: transparent; color: var(--text); }
+
+/* Imprimir / Guardar PDF (Reportes de Analítica, 2026-12-09): sólo el
+   contenido de la pantalla, en blanco y negro aunque esté el tema oscuro.
+   Cada pantalla esconde lo suyo con .no-print. */
+@media print {
+  :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --border: #bbb; --border-strong: #888; }
+  html, body { background: #fff !important; color: #000 !important; font-size: 12pt; }
+  .topbar, .side, .modal-scrim, app-screen-help, .no-print { display: none !important; }
+  .layout { display: block !important; }
+  main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  .card { box-shadow: none !important; border: none !important; }
+}

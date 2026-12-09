@@ -14,7 +14,9 @@ const TA = 998510;
 const TB = 998511;
 let ctx = {};
 const staff = { kind: 'staff', actorId: null, req: {} };
-const today = new Date().toISOString().slice(0, 10);
+// Día LOCAL argentino: Analítica corta los días a la hora de la sucursal.
+const arDay = (ms) => new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
+const today = arDay(Date.now());
 
 async function seed(tid, label, price) {
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [tid, `An ${label}`, `an-iso-${label.toLowerCase()}`]);
