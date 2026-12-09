@@ -175,7 +175,7 @@ async function updateProduct(tenantId, id, patch, actor, conn = pool) {
   const map = {
     categoryId: 'category_id', name: 'name', description: 'description', currency: 'currency',
     imageUrl: 'image_url', prepMinutes: 'prep_minutes', sortOrder: 'sort_order',
-    stockQty: 'stock_qty', stockMin: 'stock_min',
+    stockQty: 'stock_qty', stockMin: 'stock_min', code: 'code',
   };
   for (const [k, col] of Object.entries(map)) if (patch[k] !== undefined) { f.push(`${col} = :${k}`); p[k] = patch[k]; }
   if (patch.requiresAgeVerification !== undefined) { f.push('requires_age_verification = :ageVer'); p.ageVer = patch.requiresAgeVerification ? 1 : 0; }

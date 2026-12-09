@@ -4,6 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { thumbUrl } from '../../core/image-utils';
 import { PhotoCropper } from './photo-cropper';
+import { ProductNewSheet } from './product-new-sheet';
 import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
@@ -17,7 +18,7 @@ interface Product {
 
 @Component({
   selector: 'app-catalog-page',
-  imports: [ScreenHelp, FormsModule, PhotoCropper],
+  imports: [ScreenHelp, FormsModule, PhotoCropper, ProductNewSheet],
   template: `
     <div class="page-head"><h1>Menú</h1><app-screen-help id="admin-menu" /></div>
     @if (error() && !errWhere()) { <p class="err">{{ error() }}</p> }
@@ -37,6 +38,10 @@ interface Product {
           <input placeholder="Nombre del menú" [(ngModel)]="newMenuName" />
           <button class="primary" (click)="addMenu()">Agregar menú</button>
         </div>
+        <details class="more">
+          <summary>Más opciones</summary>
+          <input placeholder="Código (opcional)" [(ngModel)]="newMenuCode" autocapitalize="off" autocomplete="off" />
+        </details>
         @if (errWhere() === 'menu') { <p class="err">{{ error() }}</p> }
       }
     </div>
@@ -44,19 +49,26 @@ interface Product {
     @if (selMenu()) {
       <div class="card">
         <h3>Categorías de "{{ selMenu()!.name }}"</h3>
-        <ul>
-          @for (c of categories(); track c.id) {
-            <li>
-              <button class="link" [class.sel]="c.id === selCat()?.id" (click)="pickCat(c)">{{ c.name }}</button>
-              <span class="muted">({{ c.code }})</span>
-            </li>
-          } @empty { <li class="muted">Sin categorías.</li> }
-        </ul>
+        <!-- Categorías como botones: la elegida se ve marcada (antes sólo negrita: parecía que
+             una categoría recién creada ya tenía los productos de la de al lado). -->
+        @if (categories().length) {
+          <div class="cat-chips" role="group" aria-label="Categorías">
+            @for (c of categories(); track c.id) {
+              <button type="button" class="cat-chip" [class.on]="c.id === selCat()?.id" [attr.aria-pressed]="c.id === selCat()?.id" (click)="pickCat(c)">{{ c.name }}</button>
+            }
+          </div>
+        } @else {
+          <p class="muted">Todavía no hay categorías. Creá la primera abajo (por ejemplo, "Cafetería").</p>
+        }
         @if (canManage()) {
           <div class="row">
             <input placeholder="Nombre de la categoría" [(ngModel)]="newCatName" />
             <button class="primary" (click)="addCat()">Agregar categoría</button>
           </div>
+          <details class="more">
+            <summary>Más opciones</summary>
+            <input placeholder="Código (opcional)" [(ngModel)]="newCatCode" autocapitalize="off" autocomplete="off" />
+          </details>
           @if (errWhere() === 'cat') { <p class="err">{{ error() }}</p> }
         }
       </div>
@@ -65,7 +77,17 @@ interface Product {
     @if (selCat()) {
       <div class="card">
         <h3>Productos de "{{ selCat()!.name }}"</h3>
-        <input class="search" placeholder="🔎 Buscar por nombre o código…" [(ngModel)]="search" />
+        @if (canManage()) {
+          <button class="primary add-prod" (click)="creating.set(true)">+ Agregar producto</button>
+          @if (errWhere() === 'prod') { <p class="err">{{ error() }}</p> }
+          @if (notice()) { <p class="ok" role="status">{{ notice() }}</p> }
+        }
+        @if (productsOfCat().length) {
+          <input class="search" placeholder="🔎 Buscar por nombre o código…" [(ngModel)]="search" />
+        }
+        @if (!filteredProducts().length) {
+          <p class="muted empty">{{ search ? 'Ningún producto coincide con la búsqueda.' : 'Todavía no hay productos en «' + selCat()!.name + '».' + (canManage() ? ' Tocá + Agregar producto.' : '') }}</p>
+        } @else {
         <table style="width:100%; border-collapse:collapse;">
           <thead><tr><th class="col-code">Código</th><th>Nombre</th><th>Precio</th><th>Estado</th><th class="col-stock">Stock</th><th></th></tr></thead>
           <tbody>
@@ -103,6 +125,7 @@ interface Product {
                   <td colspan="6">
                     <div class="edit-form">
                       <label class="grow">Nombre <input [(ngModel)]="edName" /></label>
+                      <label>Código <input [(ngModel)]="edCode" autocapitalize="off" autocomplete="off" style="width:150px" /></label>
                       @if (canPrice()) {
                         <label>Precio $ <input type="number" min="0" step="0.01" [(ngModel)]="edPrice" style="width:110px" /></label>
                       }
@@ -116,6 +139,9 @@ interface Product {
                       }
                       <button class="primary" [disabled]="savingEdit()" (click)="saveEdit(p)">Guardar</button>
                     </div>
+                    @if (edCode.trim().toLowerCase() !== p.code) {
+                      <p class="muted small warn">Cambiar el código: hacelo con el local cerrado. Quien tenga el menú abierto en ese momento va a tener que recargarlo.</p>
+                    }
                     @if (errWhere() === 'edit') { <p class="err">{{ error() }}</p> }
                     <div class="photo-edit">
                       @if (p.image_url) {
@@ -147,18 +173,16 @@ interface Product {
                   </td>
                 </tr>
               }
-            } @empty { <tr><td colspan="6" class="muted">Sin productos{{ search ? ' que coincidan.' : '.' }}</td></tr> }
+            }
           </tbody>
         </table>
-        @if (canManage()) {
-          <div class="row">
-            <input placeholder="Nombre del producto" [(ngModel)]="npName" />
-            <input placeholder="Precio" type="number" [(ngModel)]="npPrice" style="max-width:120px" />
-            <button class="primary" (click)="addProduct()">Agregar producto</button>
-          </div>
-          @if (errWhere() === 'prod') { <p class="err">{{ error() }}</p> }
         }
       </div>
+    }
+
+    @if (creating() && selCat()) {
+      <app-product-new-sheet [categories]="categories()" [defaultCategoryId]="selCat()!.id"
+        (created)="onCreated($event)" (close)="creating.set(false)" />
     }
 
     @if (cropping(); as c) {
@@ -176,6 +200,7 @@ interface Product {
     .edit-row td { padding: 10px; background: var(--surface-2); }
     .edit-form { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: .88rem; }
     .edit-form label { display: flex; align-items: center; gap: 6px; }
+    .edit-form input[type=checkbox] { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; }
     .pname { display: inline-flex; align-items: center; gap: 8px; text-align: left; }
     button.link.pname { color: inherit; text-decoration: underline dotted; min-height: 44px; }
     .pthumb { width: 40px; height: 30px; border-radius: 6px; object-fit: cover; background: var(--surface-2); }
@@ -188,6 +213,15 @@ interface Product {
     button.link.danger { color: var(--danger); }
     .small { font-size: .8rem; }
     .err { color: var(--danger); font-weight: 600; margin: 8px 0 0; }
+    .ok { color: var(--success); font-weight: 600; margin: 8px 0 0; }
+    .cat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+    .cat-chip { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 2px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 1rem; }
+    .cat-chip.on { border-color: var(--primary); background: var(--primary); color: var(--primary-contrast); font-weight: 700; }
+    .more { margin-top: 8px; }
+    .more summary { cursor: pointer; color: var(--muted); min-height: 32px; }
+    .more input { max-width: 200px; margin-top: 6px; }
+    .add-prod { min-height: 48px; margin: 0 10px 12px 0; }
+    .warn { margin: 8px 0 0; }
     .edit-form + .edit-form { margin-top: 10px; }
     .edit-form .grow input { min-width: 220px; }
     .del-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
@@ -196,7 +230,7 @@ interface Product {
        entra en la pantalla aunque la tabla sea más ancha. */
     @media (max-width: 640px) {
       .col-code, .col-stock { display: none; }
-      .edit-form, .photo-edit, .del-row { max-width: calc(100vw - 72px); }
+      .edit-form, .photo-edit, .del-row, .edit-row .warn, .edit-row .err, .edit-row .small { max-width: calc(100vw - 72px); white-space: normal; }
       .edit-form .grow input { min-width: 0; width: 100%; }
       .edit-form .grow { flex: 1 1 100%; }
     }
@@ -231,15 +265,17 @@ export class CatalogPage implements OnInit {
   readonly savingEdit = signal(false);
   readonly confirmDelId = signal<number | null>(null);
   edName = '';
+  edCode = '';
   edPrice: number | null = null;
   edIsActive = true;
   edTrackStock = false;
   edStockQty: number | null = null;
   edStockMin: number | null = null;
 
-  newMenuName = '';
-  newCatName = '';
-  npName = ''; npPrice: number | null = null;
+  newMenuName = ''; newMenuCode = '';
+  newCatName = ''; newCatCode = '';
+  readonly creating = signal(false);
+  readonly notice = signal('');
 
   toggleEdit(p: Product) {
     if (this.editingId() === p.id) { this.editingId.set(null); return; }
@@ -247,6 +283,7 @@ export class CatalogPage implements OnInit {
     this.confirmDelId.set(null);
     this.clearError();
     this.edName = p.name;
+    this.edCode = p.code;
     this.edPrice = Number(p.base_price);
     this.edIsActive = p.is_active;
     this.edTrackStock = p.track_stock;
@@ -261,6 +298,8 @@ export class CatalogPage implements OnInit {
     if (priceChanged && !(Number(this.edPrice) >= 0)) { this.fail(null, 'El precio no puede ser negativo.', 'edit'); return; }
     this.savingEdit.set(true);
     const body: any = { name, isActive: this.edIsActive, trackStock: this.edTrackStock };
+    const code = this.edCode.trim().toLowerCase();
+    if (code && code !== p.code) body.code = code;
     if (this.edTrackStock) { body.stockQty = this.edStockQty ?? 0; body.stockMin = this.edStockMin; }
     const done = () => { this.savingEdit.set(false); this.editingId.set(null); this.pickCat(this.selCat()!); };
     const failed = (e: any) => { this.savingEdit.set(false); this.fail(e, 'No se pudo guardar.', 'edit'); };
@@ -352,20 +391,32 @@ export class CatalogPage implements OnInit {
   };
   private clearError() { this.error.set(''); this.errWhere.set(''); }
 
-  loadMenus() {
+  /** `selectId`: el menú que queda elegido (p. ej. el recién creado); si no, el primero. */
+  loadMenus(selectId?: number) {
     this.api.get<{ data: Menu[] }>('/api/catalog/menus').subscribe({
-      next: (r) => { this.menus.set(r.data); if (r.data[0]) this.pickMenu(r.data[0]); },
+      next: (r) => {
+        this.menus.set(r.data);
+        const m = r.data.find((x) => x.id === selectId) ?? r.data[0];
+        if (m) this.pickMenu(m);
+      },
       error: (e) => this.fail(e, 'No se pudieron cargar los menús.'),
     });
   }
-  pickMenu(m: Menu) {
-    this.selMenu.set(m); this.selCat.set(null); this.products.set([]);
+  /** `selectCatId`: la categoría que queda elegida (p. ej. la recién creada); si no, la primera. */
+  pickMenu(m: Menu, selectCatId?: number) {
+    this.selMenu.set(m); this.selCat.set(null); this.products.set([]); this.notice.set('');
     this.api.get<{ data: Category[] }>(`/api/catalog/menus/${m.id}/categories`).subscribe({
-      next: (r) => { this.categories.set(r.data); if (r.data[0]) this.pickCat(r.data[0]); },
+      next: (r) => {
+        if (this.selMenu()?.id !== m.id) return; // llegó tarde: ya se eligió otro menú
+        this.categories.set(r.data);
+        const c = r.data.find((x) => x.id === selectCatId) ?? r.data[0];
+        if (c) this.pickCat(c);
+      },
       error: (e) => this.fail(e, 'No se pudieron cargar las categorías.'),
     });
   }
   pickCat(c: Category) {
+    if (this.selCat()?.id !== c.id) { this.search = ''; this.editingId.set(null); }
     this.selCat.set(c);
     this.api.get<{ data: Product[] }>(`/api/catalog/products?categoryId=${c.id}`).subscribe({
       next: (r) => this.products.set(r.data),
@@ -375,30 +426,31 @@ export class CatalogPage implements OnInit {
   addMenu() {
     this.clearError();
     if (this.newMenuName.trim().length < 2) { this.fail(null, 'Escribí el nombre del menú (al menos 2 letras).', 'menu'); return; }
-    this.api.post<Menu>('/api/catalog/menus', { name: this.newMenuName.trim() }).subscribe({
-      next: () => { this.newMenuName = ''; this.loadMenus(); },
+    const body: any = { name: this.newMenuName.trim() };
+    if (this.newMenuCode.trim()) body.code = this.newMenuCode.trim();
+    this.api.post<Menu>('/api/catalog/menus', body).subscribe({
+      next: (m) => { this.newMenuName = this.newMenuCode = ''; this.loadMenus(m?.id); },
       error: (e) => this.fail(e, 'No se pudo crear el menú.', 'menu'),
     });
   }
   addCat() {
     this.clearError();
     if (this.newCatName.trim().length < 2) { this.fail(null, 'Escribí el nombre de la categoría (al menos 2 letras).', 'cat'); return; }
-    this.api.post<Category>('/api/catalog/categories', {
-      menuId: this.selMenu()!.id, name: this.newCatName.trim(),
-    }).subscribe({
-      next: () => { this.newCatName = ''; this.pickMenu(this.selMenu()!); },
+    const body: any = { menuId: this.selMenu()!.id, name: this.newCatName.trim() };
+    if (this.newCatCode.trim()) body.code = this.newCatCode.trim();
+    this.api.post<Category>('/api/catalog/categories', body).subscribe({
+      // Queda elegida la categoría NUEVA (antes volvía a la primera y parecía tener sus productos).
+      next: (c) => { this.newCatName = this.newCatCode = ''; this.pickMenu(this.selMenu()!, c?.id); },
       error: (e) => this.fail(e, 'No se pudo crear la categoría.', 'cat'),
     });
   }
-  addProduct() {
+  onCreated(e: { product: Product; photoError: string | null }) {
+    this.creating.set(false);
     this.clearError();
-    if (this.npName.trim().length < 2) { this.fail(null, 'Escribí el nombre del producto (al menos 2 letras).', 'prod'); return; }
-    if (this.npPrice == null || !(Number(this.npPrice) >= 0)) { this.fail(null, 'Poné el precio del producto.', 'prod'); return; }
-    this.api.post<Product>('/api/catalog/products', {
-      categoryId: this.selCat()!.id, name: this.npName.trim(), basePrice: this.npPrice,
-    }).subscribe({
-      next: () => { this.npName = ''; this.npPrice = null; this.pickCat(this.selCat()!); },
-      error: (e) => this.fail(e, 'No se pudo crear el producto.', 'prod'),
-    });
+    const cat = this.categories().find((c) => c.id === e.product.category_id) ?? this.selCat()!;
+    this.pickCat(cat);
+    if (e.photoError) this.fail(null, `"${e.product.name}" se creó, pero la foto no se pudo subir (${e.photoError}). Probá de nuevo desde editar.`, 'prod');
+    else this.notice.set(`✓ "${e.product.name}" agregado.`);
   }
+
 }

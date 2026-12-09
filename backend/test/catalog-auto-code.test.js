@@ -113,3 +113,26 @@ test('editar producto: nombre y precio; borrarlo lo saca de la lista; el mozo no
   const list = await (await req('GET', `/api/catalog/products?categoryId=${catId}`, adminH)).json();
   assert.ok(!list.data.some((x) => x.id === p.id));
 });
+
+// 5.4 (2026-12-09): el código también se puede escribir y cambiar a mano
+// (empresas que ya tienen sus códigos).
+test('editar el código del producto: en minúsculas, único (también contra borrados), sin tocar otra empresa', { skip: SKIP }, async () => {
+  const a = await (await req('POST', '/api/catalog/products', adminH, { categoryId: catId, code: 'A-100', name: 'Alfajor', basePrice: 700 })).json();
+  assert.equal(a.code, 'a-100');
+  const b = await (await req('POST', '/api/catalog/products', adminH, { categoryId: catId, name: 'Budín', basePrice: 900 })).json();
+  const ok = await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'B-200' });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).code, 'b-200');
+  // el mismo código que otro producto: 409
+  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' })).status, 409);
+  // el código de uno borrado tampoco (la base no lo deja)
+  assert.equal((await req('DELETE', `/api/catalog/products/${a.id}`, adminH)).status, 204);
+  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'a-100' })).status, 409);
+  // poner el mismo que ya tiene no es error
+  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'b-200' })).status, 200);
+  // símbolos: 422 que dice qué corregir
+  const bad = await req('PATCH', `/api/catalog/products/${b.id}`, adminH, { code: 'b 200!' });
+  assert.equal(bad.status, 422);
+  // el mozo no puede
+  assert.equal((await req('PATCH', `/api/catalog/products/${b.id}`, mozoH, { code: 'zz' })).status, 403);
+});

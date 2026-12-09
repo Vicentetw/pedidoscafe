@@ -13,8 +13,20 @@ const actorOf = (req) => req?.appUser?.id ?? null;
 async function listMenus(tenantId) {
   return repo.listMenus(tenantId);
 }
+// Código escrito a mano ya usado (también por uno borrado: el UNIQUE de la base lo cuenta).
+const TAKEN_MSG = {
+  menu: 'Ya existe un menú con ese código para ese alcance.',
+  category: 'Ya existe una categoría con ese código en ese menú.',
+  product: 'Ya hay otro producto con ese código (o lo usó uno que se borró). Elegí otro.',
+};
+async function assertCodeFree(tenantId, kind, code, scope) {
+  if ((await repo.takenCodes(tenantId, kind, code, scope)).has(code)) {
+    throw new ConflictError(TAKEN_MSG[kind], { code: 'CODE_TAKEN' });
+  }
+}
+
 async function autoCode(tenantId, kind, input, scope, fallback) {
-  if (input.code) return;
+  if (input.code) { await assertCodeFree(tenantId, kind, input.code, scope); return; }
   const base = slugify(input.name, fallback);
   input.code = firstFree(base, await repo.takenCodes(tenantId, kind, base, scope));
 }
@@ -123,6 +135,7 @@ async function updateProduct(tenantId, id, patch, req) {
   if (patch.categoryId && !(await repo.findCategory(tenantId, patch.categoryId))) {
     throw new ValidationError('Esa categoría no existe en tu empresa.');
   }
+  if (patch.code !== undefined && patch.code !== before.code) await assertCodeFree(tenantId, 'product', patch.code, {});
   await repo.updateProduct(tenantId, id, patch, actorOf(req));
   const after = await repo.findProduct(tenantId, id);
   await writeAudit({ req, tenantId, entityType: 'product', entityId: id, action: 'update', before, after });

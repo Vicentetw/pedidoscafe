@@ -2,6 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — Menú: categoría nueva elegida, producto nuevo con foto y código a mano (rama `feat/ola1-ux`)
+- **5.5** `admin/catalog-page.ts`: al crear una categoría queda elegida la NUEVA (antes volvía a la primera y parecía tener sus productos); al crear un menú, queda elegido el nuevo. Categorías como botones grandes con la elegida pintada (`aria-pressed`); "Todavía no hay productos en «X»" fuera de la tabla. Respuestas tardías de otro menú se descartan.
+- **5.6** nuevo `admin/product-new-sheet.ts`: panel "Nuevo producto" (nombre, precio, categoría, descripción, foto con el mismo recorte, controlar stock con cantidad, código en "Más opciones"). Crea el producto y después sube la foto; si la foto falla, el producto queda y se avisa. Reemplaza los campos sueltos de "Agregar producto".
+- **5.4** código a mano: "Más opciones → Código (opcional)" al crear menú, categoría e ingrediente; **editar el código del producto** (`PATCH /products/:id` acepta `code`, en minúsculas; 409 `CODE_TAKEN` si lo usa otro producto, también uno borrado). Al cambiarlo, la pantalla avisa que conviene hacerlo con el local cerrado: el comensal y el Salón agregan por código, y quien tenga el menú abierto tiene que recargar (los pedidos guardan `product_id` y el nombre, no se rompen; las promociones usan `product_id`). Al crear con código a mano se revisan también los borrados (antes, error genérico de la base).
+- Arreglos de pantalla vistos en las capturas: textos que no bajaban de renglón y casilleros deformados en el celular.
+- Tests: `catalog-auto-code.test.js` +1 (editar código), `inventory-product-stock.test.js` +1 (código repetido). Suite 404/404. Capturas: categoría nueva, panel con stock, creado, aviso de código (celular y computadora). Tutoriales de Menú y Stock.
+
 ## 2026-12-09 — informe de lanzamiento y arreglos anotados (sólo documentación)
 - `docs/LANZAMIENTO.md` nuevo: qué falta para el primer cliente (A1–A15, servidor pago), para vender a varios (B1–B8), costos y checklist del día de salida.
 - Hallazgo: R18 (una sola cuenta de Mercado Pago para todo el sistema), bloqueante para el segundo cliente.

@@ -104,3 +104,9 @@ test('ingrediente sin código: se arma solo; con mayúsculas se acepta en minús
   assert.equal(c.status, 201);
   assert.equal((await c.json()).code, 'harina');
 });
+
+test('ingrediente con código a mano repetido: 409 claro', { skip: SKIP }, async () => {
+  const r = await req('POST', '/api/inventory/ingredients', H.admin, { code: 'harina', name: 'Otra harina', unit: 'kg' });
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).code, 'CODE_TAKEN');
+});

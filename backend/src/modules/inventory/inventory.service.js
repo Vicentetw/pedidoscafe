@@ -17,7 +17,8 @@ async function createIngredient(tenantId, input, req) {
     const base = slugify(input.name, 'ingrediente');
     input.code = firstFree(base, await repo.takenIngredientCodes(tenantId, base));
   }
-  if (await repo.findIngredientByCode(tenantId, input.code)) throw new ConflictError('Ya existe un ingrediente con ese código.');
+  // Incluye borrados: el UNIQUE de la base también los cuenta.
+  if ((await repo.takenIngredientCodes(tenantId, input.code)).has(input.code)) throw new ConflictError('Ya existe un ingrediente con ese código.', { code: 'CODE_TAKEN' });
   const id = await repo.createIngredient(tenantId, input);
   await writeAudit({ req, tenantId, entityType: 'ingredient', entityId: id, action: 'create', after: input });
   return repo.findIngredient(tenantId, id);

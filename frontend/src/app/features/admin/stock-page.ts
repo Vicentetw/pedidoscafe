@@ -102,6 +102,10 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
           </select>
           <button class="primary" (click)="addIngredient()">Agregar</button>
         </div>
+        <details class="more">
+          <summary>Más opciones</summary>
+          <input placeholder="Código (opcional)" [(ngModel)]="niCode" autocapitalize="off" autocomplete="off" />
+        </details>
         @if (errWhere() === 'ing') { <p class="err">{{ error() }}</p> }
       }
     </div>
@@ -127,6 +131,9 @@ interface Movement { ingredient_name: string; type: string; qty: string; reason:
     tr.low td { color: var(--danger); }
     .err { color: var(--danger); font-weight: 600; margin: 8px 0 0; }
     .small { font-size: .85rem; }
+    .more { margin-top: 8px; }
+    .more summary { cursor: pointer; color: var(--muted); min-height: 32px; }
+    .more input { max-width: 200px; margin-top: 6px; }
     .plist { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
     .prow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .pinfo { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; flex: 1 1 200px; }
@@ -156,7 +163,7 @@ export class StockPage implements OnInit {
   readonly units = ['unit', 'g', 'kg', 'ml', 'l'];
 
   adjCode = ''; adjValue: number | null = null; adjReason = ''; adjWaste = false;
-  niName = ''; niUnit = 'unit';
+  niName = ''; niCode = ''; niUnit = 'unit';
 
   canAdjust() { return this.currentUser.hasPermission('inventory:adjust'); }
   canManageRecipes() { return this.currentUser.hasPermission('inventory:manage_recipes'); }
@@ -226,8 +233,10 @@ export class StockPage implements OnInit {
   addIngredient() {
     this.clearError();
     if (this.niName.trim().length < 2) { this.fail(null, 'Escribí el nombre del ingrediente (al menos 2 letras).', 'ing'); return; }
-    this.api.post('/api/inventory/ingredients', { name: this.niName.trim(), unit: this.niUnit }).subscribe({
-      next: () => { this.niName = ''; this.loadIngredients(); },
+    const body: any = { name: this.niName.trim(), unit: this.niUnit };
+    if (this.niCode.trim()) body.code = this.niCode.trim();
+    this.api.post('/api/inventory/ingredients', body).subscribe({
+      next: () => { this.niName = this.niCode = ''; this.loadIngredients(); },
       error: (e) => this.fail(e, 'No se pudo crear el ingrediente.', 'ing'),
     });
   }

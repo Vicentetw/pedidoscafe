@@ -58,8 +58,9 @@ const createProduct = z.object({
   stockQty: z.coerce.number().int().min(0).max(999999).nullable().optional(),
   stockMin: z.coerce.number().int().min(0).max(999999).nullable().optional(),
 });
-// update NO incluye basePrice — el precio va por su propio endpoint (permiso aparte)
-const updateProduct = createProduct.partial().omit({ code: true, basePrice: true, currency: true });
+// update NO incluye basePrice — el precio va por su propio endpoint (permiso aparte).
+// El código sí se puede cambiar a mano desde 2026-12-09 (empresas con códigos propios).
+const updateProduct = createProduct.partial().omit({ basePrice: true, currency: true });
 
 const updatePrice = z.object({ basePrice: money });
 
