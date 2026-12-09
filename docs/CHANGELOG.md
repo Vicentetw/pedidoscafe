@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — lista única de mejoras (sólo documentación)
+- `KNOWN_ISSUES.md`: "Lista única de mejoras a hacer" (10 grupos, con solución propuesta según otros sistemas y qué va configurable: vencimiento de pagos MP sí, mesa cobrada de más y anular lo entregado no).
+- Anotado reporte del dueño: código de categoría con mayúsculas se rechaza sin aviso útil (causa verificada; R17 en `SYSTEM_MAP.md` §15).
+
 ## 2026-12-08 — análisis completo del sistema (sólo documentación)
 - `SYSTEM_MAP.md` §15 nuevo: tamaño, qué está sólido, riesgos por gravedad (R1–R16, cada uno con cómo se verificó), deuda técnica, lo que falta de producto y orden recomendado. §14 suma mantener §15.
 - Mapa corregido: encabezado al commit `6202e8c`, cifras de tests (71 archivos, 387) y tablas (~70); las líneas de "Cambiar nombre" y "Cobró" pasan de la sección de mesas a las de usuarios y pagos.

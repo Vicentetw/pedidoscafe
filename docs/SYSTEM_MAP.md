@@ -660,6 +660,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 | R14 | "Pagar mi parte" funciona aunque `orders.allow_individual_payment` esté apagado | anotado |
 | R15 | A2 (dos pagos de MP de toda la mesa a la vez), A3 (reserva de receta no liberada si falla el stock simple), y que se liberen reservas de pedidos ya entregados | anotado |
 | R16 | El mozo no se entera cuando la comida está lista (M1) | verificado (ningún aviso de "listo" en Salón ni en el shell) |
+| R17 | Menú: un código con mayúsculas (categoría, menú, producto) se rechaza con un error general arriba de la pantalla, sin decir qué corregir | verificado 2026-12-09 (`catalog.schema.js:8`, `catalog-page.ts` `fail`) |
 
 **D. Deuda técnica**
 
@@ -673,6 +674,8 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 - **Devoluciones congeladas** por decisión del dueño: el refund de MP llama a la red con la transacción abierta.
 
 ### 15.4 Lo que falta de producto
+
+Lista única y numerada de todo lo pendiente, con la solución propuesta y si va configurable: `KNOWN_ISSUES.md` → "Lista única de mejoras a hacer".
 
 | Tema | Qué falta |
 |---|---|

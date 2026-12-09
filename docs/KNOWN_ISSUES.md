@@ -4,6 +4,62 @@ Resumen priorizado de todo lo abierto (riesgos R1–R16 y orden recomendado): `S
 
 Numeración = orden del plan de corrección. "Reproducido" = probado por HTTP el 2026-10-30; "Código" = visto al leer, no reproducido.
 
+## Lista única de mejoras a hacer (2026-12-09)
+Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo lo resuelven otros sistemas: Toast, Square, Lightspeed, Fudo, Bistrosoft) y si va configurable. Detalle y evidencia: `SYSTEM_MAP.md` §15 y las secciones de abajo. Se hace un punto por vez, con autorización.
+
+**1. Infraestructura (decisión y costo del dueño, no código)**
+- 1.1 Base de 10 MB (~900 pedidos) → plan pago de la base. (R1)
+- 1.2 Render free se duerme → plan pago (USD 7–25/mes, como el abono de cualquier sistema). (R2)
+- 1.3 Pase del comensal: Render tiene 2 h, el código 6 h → revisar en Render; el corte real lo da la inactividad (`tables.guest_idle_minutes`), así que el límite puede ser largo. (R6)
+
+**2. Dinero que traba mesas**
+- 2.1 Pago de MP a medias nunca vence (T2) → vence solo pasado un tiempo: se consulta a MP y, si no se pagó, se anula. **Configurable por sucursal** (minutos, default 30). MP permite poner vencimiento al link. (R3)
+- 2.2 Mesa cobrada de más no cierra (T1) → se cierra igual; lo de más queda como devolución pendiente en Caja. Regla fija. (R4)
+- 2.3 Se puede cancelar lo ya entregado (A1) → no se cancela; el encargado lo **anula** con motivo y queda en un reporte de anulaciones. Regla fija. (R5)
+- 2.4 Dos pagos de MP de toda la mesa a la vez (A2), reserva no liberada (A3), reservas liberadas de pedidos entregados. (R15)
+
+**3. Permisos y configuración**
+- 3.1 `/api/stream` sin permiso → cada uno recibe sólo los avisos de su sucursal y su rol. (R7)
+- 3.2 Recalcular Analítica con permiso de lectura → exigir permiso de gestión. (R8)
+- 3.3 `settingsRepo.get` al revés en 3 claves (invitación, "Pagar mi parte", el mozo cobra) → la sucursal gana siempre sobre la empresa. (R9)
+- 3.4 "Pagar mi parte" sin mirar la configuración. (R14)
+- 3.5 Seguridad del comensal: quitar a otros, "soy yo", volver tras ser quitado. (R10) · locks faltantes. (R11)
+
+**4. Flujo del salón**
+- 4.1 "Pide la cuenta" falso (T4) → lo marca sólo el cliente con un botón, o el mozo. (R12)
+- 4.2 Aviso de "listo" al mozo (M1) → cocina toca "Listo" y al mozo le suena/vibra. (R16)
+- 4.3 Mesas por urgencia (M2), cobrar dentro de la mesa (M3), una sola forma de agregar (M4), "Cobrar" al cerrar con saldo (M5), aclaraciones y extras al cargar.
+- 4.4 Pedido duplicado por toques rápidos del comensal. (R13)
+
+**5. Pantallas de administración**
+- 5.1 **Códigos que no se aceptan sin aviso** (nuevo, 2026-12-09, abajo) → no pedir código: se arma solo del nombre ("Cafetería" → `cafeteria`); si se muestra, que se corrija solo y el error salga al lado del campo.
+- 5.2 Errores lejos del botón (G6) y ventanas del navegador `prompt/confirm/alert` (G5).
+- 5.3 G4 (dos pantallas "Mesas"), A1 cambiar precio y nombre desde la pantalla, A2 "agotado por hoy", A3 primeros pasos en Inicio, A5 condiciones de promo en formato técnico.
+
+**6. Comensal (personas mayores)**
+- 6.1 Botón "Agregar" grande; lo más pedido primero; fotos grandes y menos texto; nunca pedir escribir.
+- 6.2 C3 (dos botones para mandar), C5 (reintentar al unirse).
+
+**7. Mesas**
+- 7.1 El mozo habilita la mesa (configurable por sucursal) · plano de mesas · Juntar mesas · reconocer el celular que vuelve.
+
+**8. Mostrador, caja y cocina**
+- 8.1 X1 menú con categorías y buscador · X3 tarjeta y transferencia · pedidos de mesa visibles en Mostrador.
+- 8.2 K2 recordar la estación · K3 deshacer.
+
+**9. Quién hizo qué**
+- 9.1 Resumen por persona en Analítica (ventas, propinas, cobros) · quién cambió cada pedido.
+
+**10. Más adelante**
+- 10.1 Push al celular (FCM) · clientes, cupones y premios (pendiente 5) · manual de uso (pendiente 4) · propinas en pantalla y en MP · AFIP · buzzers.
+- 10.2 Tests automáticos de pantallas (los flujos del comensal primero). Deuda: ruteo a cocina duplicado, outbox sin lectores, configuraciones que nadie lee.
+
+## Menú: código de categoría con mayúsculas no se acepta y no avisa (2026-12-09, verificado en código)
+- Reporte del dueño: al agregar una categoría con mayúscula en el código no se creó y no vio ningún aviso.
+- Causa: el servidor exige `^[a-z0-9][a-z0-9_-]*$` (`catalog.schema.js:8`, "Sólo minúsculas, números, guión y guión bajo") y responde 422 "Revisá los datos del formulario." con el detalle en `details`. La pantalla (`admin/catalog-page.ts` `fail`) muestra sólo ese texto general, **arriba de todo** (lejos del formulario), sin decir qué campo ni por qué; el campo dice sólo "código", sin ejemplo.
+- Igual en menú y producto (mismo esquema de código).
+- Propuesta: el código se arma solo desde el nombre (sin tildes, minúsculas, guiones) y no se pide escribirlo; si alguien lo escribe, se pasa a minúsculas solo; los errores salen al lado del formulario y dicen qué corregir.
+
 ## Plan de corrección
 | # | Problema | Evidencia | Estado |
 |---|---|---|---|
