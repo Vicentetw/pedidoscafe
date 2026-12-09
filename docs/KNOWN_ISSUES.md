@@ -20,9 +20,9 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 2.4 Dos pagos de MP de toda la mesa a la vez (A2), reserva no liberada (A3), reservas liberadas de pedidos entregados. (R15)
 
 **3. Permisos y configuración**
-- 3.1 `/api/stream` sin permiso → cada uno recibe sólo los avisos de su sucursal y su rol. (R7)
-- 3.2 Recalcular Analítica con permiso de lectura → exigir permiso de gestión. (R8)
-- 3.3 `settingsRepo.get` al revés en 3 claves (invitación, "Pagar mi parte", el mozo cobra) → la sucursal gana siempre sobre la empresa. (R9)
+- 3.1 ~~`/api/stream` sin permiso~~ **Hecho 2026-12-09**: cada tema según permiso; con sucursal asignada, sólo la suya. (R7)
+- 3.2 ~~Recalcular Analítica con permiso de lectura~~ **Hecho 2026-12-09**: pide además `settings:manage`. (R8)
+- 3.3 ~~`settingsRepo.get` al revés~~ **Hecho 2026-12-09**: gana la sucursal (4 claves, más la reserva de stock por sucursal). (R9)
 - 3.4 "Pagar mi parte" sin mirar la configuración. (R14)
 - 3.5 Seguridad del comensal: quitar a otros, "soy yo", volver tras ser quitado. (R10) · locks faltantes. (R11)
 
@@ -53,6 +53,7 @@ Todo lo pendiente en un solo lugar, con la solución propuesta (tomada de cómo 
 - 8.0 ~~Stock de productos invisible en la pantalla Stock~~ **Hecho 2026-12-09** (tarjeta Productos; código de ingrediente automático).
 - 8.1 X1 menú con categorías y buscador · X3 tarjeta y transferencia · pedidos de mesa visibles en Mostrador.
 - 8.2 K2 recordar la estación · K3 deshacer.
+- 8.3 **Revisar `/admin/cajas` a fondo** (pedido del dueño 2026-12-09): que sea funcional e intuitiva para alguien que no es técnico, y mejor que la competencia. Comparar antes con cómo lo resuelven otros sistemas de gastronomía (abrir y cerrar caja, arqueo, retiros, diferencias, resumen por medio de pago y por persona) y proponer los cambios al dueño antes de hacerlos.
 
 **9. Quién hizo qué**
 - 9.1 Resumen por persona en Analítica (ventas, propinas, cobros) · quién cambió cada pedido.
@@ -160,7 +161,7 @@ Auditoría de uso completa (2026-12-05), con hallazgos por actor y plan por olas
 - Un mozo con `staff.mozo_can_charge` no tiene `cash:view`: no ve las cajas; con una sola abierta funciona, con varias no puede elegir.
 
 ## Vistos durante la falla 8 (no corregidos)
-- `settings.repository.get()` devuelve el valor de EMPRESA aunque la sucursal tenga uno propio (orden invertido). `getAll()` está bien. **Verificado 2026-12-08: lo siguen usando `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`** (un valor de sucursal no pisa al de empresa), y `orders.reservation_ttl_minutes` se lee sin sucursal. Riesgo R9 de `SYSTEM_MAP.md` §15.
+- ~~Corregido 2026-12-09 (R9).~~ `settings.repository.get()` devolvía el valor de EMPRESA aunque la sucursal tenga uno propio (orden invertido). `getAll()` está bien. **Verificado 2026-12-08: lo siguen usando `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`** (un valor de sucursal no pisa al de empresa), y `orders.reservation_ttl_minutes` se lee sin sucursal. Riesgo R9 de `SYSTEM_MAP.md` §15.
 - 2026-11-10: con Docker apagado y el archivo de entorno de prueba borrado, una corrida de test arrancó con el `.env` real (MySQL local de 3307) y se cortó; pudo dejar filas del tenant de prueba 998915 en esa base local. Por eso existe `scripts/test-local.sh`.
 
 ## No cambiar sin decisión explícita

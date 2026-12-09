@@ -6,8 +6,9 @@ const svc = require('./analytics.service');
 
 // Analítica — back-office, sólo lectura de lo que ya generan otros módulos.
 // Bajo /api/analytics, tenant obligatorio. Todo gateado con reports:view_sales
-// (ya sembrado desde la Fase 1) — recomputar el rollup es igual de inocuo que
-// verlo (es derivado, idempotente), así que no exige un permiso más alto.
+// (ya sembrado desde la Fase 1). Recomputar el rollup ESCRIBE en la base
+// (ocupa lugar y carga el servidor), así que además pide settings:manage
+// (R8): quien sólo ve reportes no puede dispararlo.
 const router = express.Router();
 router.use(requireTenantId);
 
@@ -18,7 +19,7 @@ router.get('/top-products', requirePermission('reports:view_sales'), asyncHandle
 router.get('/daily', requirePermission('reports:view_sales'), asyncHandler(async (req, res) =>
   res.json({ data: await svc.dailySeries(req.tenantId, s.dateRange.parse(req.query)) })));
 
-router.post('/rollup/recompute', requirePermission('reports:view_sales'), asyncHandler(async (req, res) =>
+router.post('/rollup/recompute', requirePermission('reports:view_sales'), requirePermission('settings:manage'), asyncHandler(async (req, res) =>
   res.json(await svc.recomputeRollup(req.tenantId, s.dateRange.parse(req.body)))));
 router.get('/rollup/daily', requirePermission('reports:view_sales'), asyncHandler(async (req, res) =>
   res.json({ data: await svc.getDailyRollup(req.tenantId, s.dateRange.parse(req.query)) })));

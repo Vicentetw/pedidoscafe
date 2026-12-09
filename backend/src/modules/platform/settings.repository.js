@@ -25,7 +25,9 @@ async function get(tenantId, key, branchId = null, conn = pool) {
       ORDER BY branch_id IS NULL`,
     { tenantId, key, branchId }
   );
-  return rows.length ? parse(rows[rows.length - 1].value) : undefined;
+  // Primero viene la fila de la sucursal (si hay): esa gana, igual que en
+  // getAll. Antes se tomaba la última y ganaba la empresa (R9).
+  return rows.length ? parse(rows[0].value) : undefined;
 }
 
 async function set(tenantId, key, value, { branchId = null, updatedBy = null } = {}, conn = pool) {

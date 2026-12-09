@@ -54,7 +54,7 @@ async function reserveForOrder(tenantId, branchId, orderId, items, conn) {
     return { ok: false, unavailable: unavailable.filter((u) => !seen.has(u.name) && seen.add(u.name)) };
   }
 
-  const ttlMin = (await settingsRepo.get(tenantId, 'orders.reservation_ttl_minutes', null, conn)) ?? 240;
+  const ttlMin = (await settingsRepo.get(tenantId, 'orders.reservation_ttl_minutes', branchId, conn)) ?? 240;
   const expiresAt = new Date(Date.now() + ttlMin * 60000).toISOString().slice(0, 19).replace('T', ' ');
 
   for (const [ingredientId, need] of tracked) {

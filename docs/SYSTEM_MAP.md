@@ -244,7 +244,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 ### analytics, devices, health
 - `/api/analytics`:
   - sales-summary, top-products, daily y rollup/daily [reports:view_sales];
-  - `POST /rollup/recompute` escribe teniendo sólo un permiso de lectura (anotado en KNOWN_ISSUES);
+  - `POST /rollup/recompute` pide `reports:view_sales` y `settings:manage` (escribe);
   - venta = pagado y no cancelado.
 - `/api/devices`: buzzers, impresoras y pantallas [devices:*]. Proveedor `buzzerRadio`: **no implementado**; tira un error claro y documenta qué falta para integrarlo.
 - `/health`, `/health/db`.
@@ -521,12 +521,12 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 ## 12. Tiempo real, eventos, jobs, auditoría
 
 **SSE (`http/sse.js`, en memoria):**
-- `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, payments, menu y stock. El superadmin escucha la empresa elegida (`?tenantId=`); sin empresa, 400 `TENANT_REQUIRED`.
+- `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, session, payments, menu, stock y order_tracking; cada uno llega sólo con un permiso que lo habilite (`sse.js` `TOPIC_PERMISSIONS`; `?topics=` recorta, no amplía; sin ninguno, 403). Con `default_branch_id`, sólo esa sucursal (la query se ignora). El superadmin escucha la empresa elegida (`?tenantId=`); sin empresa, 400 `TENANT_REQUIRED`.
 - Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Cocina, Mostrador ("Por cobrar" y el cobro por MP) y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
 - Frontend del comensal: `core/table-session.ts openStream` sube `liveTick` con cada evento de su mesa; `order-panel.ts` recarga pedidos y saldo.
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
-- `/api/stream` no exige un permiso puntual (anotado en KNOWN_ISSUES).
+- `/api/stream` filtra por permiso y sucursal asignada (R7, 2026-12-09).
 
 **Eventos publicados:**
 - **tables:** session_opened, session_updated, session_closed, y desde 2026-12-07 waiter_called (`{sessionId, tableId, tableCode, by}`; el shell hace sonar y muestra "Mesa N te llama") y waiter_call_cleared.
@@ -649,9 +649,9 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 
 | # | Riesgo | Estado |
 |---|---|---|
-| R7 | `/api/stream` no pide un permiso puntual: cualquier usuario de la empresa ve los eventos de pagos y de todas las sucursales | verificado (`routerRegistry.js`) |
-| R8 | `POST /analytics/rollup/recompute` escribe con un permiso de lectura (`reports:view_sales`) | verificado |
-| R9 | **`settingsRepo.get` lee al revés** (gana la empresa sobre la sucursal). Lo usan **3 claves**: `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`. Con un valor propio de sucursal y otro de empresa, manda el de empresa. Además, `orders.reservation_ttl_minutes` se lee sin sucursal: un valor de sucursal se ignora | verificado; **la extensión a 4 claves es nueva** |
+| R7 | ~~`/api/stream` no pide un permiso puntual~~ **corregido 2026-12-09**: temas según permiso (`sse.js` `TOPIC_PERMISSIONS`), con sucursal asignada sólo la suya | corregido |
+| R8 | ~~`POST /analytics/rollup/recompute` escribe con un permiso de lectura~~ **corregido 2026-12-09**: pide además `settings:manage` | corregido |
+| R9 | ~~**`settingsRepo.get` lee al revés**~~ **corregido 2026-12-09** (también `tables.guest_idle_minutes`). (gana la empresa sobre la sucursal). Lo usan **3 claves**: `tables.invite_minutes`, `orders.allow_individual_payment` y `staff.mozo_can_charge`. Con un valor propio de sucursal y otro de empresa, manda el de empresa. Además, `orders.reservation_ttl_minutes` se lee sin sucursal: un valor de sucursal se ignora | verificado; **la extensión a 4 claves es nueva** |
 | R10 | Un comensal puede quitar a otros, agregar personas sin límite y tomar otra identidad con "Sí, soy yo". Quitar a alguien no lo veta: puede volver a escanear | anotado |
 | R11 | Sin lock: `forceCloseSession`, `completeOrder`, `cash.addMovement`, `advanceTicket` | anotado |
 
@@ -700,7 +700,7 @@ Para salir a la venta, ver `LANZAMIENTO.md` (2026-12-09): primer cliente (parte 
 
 1. **Infraestructura antes de abrir al público (R1, R2, R6):** subir de plan la base y Render, y revisar el TTL en Render. No es código: es decisión y costo del dueño.
 2. **Dinero que traba (R3, R4, R5):** vencer los pagos de MP pendientes, cerrar la mesa cobrada de más y bloquear la cancelación de lo ya entregado. Uno por vez, con un test que falle primero.
-3. **Permisos (R7, R8, R9):** cortos y con poco riesgo de romper algo; R9 afecta configuraciones que ya están en uso.
+3. ~~**Permisos (R7, R8, R9)**~~ hechos 2026-12-09: cortos y con poco riesgo de romper algo; R9 afecta configuraciones que ya están en uso.
 4. **Flujo del salón (R12, R16, M3):** el "Pide la cuenta" falso y el aviso de "listo".
 5. **Producto en el orden del dueño:** personas mayores → mesas → reconocer el celular → resto de la Ola 1 → manual → clientes y cupones.
 6. **Tests de frontend:** sumar al menos pruebas de los flujos del comensal (entrar, pedir, mandar, pagar) antes de seguir cambiando esas pantallas.

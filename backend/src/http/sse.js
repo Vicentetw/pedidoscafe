@@ -12,6 +12,28 @@ const { resolveTenantId } = require('../auth/appUserMiddleware');
 /** @type {Set<{ res: import('http').ServerResponse, tenantId: number, branchId: number|null, topics: Set<string>, sessionPublicId?: string, orderPublicId?: string }>} */
 const clients = new Set();
 
+// Tema del stream del personal → permisos que lo habilitan (alcanza uno).
+// 'payments' incluye tables:view porque el Salón refresca el saldo de la
+// mesa con esos avisos (sólo llevan ids, nunca montos ni datos del pago).
+const TOPIC_PERMISSIONS = {
+  orders: ['orders:view', 'kitchen:view', 'tables:view'],
+  kitchen: ['kitchen:view', 'orders:view'],
+  tables: ['tables:view'],
+  session: ['tables:view', 'orders:view'],
+  payments: ['payments:view', 'payments:charge', 'cash:view', 'tables:view'],
+  menu: ['catalog:view', 'orders:view', 'orders:create'],
+  stock: ['inventory:view'],
+  order_tracking: ['orders:view', 'devices:view'],
+};
+
+function allowedTopics(appUser) {
+  const out = new Set();
+  for (const [topic, perms] of Object.entries(TOPIC_PERMISSIONS)) {
+    if (appUser.isSuperadmin || perms.some((p) => appUser.permissions?.has(p))) out.add(topic);
+  }
+  return out;
+}
+
 function handleStream(req, res) {
   // Scope obligatorio: un staff sólo escucha su tenant (y opcionalmente su
   // branch). El comensal escuchará su sesión (se suma en la Fase 3).
@@ -24,13 +46,21 @@ function handleStream(req, res) {
       ? { error: 'Primero elegí con qué empresa trabajar (menú → Empresas).', code: 'TENANT_REQUIRED' }
       : { error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
   }
-  const branchId = req.query.branchId ? Number(req.query.branchId) : null;
-  const topics = new Set(
-    String(req.query.topics || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  );
+  // R7: cada tema llega sólo a quien tiene un permiso que lo justifica. Lo
+  // pedido por ?topics= se recorta a lo permitido (nunca lo amplía).
+  const allowed = allowedTopics(req.appUser);
+  if (!allowed.size) {
+    return res.status(403).json({ error: 'Tu usuario no tiene permiso para recibir avisos en vivo.', code: 'FORBIDDEN' });
+  }
+  const asked = String(req.query.topics || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const topics = new Set(asked.length ? asked.filter((t) => allowed.has(t)) : allowed);
+  if (!topics.size) {
+    return res.status(403).json({ error: 'No tenés permiso para esos avisos.', code: 'FORBIDDEN' });
+  }
+  // Quien tiene sucursal asignada escucha sólo la suya (igual que lo que ya
+  // pide la app); el que no tiene, elige por la query como antes.
+  const own = req.appUser.isSuperadmin ? null : req.appUser.defaultBranchId ?? null;
+  const branchId = own != null ? Number(own) : req.query.branchId ? Number(req.query.branchId) : null;
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',

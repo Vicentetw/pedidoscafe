@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-09 — permisos R7, R8 y R9 (rama `feat/ola1-ux`)
+- **R7 — avisos en vivo (`/api/stream`):** cada tema llega sólo a quien tiene un permiso que lo justifica (`http/sse.js` `TOPIC_PERMISSIONS`: pagos → `payments:view`/`payments:charge`/`cash:view`/`tables:view`; mesas → `tables:view`; cocina → `kitchen:view`/`orders:view`; etc.). `?topics=` sólo recorta, nunca amplía. Sin ningún permiso de avisos → 403. Quien tiene **sucursal asignada** (`default_branch_id`) escucha sólo la suya aunque la URL pida otra; sin sucursal asignada, como antes. El superadmin, sin cambios. Para la app no cambia nada: ya mandaba la sucursal del usuario y sólo abre el canal con `orders:view`. Cocina deja de recibir avisos de pagos y mesas (no los usa).
+- **R8 — `POST /api/analytics/rollup/recompute`:** además de `reports:view_sales` pide `settings:manage` (escribe en la base). Ver reportes, sin cambios. Ninguna pantalla lo usa.
+- **R9 — `settingsRepo.get`:** ahora gana la sucursal sobre la empresa, igual que `getAll` (lo que ya mostraba Configuración). Afecta `tables.invite_minutes`, `orders.allow_individual_payment`, `staff.mozo_can_charge` y también `tables.guest_idle_minutes` (no estaba anotada). La reserva de stock lee `orders.reservation_ttl_minutes` con la sucursal del pedido.
+- Tests nuevos: `stream-permissions.test.js` (5), `analytics-recompute-perm.test.js` (2), `settings-branch-wins.test.js` (2); los tres fallaban antes del cambio. Suite 430/430. Sin cambios de pantalla.
+
 ## 2026-12-09 — códigos: únicos entre los activos; el de un borrado se puede reusar (rama `feat/ola1-ux`)
 - Pedido del dueño: "como lo hacen otros sistemas". El borrado sigue siendo **lógico** (`deleted_at`, la fila y su historial quedan), pero el código de un menú, categoría o producto borrado se puede volver a usar.
 - `catalog.repository`: `takenCodes` mira sólo activos; `freeDeletedCode` pasa el código de la fila borrada a `código~id` (`~` nunca es válido en un código) justo antes de crear o cambiar a ese código, así el UNIQUE de la base no choca. Sin migración: también libera los borrados que ya existen en producción, la primera vez que alguien reusa su código. Pedidos, promociones y analítica usan `product_id`, no el código.
