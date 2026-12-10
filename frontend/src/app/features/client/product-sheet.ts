@@ -23,7 +23,7 @@ export interface SheetProduct {
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="product.name" (keydown.escape)="close.emit()">
       <button class="sheet-close" (click)="close.emit()" aria-label="Cerrar">✕</button>
       @if (product.imageUrl) {
-        <img class="sheet-img" [src]="thumb(product.imageUrl, 600)" [alt]="product.name" width="600" height="450" decoding="async" />
+        <img class="sheet-img" [src]="thumb(product.imageUrl, 600)" [alt]="product.description || product.name" width="600" height="450" decoding="async" />
       } @else {
         <div class="sheet-img sheet-icon">{{ icon || '🍽️' }}</div>
       }

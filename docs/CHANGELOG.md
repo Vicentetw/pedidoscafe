@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Descripción del producto editable y texto de la foto (rama `feat/ola1-ux`; publicado 2026-12-10)
+- Pedido del dueño: descripción opcional en los productos y texto alternativo si no tiene. HECHO previo: la columna `products.description` ya existía (0003) y se podía cargar sólo al crear; el comensal ya la veía. Sin migración.
+- Pantalla Menú → editar: campo "Descripción (opcional)" (máx. 1000). Se manda sólo si cambió; vacía → `null`.
+- Servidor: `catalog.schema.js` acepta `description: null` y convierte `''` en `null` (antes quedaba texto vacío). Prueba nueva en `catalog-admin.test.js` (403 mozo, recorte, 1001 → 422, vacía y null → NULL, precio intacto).
+- Foto del producto (menú público, panel de la mesa y ficha): el texto alternativo es la descripción y, si no hay, el nombre.
+- Alta de producto: el campo descripción también limita a 1000 letras (antes recién avisaba al guardar). Revisado por el auditor: sin regresiones; anotado que el lector de pantalla lee la descripción dos veces (foto y texto), como pidió el dueño.
+- Tutorial `admin-menu` actualizado.
+
 ## 2026-12-10 — Buscador del Menú arreglado (5.10) (rama `feat/ola1-ux`; publicado 2026-12-10)
 - Reportado por el dueño: "no funciona ni autocompletado ni nada". Causa (HECHO): en `catalog-page.ts` el texto del buscador era un campo común (`search = ''`) leído dentro de un `computed`; en Angular sin zone el `computed` sólo se recalcula cuando cambia una señal, así que la lista nunca se filtraba al escribir.
 - Ahora `search` es una señal y la lista se filtra mientras se escribe, en **todo el menú elegido** (no sólo la categoría abierta; trae `GET /api/catalog/products` una vez al empezar a buscar), sin importar mayúsculas ni tildes, por nombre o código. Muestra la categoría de cada resultado y el título "Buscando «x» en todo el menú". El buscador se ve siempre (antes sólo si la categoría tenía productos). Elegir otra categoría borra la búsqueda; guardar/mover/borrar vuelve a traer los datos.

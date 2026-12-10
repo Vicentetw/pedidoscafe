@@ -14,7 +14,7 @@ interface Product {
   id: number; category_id: number; code: string; name: string;
   base_price: string; currency: string; is_active: boolean;
   track_stock: boolean; stock_qty: number | null; stock_min: number | null;
-  image_url: string | null;
+  image_url: string | null; description: string | null;
 }
 
 // Para buscar sin importar mayúsculas ni tildes.
@@ -146,6 +146,12 @@ const norm = (s: string | null | undefined) => (s ?? '').normalize('NFD').replac
                       }
                     </div>
                     <div class="edit-form">
+                      <label class="desc-lab">Descripción (opcional)
+                        <textarea rows="2" maxlength="1000" [(ngModel)]="edDescription" placeholder="Ej.: Con leche espumada"></textarea>
+                      </label>
+                    </div>
+                    <p class="muted small">El cliente la ve en el menú. Si tiene foto, también la usa como texto de la foto para quien no ve bien; si no hay descripción, se usa el nombre.</p>
+                    <div class="edit-form">
                       <label><input type="checkbox" [(ngModel)]="edIsActive" /> Mostrar en el menú</label>
                       <label><input type="checkbox" [(ngModel)]="edTrackStock" /> Controlar stock</label>
                       @if (edTrackStock) {
@@ -242,6 +248,8 @@ const norm = (s: string | null | undefined) => (s ?? '').normalize('NFD').replac
     .warn { margin: 8px 0 0; }
     .edit-form + .edit-form { margin-top: 10px; }
     .edit-form .grow input { min-width: 220px; }
+    .edit-form .desc-lab { flex: 1; flex-direction: column; align-items: stretch; }
+    .edit-form .desc-lab textarea { width: 100%; min-width: 220px; font: inherit; font-size: 1rem; }
     .del-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
     .danger-btn { background: var(--danger); color: #fff; border: none; }
     /* Celular: el código se arma solo, no hace falta verlo; y lo que se edita
@@ -325,6 +333,7 @@ export class CatalogPage implements OnInit {
   edTrackStock = false;
   edStockQty: number | null = null;
   edStockMin: number | null = null;
+  edDescription = '';
 
   newMenuName = ''; newMenuCode = '';
   newCatName = ''; newCatCode = '';
@@ -345,6 +354,7 @@ export class CatalogPage implements OnInit {
     this.edTrackStock = p.track_stock;
     this.edStockQty = p.stock_qty;
     this.edStockMin = p.stock_min;
+    this.edDescription = p.description ?? '';
   }
   saveEdit(p: Product) {
     this.clearError();
@@ -356,6 +366,8 @@ export class CatalogPage implements OnInit {
     const body: any = { name, isActive: this.edIsActive, trackStock: this.edTrackStock };
     const code = this.edCode.trim().toLowerCase();
     if (code && code !== p.code) body.code = code;
+    const desc = this.edDescription.trim();
+    if (desc !== (p.description ?? '')) body.description = desc || null;
     if (this.edTrackStock) { body.stockQty = this.edStockQty ?? 0; body.stockMin = this.edStockMin; }
     // Mover de categoría: después de guardar se muestra la categoría nueva,
     // así el producto no "desaparece" de la lista.

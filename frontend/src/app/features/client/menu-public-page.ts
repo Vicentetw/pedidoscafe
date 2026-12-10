@@ -37,7 +37,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
               @for (p of cat.products; track p.code) {
                 <article class="item" [class.off]="!p.available">
                   @if (p.imageUrl) {
-                    <img class="photo" [src]="thumb(p.imageUrl, 88)" [alt]="p.name" loading="lazy" decoding="async" width="88" height="66" />
+                    <img class="photo" [src]="thumb(p.imageUrl, 88)" [alt]="p.description || p.name" loading="lazy" decoding="async" width="88" height="66" />
                   }
                   <div class="body">
                   <div class="line">

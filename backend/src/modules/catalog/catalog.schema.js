@@ -45,7 +45,8 @@ const createProduct = z.object({
   categoryId: z.coerce.number().int().positive(),
   code: optCode,
   name: z.string().trim().min(2).max(160),
-  description: z.string().trim().max(1000).optional(),
+  // Vacía o null = sin descripción (queda NULL, no texto vacío).
+  description: z.string().trim().max(1000).nullable().optional().transform((v) => (v === '' ? null : v)),
   basePrice: money,
   currency: z.string().length(3).default('ARS'),
   imageUrl: z.string().trim().url().max(500).optional(),

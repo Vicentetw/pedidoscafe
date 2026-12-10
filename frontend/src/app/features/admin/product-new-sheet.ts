@@ -32,7 +32,7 @@ interface Category { id: number; name: string; }
         </select>
       </label>
       <label>Descripción <span class="muted">(opcional)</span>
-        <textarea rows="2" [(ngModel)]="description" placeholder="Ej.: Con leche espumada"></textarea>
+        <textarea rows="2" maxlength="1000" [(ngModel)]="description" placeholder="Ej.: Con leche espumada"></textarea>
       </label>
 
       <div class="photo">

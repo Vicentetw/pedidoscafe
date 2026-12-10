@@ -47,7 +47,7 @@ const STATUS_BADGE: Record<string, string> = {
             @if (viewMode() === 'grid') {
               <div class="pcard" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
                 @if (p.imageUrl) {
-                  <img class="pcard-img" [src]="thumb(p.imageUrl, 200)" [alt]="p.name" loading="lazy" decoding="async" width="200" height="150" />
+                  <img class="pcard-img" [src]="thumb(p.imageUrl, 200)" [alt]="p.description || p.name" loading="lazy" decoding="async" width="200" height="150" />
                 } @else {
                   <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
                 }
@@ -72,7 +72,7 @@ const STATUS_BADGE: Record<string, string> = {
             } @else {
               <div class="mi" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
                 @if (p.imageUrl) {
-                  <img class="mi-img" [src]="thumb(p.imageUrl, 64)" [alt]="p.name" loading="lazy" decoding="async" width="64" height="48" />
+                  <img class="mi-img" [src]="thumb(p.imageUrl, 64)" [alt]="p.description || p.name" loading="lazy" decoding="async" width="64" height="48" />
                 }
                 <div class="mi-info">
                   <span class="name">{{ p.name }}</span>

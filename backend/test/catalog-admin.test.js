@@ -94,6 +94,23 @@ test('cambiar precio va por su propio endpoint y exige catalog:update_price', { 
   assert.ok(a.n >= 1);
 });
 
+test('descripción opcional: se edita por PATCH, vacía queda en NULL, el mozo recibe 403 y no toca el precio', { skip: SKIP }, async () => {
+  const [[p]] = await db.query('SELECT id FROM products WHERE tenant_id = ? AND code = ?', [T, 'latte']);
+  assert.equal((await req('PATCH', `/api/catalog/products/${p.id}`, mozoH, { description: 'x' })).status, 403);
+  const set = await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { description: '  Con leche espumada  ' });
+  assert.equal(set.status, 200);
+  assert.equal((await set.json()).description, 'Con leche espumada');
+  assert.equal((await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { description: 'x'.repeat(1001) })).status, 422);
+  const clear = await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { description: '' });
+  assert.equal(clear.status, 200);
+  const [[a]] = await db.query('SELECT description, base_price FROM products WHERE id = ?', [p.id]);
+  assert.equal(a.description, null);
+  assert.equal((await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { description: null })).status, 200);
+  const [[b]] = await db.query('SELECT description, base_price FROM products WHERE id = ?', [p.id]);
+  assert.equal(b.description, null);
+  assert.equal(b.base_price, a.base_price); // no toca el precio
+});
+
 test('un mozo NO puede cambiar precios -> 403', { skip: SKIP }, async () => {
   const [[p]] = await db.query('SELECT id FROM products WHERE tenant_id = ? AND code = ?', [T, 'latte']);
   const res = await req('PUT', `/api/catalog/products/${p.id}/price`, mozoH, { basePrice: 1 });
