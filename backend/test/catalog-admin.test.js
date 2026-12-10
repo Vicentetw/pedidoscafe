@@ -99,3 +99,29 @@ test('un mozo NO puede cambiar precios -> 403', { skip: SKIP }, async () => {
   const res = await req('PUT', `/api/catalog/products/${p.id}/price`, mozoH, { basePrice: 1 });
   assert.equal(res.status, 403);
 });
+
+test('mover de categoría por HTTP: el mozo recibe 403; a una archivada, 422 con el motivo; a una activa del mismo menú, 200', { skip: SKIP }, async () => {
+  const [[p]] = await db.query('SELECT id, category_id FROM products WHERE tenant_id = ? AND code = ?', [T, 'latte']);
+  const [[cur]] = await db.query('SELECT menu_id FROM menu_categories WHERE id = ?', [p.category_id]);
+  const [arch] = await db.query("INSERT INTO menu_categories (tenant_id, menu_id, code, name, status) VALUES (?, ?, 'archi', 'Archivada', 'archived')", [T, cur.menu_id]);
+  const [act] = await db.query("INSERT INTO menu_categories (tenant_id, menu_id, code, name) VALUES (?, ?, 'otra', 'Otra')", [T, cur.menu_id]);
+
+  const mozo = await req('PATCH', `/api/catalog/products/${p.id}`, mozoH, { categoryId: act.insertId });
+  assert.equal(mozo.status, 403);
+  const bad = await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { categoryId: arch.insertId });
+  assert.equal(bad.status, 422);
+  assert.match((await bad.json()).error, /archivada/);
+  const [om] = await db.query("INSERT INTO menus (tenant_id, branch_id, code, name) VALUES (?, NULL, 'otro', 'Otro')", [T]);
+  const [oc] = await db.query("INSERT INTO menu_categories (tenant_id, menu_id, code, name) VALUES (?, ?, 'om', 'De otro menú')", [T, om.insertId]);
+  const other = await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { categoryId: oc.insertId });
+  assert.equal(other.status, 422);
+  assert.match((await other.json()).error, /otro menú/);
+  assert.equal((await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { categoryId: 99999999 })).status, 422);
+  assert.equal((await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { categoryId: 'abc' })).status, 422);
+  assert.equal((await req('PATCH', `/api/catalog/products/99999999`, adminH, { categoryId: act.insertId })).status, 404);
+  const ok = await req('PATCH', `/api/catalog/products/${p.id}`, adminH, { categoryId: act.insertId });
+  assert.equal(ok.status, 200);
+  assert.equal(Number((await ok.json()).category_id), act.insertId);
+  const [[a]] = await db.query("SELECT actor_user_id FROM audit_log WHERE tenant_id = ? AND action = 'change_category' AND entity_id = ?", [T, p.id]);
+  assert.ok(a && a.actor_user_id);
+});

@@ -8,7 +8,7 @@ import { ProductNewSheet } from './product-new-sheet';
 import { ScreenHelp } from '../../core/help/screen-help';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
-interface Category { id: number; menu_id: number; code: string; name: string; }
+interface Category { id: number; menu_id: number; code: string; name: string; status?: string; }
 interface Product {
   id: number; category_id: number; code: string; name: string;
   base_price: string; currency: string; is_active: boolean;
@@ -125,6 +125,11 @@ interface Product {
                   <td colspan="6">
                     <div class="edit-form">
                       <label class="grow">Nombre <input [(ngModel)]="edName" /></label>
+                      <label>Categoría
+                        <select [(ngModel)]="edCategoryId" aria-label="Categoría del producto">
+                          @for (c of moveTargets(); track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+                        </select>
+                      </label>
                       <label>Código <input [(ngModel)]="edCode" autocapitalize="off" autocomplete="off" style="width:150px" /></label>
                       @if (canPrice()) {
                         <label>Precio $ <input type="number" min="0" step="0.01" [(ngModel)]="edPrice" style="width:110px" /></label>
@@ -141,6 +146,9 @@ interface Product {
                     </div>
                     @if (edCode.trim().toLowerCase() !== p.code) {
                       <p class="muted small warn">Cambiar el código: hacelo con el local cerrado. Quien tenga el menú abierto en ese momento va a tener que recargarlo.</p>
+                    }
+                    @if (edCategoryId !== p.category_id) {
+                      <p class="muted small warn">Al guardar, el producto pasa a la otra categoría. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. En Analítica por categoría, sus ventas anteriores se van a ver en la nueva.</p>
                     }
                     @if (errWhere() === 'edit') { <p class="err">{{ error() }}</p> }
                     <div class="photo-edit">
@@ -261,10 +269,16 @@ export class CatalogPage implements OnInit {
     return list.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
   });
 
+  // Categorías a las que se puede mover un producto: las activas del menú
+  // elegido (el servidor también lo exige). La actual siempre aparece.
+  readonly moveTargets = computed(() =>
+    this.categories().filter((c) => (c.status ?? 'active') === 'active' || c.id === this.selCat()?.id));
+
   readonly editingId = signal<number | null>(null);
   readonly savingEdit = signal(false);
   readonly confirmDelId = signal<number | null>(null);
   edName = '';
+  edCategoryId: number | null = null;
   edCode = '';
   edPrice: number | null = null;
   edIsActive = true;
@@ -283,6 +297,7 @@ export class CatalogPage implements OnInit {
     this.confirmDelId.set(null);
     this.clearError();
     this.edName = p.name;
+    this.edCategoryId = p.category_id;
     this.edCode = p.code;
     this.edPrice = Number(p.base_price);
     this.edIsActive = p.is_active;
@@ -301,12 +316,29 @@ export class CatalogPage implements OnInit {
     const code = this.edCode.trim().toLowerCase();
     if (code && code !== p.code) body.code = code;
     if (this.edTrackStock) { body.stockQty = this.edStockQty ?? 0; body.stockMin = this.edStockMin; }
-    const done = () => { this.savingEdit.set(false); this.editingId.set(null); this.pickCat(this.selCat()!); };
+    // Mover de categoría: después de guardar se muestra la categoría nueva,
+    // así el producto no "desaparece" de la lista.
+    const moveTo = this.edCategoryId != null && this.edCategoryId !== p.category_id
+      ? this.categories().find((c) => c.id === this.edCategoryId) ?? null : null;
+    if (moveTo) body.categoryId = moveTo.id;
+    const done = () => {
+      this.savingEdit.set(false); this.editingId.set(null);
+      this.pickCat(moveTo ?? this.selCat()!);
+      if (moveTo) this.notice.set(`✓ "${name}" movido a ${moveTo.name}.`);
+    };
     const failed = (e: any) => { this.savingEdit.set(false); this.fail(e, 'No se pudo guardar.', 'edit'); };
+    // Si se movió pero falló el precio, la lista se refresca (el producto ya no
+    // está en esta categoría); el error queda a la vista.
+    const priceFailed = (e: any) => {
+      if (!moveTo) { failed(e); return; }
+      this.savingEdit.set(false); this.editingId.set(null); this.pickCat(moveTo);
+      this.fail(e, 'No se pudo guardar.', '');
+      this.error.set(`"${name}" se movió a ${moveTo.name}, pero el precio no se guardó: ${this.error()}`);
+    };
     this.api.patch(`/api/catalog/products/${p.id}`, body).subscribe({
       next: () => {
         if (!priceChanged) { done(); return; }
-        this.api.put(`/api/catalog/products/${p.id}/price`, { basePrice: Number(this.edPrice) }).subscribe({ next: done, error: failed });
+        this.api.put(`/api/catalog/products/${p.id}/price`, { basePrice: Number(this.edPrice) }).subscribe({ next: done, error: priceFailed });
       },
       error: failed,
     });

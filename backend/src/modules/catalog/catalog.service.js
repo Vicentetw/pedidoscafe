@@ -136,13 +136,44 @@ async function createProduct(tenantId, input, req) {
 async function updateProduct(tenantId, id, patch, req) {
   const before = await repo.findProduct(tenantId, id);
   if (!before) throw new NotFoundError('Ese producto no existe.');
-  if (patch.categoryId && !(await repo.findCategory(tenantId, patch.categoryId))) {
+  const target = patch.categoryId ? await repo.findCategory(tenantId, patch.categoryId) : null;
+  if (patch.categoryId && !target) {
     throw new ValidationError('Esa categoría no existe en tu empresa.');
   }
+  // Mover de categoría (5.7): sólo a una categoría activa del mismo menú. El
+  // producto conserva su id, así que pedidos, stock y ventas lo siguen.
+  const moving = target && Number(target.id) !== Number(before.category_id);
+  let fromCat = null;
+  if (moving) {
+    if (target.status !== 'active') throw new ValidationError('Esa categoría está archivada. Elegí una categoría activa.');
+    fromCat = await repo.findCategoryAnyState(tenantId, before.category_id);
+    if (!fromCat) throw new ValidationError('No se encontró la categoría actual del producto.');
+    if (Number(fromCat.menu_id) !== Number(target.menu_id)) {
+      throw new ValidationError('Esa categoría es de otro menú. Elegí una del mismo menú.');
+    }
+  }
   if (patch.code !== undefined && patch.code !== before.code) await assertCodeFree(tenantId, 'product', patch.code, {});
-  await repo.updateProduct(tenantId, id, patch, actorOf(req));
+  if (moving) {
+    // La categoría destino queda bloqueada hasta guardar: si otro la archiva
+    // o la borra al mismo tiempo, el producto no queda en una categoría muerta.
+    await withTransaction(async (conn) => {
+      if (!(await repo.lockActiveCategory(tenantId, target.id, conn))) {
+        throw new ValidationError('Esa categoría está archivada. Elegí una categoría activa.');
+      }
+      await repo.updateProduct(tenantId, id, patch, actorOf(req), conn);
+    });
+  } else {
+    await repo.updateProduct(tenantId, id, patch, actorOf(req));
+  }
   const after = await repo.findProduct(tenantId, id);
   await writeAudit({ req, tenantId, entityType: 'product', entityId: id, action: 'update', before, after });
+  if (moving) {
+    await writeAudit({
+      req, tenantId, entityType: 'product', entityId: id, action: 'change_category',
+      before: { category_id: fromCat.id, category_name: fromCat.name },
+      after: { category_id: target.id, category_name: target.name },
+    });
+  }
   return getProduct(tenantId, id);
 }
 // Foto del producto: se guarda en el proveedor (Cloudinary / Firebase) y

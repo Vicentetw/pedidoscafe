@@ -70,6 +70,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Tocá <strong>+ Agregar producto</strong>: se abre un panel con nombre, precio, categoría, descripción, <strong>foto</strong> y stock. Completá lo que quieras y tocá <strong>Guardar producto</strong>.',
       'El <strong>código</strong> se arma solo con el nombre. Si tu local ya usa sus propios códigos, escribilo en <strong>Más opciones</strong> (o cambialo al editar el producto, mejor con el local cerrado). Dos productos no pueden tener el mismo código; el de uno que eliminaste se puede volver a usar.',
       'Para cambiar el <strong>nombre</strong> o el <strong>precio</strong> de un producto, tocá su nombre (o <strong>editar</strong>), cambialo y tocá <strong>Guardar</strong>. Para sacarlo del menú, <strong>🗑 Eliminar producto</strong> (o destildá "Mostrar en el menú" si sólo querés ocultarlo un tiempo).',
+      'Si un producto quedó en la categoría equivocada, en <strong>editar</strong> elegí otra <strong>Categoría</strong> y tocá <strong>Guardar</strong>: pasa a la nueva sin perder sus ventas ni cambiar su precio. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. Ojo: en Analítica por categoría, sus ventas anteriores se ven en la categoría nueva.',
       'Si un producto tiene cantidad limitada, cargá la <strong>Cantidad disponible</strong> y desde cuánto avisar. Cuando se termina, el cliente lo ve como "No disponible".',
     ],
     tip: 'Usá el buscador para encontrar un producto por nombre o código.',

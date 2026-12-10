@@ -70,6 +70,24 @@ async function findCategory(tenantId, id, conn = pool) {
   );
   return row || null;
 }
+// Incluye borradas: para saber de qué menú es la categoría actual de un
+// producto aunque esa categoría ya no exista (mover de categoría, 5.7).
+async function findCategoryAnyState(tenantId, id, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT id, menu_id, name, status FROM menu_categories WHERE tenant_id = :tenantId AND id = :id`,
+    { tenantId, id }
+  );
+  return row || null;
+}
+// Bloquea la categoría (FOR UPDATE) si sigue activa y sin borrar; null si no.
+async function lockActiveCategory(tenantId, id, conn) {
+  const [[row]] = await conn.query(
+    `SELECT id FROM menu_categories
+      WHERE tenant_id = :tenantId AND id = :id AND status = 'active' AND deleted_at IS NULL FOR UPDATE`,
+    { tenantId, id }
+  );
+  return row || null;
+}
 async function findCategoryByCode(tenantId, menuId, code, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT id FROM menu_categories WHERE tenant_id = :tenantId AND menu_id = :menuId AND code = :code AND deleted_at IS NULL`,
@@ -474,7 +492,7 @@ async function buildPublicMenu(tenantId, branchId, conn = pool) {
 module.exports = {
   buildPublicMenu,
   listMenus, findMenu, findMenuByCode, createMenu, updateMenu, softDeleteMenu,
-  listCategories, findCategory, findCategoryByCode, createCategory, updateCategory, softDeleteCategory, categoryHasProducts,
+  listCategories, findCategory, findCategoryAnyState, lockActiveCategory, findCategoryByCode, createCategory, updateCategory, softDeleteCategory, categoryHasProducts,
   takenCodes, freeDeletedCode,
   listProducts, findProduct, findProductByCode, createProduct, updateProduct, updateProductBasePrice, softDeleteProduct,
   decrementStock, restoreStock, findStockInfo,

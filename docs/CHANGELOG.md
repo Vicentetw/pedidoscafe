@@ -2,6 +2,16 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Mover un producto de categoría (5.7) (rama `feat/ola1-ux`; sin publicar)
+- Pedido del dueño (opción 2, con validación en el servidor). Pantalla Menú → editar producto: selector **Categoría** con las categorías activas del menú elegido; aviso de qué pasa al mover; al guardar se muestra la categoría nueva con "✓ movido a X".
+- Servidor, `PATCH /api/catalog/products/:id` con `categoryId` distinto del actual: la categoría destino tiene que estar **activa** (422 "Esa categoría está archivada…") y ser **del mismo menú** que la actual (422 "Esa categoría es de otro menú…"; también si la actual ya no existe en ningún menú). Inexistente, borrada o de otra empresa: 422 "no existe en tu empresa" (igual que antes). La destino se bloquea (`FOR UPDATE`) mientras se guarda. Mismo `categoryId` que el actual: sin cambios de comportamiento.
+- Queda en `audit_log` una entrada `change_category` (quién, cuándo, categoría de antes y de después, con nombres), además de la `update` de siempre. `products.updated_by` = quien movió.
+- El producto conserva su id, código, precio y stock. Pedidos ya hechos conservan estación, tickets, precios, totales y pagos (`order_items.station_id` y snapshots). Pedidos nuevos van a la estación de la categoría nueva y las promos por categoría se evalúan con la nueva (las ya aplicadas no cambian: se recalculan con snapshot).
+- La estación se elige al **enviar** el pedido: un borrador armado antes de mover y enviado después va a la estación nueva (lo ya enviado no cambia).
+- Límite conocido: Analítica por **categoría** usa la categoría actual del producto, así que las ventas viejas se ven en la categoría nueva (KNOWN_ISSUES 5.7). Por producto, mozo, mesa, etc. no cambia nada.
+- Tests nuevos: `catalog-move-category.test.js` (8 + 1 `todo` que documenta el límite de Analítica por categoría; pasa a test normal si se aprueba la migración), `catalog-move-category-edges.test.js` (6, propuestos por QA: borrador, ruteo por producto, promo ya puesta, stock, rechazo, menú público) y uno HTTP en `catalog-admin.test.js` (403 mozo, 422 archivada, 200 y auditoría). Tutorial del Menú: paso nuevo.
+- Decisión del dueño 2026-12-10: las **propinas por mozo** quedan para cuando se decida cómo cobrarlas (hoy ninguna pantalla las carga y saldrían en $ 0).
+
 ## 2026-12-09 — Reportes de ventas con Excel y PDF + días a la hora del local (rama `feat/ola1-ux`; sin publicar)
 - Pedido del dueño: reportes y estadísticas con exportación, sólo lectura. Primer trabajo revisado por los agentes `arquitecto`, `auditor`, `qa` y `seguridad` (`.claude/agents/`).
 - Servidor: `GET /api/analytics/report?branchId&from&to&by=product|category|waiter|table|hour|weekday|day` [reports:view_sales]. Devuelve `{branch, from, to, by, totals:{ordersCount,gross,discounts,net}, rows:[{key,label,ordersCount,qty?,gross,discounts?,net?,share}]}`. Hasta un año por consulta. Una consulta para los totales y otra para las filas; no escribe nada. Venta = pedido cobrado y no cancelado (igual que el resumen). Por producto y categoría se suma el importe de las líneas (sin descontar promociones; el total sí las resta). Sin mesa: "Mostrador", "Para llevar" o "Delivery" según el canal. Mozo de otra empresa (o el soporte): "Otro usuario", sin su nombre.
