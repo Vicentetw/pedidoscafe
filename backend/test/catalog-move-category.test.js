@@ -169,10 +169,11 @@ test('las ventas del producto no cambian al moverlo (mismo producto, cantidad e 
   assert.deepEqual(after.rows, ctx.reportBefore.rows);
 });
 
-// Pendiente (KNOWN_ISSUES 5.7): order_items no guarda la categoría, así que
-// el reporte por categoría usa la actual. Corregirlo requiere una migración
-// que el dueño tiene que autorizar. Queda como `todo`: corre, pero no frena.
-test('el reporte por categoría mantiene las ventas viejas en la categoría de antes', { todo: 'requiere guardar la categoría en order_items (migración a decidir)' }, async () => {
+// order_items.category_id (migración 0016) guarda la categoría al agregar el
+// ítem: el reporte por categoría deja lo vendido antes en la de antes.
+test('el reporte por categoría mantiene las ventas viejas en la categoría de antes', async () => {
+  const [it] = await itemOf(ctx.oldOrder);
+  assert.equal(Number(it.category_id), ctx.catA);
   const after = await analytics.salesReport(T, { branchId: ctx.branchId, ...ctx.range, by: 'category' });
   assert.deepEqual(after.rows, ctx.catReportBefore.rows);
 });
@@ -190,8 +191,11 @@ test('un pedido nuevo va a la estación de la categoría nueva y toma la promo d
   assert.ok(order);
   await paySvc.chargeOrder(T, o, { provider: 'CASH' }, staff);
   const rep = await analytics.salesReport(T, { branchId: ctx.branchId, ...ctx.range, by: 'category' });
-  const cafeteria = rep.rows.find((r) => r.label === 'Cafetería');
-  assert.ok(cafeteria);
+  const byLabel = Object.fromEntries(rep.rows.map((r) => [r.label, r]));
+  assert.equal(byLabel['Comidas'].gross, '1000.00'); // la venta de antes de mover
+  assert.equal(byLabel['Cafetería'].gross, '1000.00'); // la nueva
+  const [newItem] = await itemOf(o);
+  assert.equal(Number(newItem.category_id), ctx.catB);
   assert.equal(rep.totals.ordersCount, 2);
 });
 

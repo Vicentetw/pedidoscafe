@@ -110,12 +110,13 @@ async function recomputeSessionTotal(tenantId, sessionId, conn = pool) {
 // -------- items
 async function addItem(tenantId, orderId, d, conn = pool) {
   const [r] = await conn.query(
-    `INSERT INTO order_items (tenant_id, order_id, product_id, variant_id, participant_id,
+    `INSERT INTO order_items (tenant_id, order_id, product_id, category_id, variant_id, participant_id,
         name_snapshot, variant_snapshot, unit_price, qty, modifiers_total, line_total, age_check, note)
-     VALUES (:tenantId, :orderId, :productId, :variantId, :participantId,
+     VALUES (:tenantId, :orderId, :productId, :categoryId, :variantId, :participantId,
         :nameSnapshot, :variantSnapshot, :unitPrice, :qty, :modifiersTotal, :lineTotal, :ageCheck, :note)`,
     {
-      tenantId, orderId, productId: d.productId, variantId: d.variantId ?? null, participantId: d.participantId ?? null,
+      // categoryId: la categoría del producto al agregarlo (5.7, migración 0016).
+      tenantId, orderId, productId: d.productId, categoryId: d.categoryId ?? null, variantId: d.variantId ?? null, participantId: d.participantId ?? null,
       nameSnapshot: d.nameSnapshot, variantSnapshot: d.variantSnapshot ?? null, unitPrice: d.unitPrice, qty: d.qty,
       modifiersTotal: d.modifiersTotal, lineTotal: d.lineTotal,
       ageCheck: d.requiresAge ? 'REQUIRED' : 'NONE', note: d.note ?? null,

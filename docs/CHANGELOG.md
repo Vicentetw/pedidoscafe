@@ -2,7 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-10 — Mover un producto de categoría (5.7) (rama `feat/ola1-ux`; sin publicar)
+## 2026-12-10 — Cada venta guarda su categoría (migraciones 0016 y 0017) (rama `feat/ola1-ux`; sin publicar; aprobada por el dueño)
+- 0016: `order_items.category_id` (NULL permitido, sin FK ni índice, `ALGORITHM=INSTANT` al final de la tabla para no copiarla en una base de 10 MB). Se escribe al agregar el ítem con la categoría que el producto tiene en ese momento. 0017 (aparte, idempotente): los ítems existentes toman la categoría actual de su producto.
+- Analítica por categoría usa `COALESCE(oi.category_id, p.category_id)`: mover un producto ya no pasa sus ventas viejas a la categoría nueva. El test que era `todo` pasó a ser normal, y otro comprueba que la venta vieja sigue en la categoría de antes y la nueva en la nueva.
+- Compatible con el código viejo (la columna admite NULL), pero el código nuevo **necesita** la columna. **Orden de publicación (DEPLOY.md §11):** 0016 → backend → 0017. Revisado por auditor y seguridad (sin hallazgos graves; de ahí salieron INSTANT, la separación en dos migraciones y el orden). Probado en una base con datos viejos: relleno correcto, importes sin cambios. Suite 478/478 (también con `DB_CONNECTION_LIMIT=1`).
+
+## 2026-12-10 — Mover un producto de categoría (5.7) (publicado en main bed33db)
 - Pedido del dueño (opción 2, con validación en el servidor). Pantalla Menú → editar producto: selector **Categoría** con las categorías activas del menú elegido; aviso de qué pasa al mover; al guardar se muestra la categoría nueva con "✓ movido a X".
 - Servidor, `PATCH /api/catalog/products/:id` con `categoryId` distinto del actual: la categoría destino tiene que estar **activa** (422 "Esa categoría está archivada…") y ser **del mismo menú** que la actual (422 "Esa categoría es de otro menú…"; también si la actual ya no existe en ningún menú). Inexistente, borrada o de otra empresa: 422 "no existe en tu empresa" (igual que antes). La destino se bloquea (`FOR UPDATE`) mientras se guarda. Mismo `categoryId` que el actual: sin cambios de comportamiento.
 - Queda en `audit_log` una entrada `change_category` (quién, cuándo, categoría de antes y de después, con nombres), además de la `update` de siempre. `products.updated_by` = quien movió.

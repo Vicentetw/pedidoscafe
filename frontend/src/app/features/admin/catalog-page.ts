@@ -148,7 +148,7 @@ interface Product {
                       <p class="muted small warn">Cambiar el código: hacelo con el local cerrado. Quien tenga el menú abierto en ese momento va a tener que recargarlo.</p>
                     }
                     @if (edCategoryId !== p.category_id) {
-                      <p class="muted small warn">Al guardar, el producto pasa a la otra categoría. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. En Analítica por categoría, sus ventas anteriores se van a ver en la nueva.</p>
+                      <p class="muted small warn">Al guardar, el producto pasa a la otra categoría. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. Sus ventas anteriores siguen contando en la categoría de antes.</p>
                     }
                     @if (errWhere() === 'edit') { <p class="err">{{ error() }}</p> }
                     <div class="photo-edit">

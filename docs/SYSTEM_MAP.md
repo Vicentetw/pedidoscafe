@@ -70,7 +70,7 @@ pedidoscofee/
 │   │   ├── jobs/            releaseExpiredReservations · purgeDomainEvents · tableHousekeeping
 │   │   ├── repositories/appUserRepository.js   usuario + permisos efectivos
 │   │   └── modules/<m>/     <m>.routes.js → <m>.service.js → <m>.repository.js (+ <m>.schema.js zod)
-│   ├── migrations/          0001…0015 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
+│   ├── migrations/          0001…0017 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
 │   └── test/                71 archivos node:test, 387 tests; helpers/ y support/fake-firebase.js
@@ -256,7 +256,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 
 ## 6. Base de datos
 
-MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 15 migraciones y unas 70 tablas; el detalle está en `DATABASE_SCHEMA.md`.
+MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 17 migraciones y unas 70 tablas; el detalle está en `DATABASE_SCHEMA.md`.
 
 | Migración | Tablas |
 |---|---|
@@ -275,6 +275,8 @@ MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 15 migracione
 | 0013 | daily_sales_rollup, product_sales_rollup |
 | 0014 | devices, device_assignments, notifications |
 | 0015 | products.track_stock / stock_qty / stock_min (stock simple por producto) |
+| 0016 | order_items.category_id: categoría del producto al agregar el ítem (Analítica por categoría no reclasifica al mover un producto; sin FK, `ALGORITHM=INSTANT`) |
+| 0017 | relleno de `order_items.category_id` con la categoría actual del producto (idempotente; se corre después de publicar el backend) |
 
 **Columnas con comportamiento especial:**
 - `table_sessions.active_table_id` es generada: vale el id de la mesa mientras la sesión está activa y NULL si no. Con un UNIQUE garantiza una sola sesión activa por mesa.
@@ -610,7 +612,7 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 |---|---|
 | Backend (`backend/src`) | ~10 800 líneas JS; 14 módulos; ~149 rutas |
 | Frontend (`frontend/src/app`) | ~8 600 líneas TS; 21 pantallas con ruta, todas con tutorial |
-| Base | 15 migraciones, ~70 tablas |
+| Base | 17 migraciones, ~70 tablas |
 | Tests | 71 archivos, **387/387** con `test-local.sh` (2026-12-08). Frontend: **0 tests automáticos** |
 | Dependencias backend | 11 directas (express, mysql2, zod, firebase-admin, jsonwebtoken, helmet, cors, express-rate-limit, geoip-lite, ulid, dotenv) |
 | Archivos más grandes | `orders.service.js` 678, `tables.service.js` 628, `payments.service.js` 615, `client/table-session.ts` 592, `client/order-panel.ts` 560 |

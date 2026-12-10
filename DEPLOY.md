@@ -272,6 +272,7 @@ cd android && ./gradlew assembleDebug    # requiere Android SDK y JDK 21
 | Backend | Merge a `main`, y Render publica solo en 2 a 4 minutos. Mirá el log del deploy y después `/health` |
 | Frontend | `npm --prefix frontend run build` + `npx firebase-tools deploy --only hosting` (no es automático) |
 | Migración nueva (`backend/migrations/0016_….sql`) | **Primero** correrla contra Clever (paso 3.2), **después** publicar el backend que la usa. La migración tiene que funcionar con el código viejo todavía corriendo |
+| Migraciones 0016 y 0017 (categoría de cada venta, 2026-12-10) | 1) Backup y `SELECT VERSION();` (la 0016 usa `ALGORITHM=INSTANT`: si la versión no lo soporta falla enseguida sin tocar nada). 2) Correr **sólo la 0016** (columna nueva; el código viejo sigue andando). 3) Publicar el backend (el código nuevo **necesita** la columna: si se publica antes, no se pueden agregar ítems). 4) Correr la 0017 (relleno idempotente; también arregla lo cargado durante el deploy). Sin servicio y sin otros clientes MySQL abiertos (usa 1 de las 5 conexiones). Si la 0017 se corta, se vuelve a correr |
 | Variable nueva | Cargarla en Render antes de publicar el código que la lee |
 
 **Volver atrás:**

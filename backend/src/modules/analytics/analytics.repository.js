@@ -146,7 +146,7 @@ const LINE_LEVEL = {
   product: { joins: '', key: 'oi.product_id', label: 'oi.name_snapshot' },
   category: {
     joins: `LEFT JOIN products p ON p.id = oi.product_id AND p.tenant_id = o.tenant_id
-            LEFT JOIN menu_categories c ON c.id = p.category_id AND c.tenant_id = o.tenant_id`,
+            LEFT JOIN menu_categories c ON c.id = COALESCE(oi.category_id, p.category_id) AND c.tenant_id = o.tenant_id`,
     key: "COALESCE(c.id, 0)",
     label: "COALESCE(c.name, 'Sin categoría')",
   },
