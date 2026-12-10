@@ -4,6 +4,7 @@ import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
 import { ProductSheet, SheetProduct } from './product-sheet';
 import { SendSheet } from './send-sheet';
+import { PesosPipe, pesos } from '../../core/labels';
 
 type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
@@ -17,7 +18,7 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [FormsModule, ProductSheet, SendSheet],
+  imports: [FormsModule, ProductSheet, SendSheet, PesosPipe],
   template: `
     <div class="card menu-card">
       <div class="menu-head">
@@ -51,13 +52,13 @@ const STATUS_BADGE: Record<string, string> = {
                   <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
                 }
                 <div class="pcard-name">{{ p.name }}</div>
-                <div class="pcard-price">{{ p.currency }} {{ p.price }}</div>
+                <div class="pcard-price">{{ p.price | pesos }}</div>
                 @if (p.available) {
                   @if (p.variants.length) {
                     @if (expanded.has(p.code)) {
                       <div class="chips card-chips">
                         @for (vr of p.variants; track vr.code) {
-                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
+                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ vr.price | pesos }}</button>
                         }
                       </div>
                     } @else {
@@ -75,14 +76,14 @@ const STATUS_BADGE: Record<string, string> = {
                 }
                 <div class="mi-info">
                   <span class="name">{{ p.name }}</span>
-                  <span class="price muted">{{ p.currency }} {{ p.price }}</span>
+                  <span class="price muted">{{ p.price | pesos }}</span>
                 </div>
                 @if (p.available) {
                   @if (p.variants.length) {
                     @if (expanded.has(p.code)) {
                       <div class="chips">
                         @for (vr of p.variants; track vr.code) {
-                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ p.currency }} {{ vr.price }}</button>
+                          <button class="chip" (click)="$event.stopPropagation(); add(p.code, vr.code)">{{ vr.name }} · {{ vr.price | pesos }}</button>
                         }
                       </div>
                     } @else {
@@ -108,7 +109,7 @@ const STATUS_BADGE: Record<string, string> = {
             <div class="ord-head">
               <strong>#{{ o.public_id.slice(-5) }}</strong>
               <span class="badge" [class]="badgeClass(o.status)">{{ label(o.status) }}</span>
-              <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
+              <span class="ord-total">{{ o.total | pesos }}</span>
             </div>
             <ul>
               @for (it of o.items; track it.id) {
@@ -118,7 +119,7 @@ const STATUS_BADGE: Record<string, string> = {
                     <div class="dline-info">
                       <span class="dname">{{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
                       @if (it.note) { <span class="muted dnote">“{{ it.note }}”</span> }
-                      <span class="muted">{{ o.currency }} {{ it.line_total }}</span>
+                      <span class="muted">{{ it.line_total | pesos }}</span>
                     </div>
                     <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + it.name_snapshot">
                       @if (it.qty > 1) {
@@ -133,7 +134,7 @@ const STATUS_BADGE: Record<string, string> = {
                 } @else {
                   <li>
                     <span>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
-                    <span class="line-right">{{ o.currency }} {{ it.line_total }}</span>
+                    <span class="line-right">{{ it.line_total | pesos }}</span>
                   </li>
                 }
               }
@@ -155,9 +156,9 @@ const STATUS_BADGE: Record<string, string> = {
           <p class="muted small">Hay otra persona armando un pedido en esta mesa.</p>
         }
         @if (othersOrders(); as oo) {
-          <p class="muted small">Los demás de la mesa pidieron {{ oo.n }} pedido(s) · {{ orders()?.currency }} {{ oo.total }}</p>
+          <p class="muted small">Los demás de la mesa pidieron {{ oo.n }} pedido(s) · {{ oo.total | pesos }}</p>
         }
-        <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.currency }} {{ orders()?.tableTotal }}</strong></p>
+        <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.tableTotal | pesos }}</strong></p>
         @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
         @if (hasSomethingToSend()) {
           <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
@@ -170,13 +171,13 @@ const STATUS_BADGE: Record<string, string> = {
     @if (hasBalance() && remaining() > 0) {
       <div class="card">
         <h3>Pagar</h3>
-        <p class="muted small">Saldo pendiente de la mesa: <strong>{{ balance()?.currency }} {{ balance()?.remaining }}</strong></p>
+        <p class="muted small">Saldo pendiente de la mesa: <strong>{{ balance()?.remaining | pesos }}</strong></p>
         @if (payError()) { <p class="err">{{ payError() }}</p> }
         <div class="row">
           <button class="primary" [disabled]="payBusy() || !myShare()" (click)="pay('INDIVIDUAL')">
-            Pagar mi parte @if (myShare(); as m) { — {{ balance()?.currency }} {{ m }} }
+            Pagar mi parte @if (myShare(); as m) { — {{ m | pesos }} }
           </button>
-          <button [disabled]="payBusy()" (click)="pay('GROUP')">Pagar todo — {{ balance()?.currency }} {{ balance()?.remaining }}</button>
+          <button [disabled]="payBusy()" (click)="pay('GROUP')">Pagar todo — {{ balance()?.remaining | pesos }}</button>
         </div>
         <p class="muted small">Se paga online (MercadoPago).</p>
       </div>
@@ -374,10 +375,10 @@ export class OrderPanel implements OnInit {
     const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
     if (draft) {
       const n = draft.items.reduce((a: number, it: any) => a + Number(it.qty || 0), 0);
-      return { text: `🛒 ${n} · ${draft.currency} ${draft.total}`, action: 'Mandar pedido', send: true };
+      return { text: `🛒 ${n} · ${pesos(draft.total)}`, action: 'Mandar pedido', send: true };
     }
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
-      return { text: `Falta pagar ${this.balance()?.currency} ${this.balance()?.remaining}`, action: 'Ver y pagar' };
+      return { text: `Falta pagar ${pesos(this.balance()?.remaining)}`, action: 'Ver y pagar' };
     }
     if (mine.length) return { text: `🧾 Mis pedidos (${mine.length})`, action: 'Ver' };
     return null;

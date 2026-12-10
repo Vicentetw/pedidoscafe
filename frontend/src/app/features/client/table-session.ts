@@ -5,7 +5,7 @@ import { TableSessionService } from '../../core/table-session';
 import { OrderPanel } from './order-panel';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { LoadingBarista } from '../../core/loading-barista/loading-barista';
-import { label } from '../../core/labels';
+import { label, PesosPipe } from '../../core/labels';
 
 // Superficie del comensal DESDE LA MESA — /t/:token (el token del QR).
 // 1) resuelve el QR  2) el comensal pone su nombre y se une  3) ve la
@@ -16,7 +16,7 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
 
 @Component({
   selector: 'app-table-session',
-  imports: [FormsModule, RouterLink, OrderPanel, LoadingBarista, ScreenHelp],
+  imports: [FormsModule, RouterLink, OrderPanel, LoadingBarista, ScreenHelp, PesosPipe],
   template: `
     <div class="wrap">
       @if (loading()) {
@@ -203,7 +203,7 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
             <h2 id="welcome-title">👥 Ya hay gente en esta mesa</h2>
             <p>Están: <strong>{{ w.others.join(', ') }}</strong>.</p>
             @if (w.orders > 0) {
-              <p>Ya pidieron <strong>{{ w.orders }} pedido(s)</strong> por <strong>{{ w.currency }} {{ w.total }}</strong>.
+              <p>Ya pidieron <strong>{{ w.orders }} pedido(s)</strong> por <strong>{{ w.total | pesos }}</strong>.
                 Esos son de ellos: en <strong>Mis pedidos</strong> vas a ver sólo lo tuyo.</p>
             }
             <ul>

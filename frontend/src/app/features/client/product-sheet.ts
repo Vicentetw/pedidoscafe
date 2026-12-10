@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { thumbUrl } from '../../core/image-utils';
+import { PesosPipe } from '../../core/labels';
 
 export interface SheetProduct {
   code: string; name: string; description?: string | null; price: string; currency: string; available: boolean;
@@ -14,7 +15,7 @@ export interface SheetProduct {
 // siempre el backend.
 @Component({
   selector: 'app-product-sheet',
-  imports: [FormsModule],
+  imports: [FormsModule, PesosPipe],
   template: `
     <!-- Detalle del producto (estilo apps de delivery): foto grande,
          descripción, variante, cantidad, aclaración y "Agregar". -->
@@ -29,7 +30,7 @@ export interface SheetProduct {
       <div class="sheet-body">
         <h3 class="sheet-name">{{ product.name }}</h3>
         @if (product.description) { <p class="sheet-desc">{{ product.description }}</p> }
-        <div class="sheet-price">{{ product.currency }} {{ unitPrice() }}</div>
+        <div class="sheet-price">{{ unitPrice() | pesos }}</div>
 
         @if (product.variants.length) {
           <div class="sheet-section">
@@ -38,7 +39,7 @@ export interface SheetProduct {
               <label class="opt" [class.on]="dVariant() === vr.code">
                 <input type="radio" name="variant" [checked]="dVariant() === vr.code" (change)="dVariant.set(vr.code)" />
                 <span class="opt-name">{{ vr.name }}</span>
-                <span class="muted">{{ product.currency }} {{ vr.price }}</span>
+                <span class="muted">{{ vr.price | pesos }}</span>
               </label>
             }
           </div>
@@ -58,7 +59,7 @@ export interface SheetProduct {
             <button type="button" (click)="dQty.set(dQty() + 1)" [disabled]="dQty() >= 99" aria-label="Uno más">+</button>
           </div>
           <button class="primary sheet-add" [disabled]="busy || (product.variants.length > 0 && !dVariant())" (click)="confirm()">
-            {{ busy ? 'Agregando…' : 'Agregar ' + dQty() }} · {{ product.currency }} {{ lineTotal() }}
+            {{ busy ? 'Agregando…' : 'Agregar ' + dQty() }} · {{ lineTotal() | pesos }}
           </button>
         } @else {
           <span class="badge">Sin stock</span>

@@ -5,6 +5,7 @@ import * as QRCode from 'qrcode';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents } from '../../core/live-events';
+import { PesosPipe } from '../../core/labels';
 
 interface CashSession { id: number; register_code: string; register_name: string; }
 
@@ -14,10 +15,10 @@ interface CashSession { id: number; register_code: string; register_name: string
 // dice qué hacer y ofrece el botón para resolverlo.
 @Component({
   selector: 'app-counter-charge',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PesosPipe],
   template: `
     <div class="charge">
-      <h4>Cobrar {{ currency }} {{ total }}</h4>
+      <h4>Cobrar {{ total | pesos }}</h4>
       @if (error()) {
         <div class="err" role="alert">
           {{ error() }}
@@ -49,7 +50,7 @@ interface CashSession { id: number; register_code: string; register_name: string
         <label>Paga con (vacío = justo)
           <input type="number" inputmode="decimal" min="0" step="0.01" [(ngModel)]="tendered" [placeholder]="total" />
         </label>
-        @if (change() > 0) { <p class="ok">Vuelto: <strong>{{ currency }} {{ change().toFixed(2) }}</strong></p> }
+        @if (change() > 0) { <p class="ok">Vuelto: <strong>{{ change() | pesos }}</strong></p> }
         @if (short()) { <p class="err">Entrega menos que el total.</p> }
         <div class="two">
           <button type="button" class="big" [disabled]="busy()" (click)="mode.set('pick')">Volver</button>

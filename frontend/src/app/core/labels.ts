@@ -1,10 +1,14 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-const PESOS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-/** "$ 12.300" — montos siempre con signo de pesos y puntos de miles (Cajas, Analítica). */
+const PESOS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const PESOS_CENTS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "$ 12.300" (o "$ 12.300,50" si hay centavos): montos con signo de pesos y
+ *  puntos de miles, iguales en todas las pantallas. Sólo formatea: no redondea
+ *  ni cambia ningún cálculo. */
 export function pesos(v: string | number | null | undefined): string {
   const n = Number(v ?? 0);
-  return PESOS.format(Number.isFinite(n) ? n : 0);
+  const x = Number.isFinite(n) ? n : 0;
+  return Math.round(x * 100) % 100 === 0 ? PESOS.format(x) : PESOS_CENTS.format(x);
 }
 
 // Textos en castellano para los códigos internos del sistema (auditoría G3).
@@ -73,6 +77,12 @@ export function fecha(value: string | Date | null | undefined): string {
 @Pipe({ name: 'es' })
 export class EsPipe implements PipeTransform {
   transform(code: string | null | undefined, domain: LabelDomain): string { return label(domain, code); }
+}
+
+/** {{ o.total | pesos }} → "$ 4.500" (mismo formato en todas las pantallas). */
+@Pipe({ name: 'pesos' })
+export class PesosPipe implements PipeTransform {
+  transform(value: string | number | null | undefined): string { return pesos(value); }
 }
 
 /** {{ p.created_at | fecha }} */

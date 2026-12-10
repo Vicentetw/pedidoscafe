@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Montos con "$ 4.500" en todas las pantallas (rama `feat/ola1-ux`; sin publicar)
+- Primera mejora de la revisión del agente nuevo `ux-ui` (`.claude/agents/ux-ui.md`; informe en la conversación, resumen en KNOWN_ISSUES 5.8). Antes 38 lugares mostraban "ARS 4500.00" (comensal, Salón, Caja, Mostrador, Menú, Promos, CRM, Fiscal); ahora todos usan `pesos()` / pipe `| pesos` de `core/labels.ts`, igual que Cajas y Analítica.
+- `pesos()`: sin decimales si el monto es entero ("$ 4.500") y con dos si tiene centavos ("$ 4.500,50"; antes "$ 4.500,5"). Sólo formatea: no cambia cálculos, inputs ni lo que se manda al servidor. El CSV de Analítica mantiene su formato. El texto del reembolso (`prompt`) no se tocó (reembolsos congelados).
+- El sistema muestra todo como pesos: ninguna pantalla manejaba otra moneda (la columna `currency` existe pero siempre es ARS).
+- Revisado por el auditor (sin hallazgos graves). Suite 478/478; build OK; capturas de Menú, carrito del comensal y cobro de mostrador.
+
 ## 2026-12-10 — Cada venta guarda su categoría (migraciones 0016 y 0017) (publicado: main a615f48; migraciones aplicadas en producción con backup previo)
 - `.gitattributes`: `backend/migrations/*.sql` siempre con LF. Con `core.autocrlf=true` Git las reescribía en CRLF al cambiar de rama y `migrate` decía "cambió el checksum" de una ya aplicada.
 - 0016: `order_items.category_id` (NULL permitido, sin FK ni índice, `ALGORITHM=INSTANT` al final de la tabla para no copiarla en una base de 10 MB). Se escribe al agregar el ítem con la categoría que el producto tiene en ese momento. 0017 (aparte, idempotente): los ítems existentes toman la categoría actual de su producto.

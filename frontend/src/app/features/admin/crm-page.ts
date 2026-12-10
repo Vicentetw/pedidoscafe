@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
-import { EsPipe, FechaPipe } from '../../core/labels';
+import { EsPipe, FechaPipe, PesosPipe } from '../../core/labels';
 
 interface Customer {
   id: number; name: string; phone: string | null; email: string | null;
@@ -19,7 +19,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
 // crm:manage (sólo dueño/admin). /admin/clientes.
 @Component({
   selector: 'app-crm-page',
-  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, PesosPipe],
   template: `
     <div class="page-head"><h1>Clientes</h1><app-screen-help id="admin-clientes" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -106,7 +106,7 @@ interface LoyaltyTxn { id: number; type: string; points: number; reason: string 
             <thead><tr><th>Canal</th><th>Estado</th><th>Pago</th><th>Total</th><th>Fecha</th></tr></thead>
             <tbody>
               @for (o of orders(); track o.id) {
-                <tr><td>{{ o.channel | es:'channel' }}</td><td>{{ o.status | es:'order' }}</td><td>{{ o.payment_status | es:'payStatus' }}</td><td>{{ o.total }}</td><td>{{ o.created_at | fecha }}</td></tr>
+                <tr><td>{{ o.channel | es:'channel' }}</td><td>{{ o.status | es:'order' }}</td><td>{{ o.payment_status | es:'payStatus' }}</td><td>{{ o.total | pesos }}</td><td>{{ o.created_at | fecha }}</td></tr>
               } @empty { <tr><td colspan="5" class="muted">Sin pedidos todavía.</td></tr> }
             </tbody>
           </table>

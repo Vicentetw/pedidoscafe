@@ -4,7 +4,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe, FechaPipe } from '../../core/labels';
+import { EsPipe, FechaPipe, PesosPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface FiscalConfig {
@@ -22,7 +22,7 @@ interface FiscalDoc {
 // ticket (ver providers/afip.provider.js en el backend). /admin/fiscal.
 @Component({
   selector: 'app-fiscal-page',
-  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, PesosPipe],
   template: `
     <div class="page-head"><h1>Comprobantes</h1><app-screen-help id="admin-comprobantes" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -109,7 +109,7 @@ interface FiscalDoc {
               <tr>
                 <td>{{ d.doc_type | es:'docType' }}</td>
                 <td>{{ d.pos_no }}-{{ d.number }}</td>
-                <td>{{ d.total_amount }}</td>
+                <td>{{ d.total_amount | pesos }}</td>
                 <td>{{ d.order_id ? 'pedido #' + d.order_id : 'mesa #' + d.session_id }}</td>
                 <td>{{ d.issued_at | fecha }}</td>
               </tr>

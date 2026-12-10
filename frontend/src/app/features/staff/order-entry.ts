@@ -6,7 +6,7 @@ import { LiveEvents, debounced } from '../../core/live-events';
 import { CounterCharge } from './counter-charge';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe } from '../../core/labels';
+import { EsPipe, PesosPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Pending { id: number; public_id: string; status: string; total: string; currency: string; created_at: string; }
@@ -17,7 +17,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
 // quedan sin cobrar se listan en "Por cobrar" (en vivo) para retomarlos.
 @Component({
   selector: 'app-order-entry',
-  imports: [EsPipe, ScreenHelp, FormsModule, CounterCharge],
+  imports: [EsPipe, ScreenHelp, FormsModule, CounterCharge, PesosPipe],
   template: `
     <div class="page-head"><h1>Mostrador</h1><app-screen-help id="staff-mostrador" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -37,7 +37,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
         @for (p of pending(); track p.id) {
           <button type="button" class="pend" [class.sel]="order()?.id === p.id" (click)="openOrder(p.id)">
             <span>#{{ p.public_id.slice(-5) }} · {{ ago(p.created_at) }}</span>
-            <strong>{{ p.currency }} {{ p.total }}</strong>
+            <strong>{{ p.total | pesos }}</strong>
           </button>
         }
       </div>
@@ -49,7 +49,7 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
           <h3>Menú</h3>
           @for (p of products(); track p.code) {
             <div class="mi">
-              <span>{{ p.name }} <span class="muted">{{ p.currency }} {{ p.price }}</span></span>
+              <span>{{ p.name }} <span class="muted">{{ p.price | pesos }}</span></span>
               <button (click)="add(p.code)" [disabled]="!p.available || busy()">Agregar</button>
             </div>
           } @empty { <p class="muted">Sin productos en esta sucursal.</p> }
@@ -58,15 +58,15 @@ interface MenuProduct { code: string; name: string; price: string; currency: str
           <h3>Pedido #{{ o.public_id.slice(-5) }} — {{ o.status | es:'order' }}</h3>
           <ul>
             @for (it of o.items; track it.id) {
-              <li>{{ it.qty }}× {{ it.name_snapshot }} — {{ o.currency }} {{ it.line_total }}
+              <li>{{ it.qty }}× {{ it.name_snapshot }} — {{ it.line_total | pesos }}
                 @if (o.status === 'DRAFT') { <button class="x" (click)="remove(it.id)">x</button> }
               </li>
             } @empty { <li class="muted">Vacío.</li> }
           </ul>
           @if (+o.discount_total > 0) {
-            <p class="muted">Subtotal: {{ o.currency }} {{ o.subtotal }} · Descuento: -{{ o.currency }} {{ o.discount_total }}</p>
+            <p class="muted">Subtotal: {{ o.subtotal | pesos }} · Descuento: -{{ o.discount_total | pesos }}</p>
           }
-          <p><strong>Total: {{ o.currency }} {{ o.total }}</strong></p>
+          <p><strong>Total: {{ o.total | pesos }}</strong></p>
           @if (o.payment_status === 'UNPAID') {
             <div class="row">
               <input placeholder="código de promo" [(ngModel)]="promoCode" style="max-width:140px" />

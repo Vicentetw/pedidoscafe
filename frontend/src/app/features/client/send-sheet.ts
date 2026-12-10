@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { PesosPipe } from '../../core/labels';
 
 // "Mandar mi pedido" en un paso (pedido del dueño 2026-12-07, pensando en
 // personas mayores). Desde la barra de abajo se abre este panel con el
@@ -8,6 +9,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 // Después de mandar, el mismo panel dice que ya está en la cocina.
 @Component({
   selector: 'app-send-sheet',
+  imports: [PesosPipe],
   template: `
     <div class="sheet-backdrop" (click)="close.emit()"></div>
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="sent ? 'Pedido enviado' : 'Tu pedido'">
@@ -26,7 +28,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
               <div class="info">
                 <span class="name">{{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}</span>
                 @if (it.note) { <span class="muted note">“{{ it.note }}”</span> }
-                <span class="muted">{{ order.currency }} {{ it.line_total }}</span>
+                <span class="muted">{{ it.line_total | pesos }}</span>
               </div>
               <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + it.name_snapshot">
                 @if (it.qty > 1) {
@@ -40,7 +42,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
             </li>
           }
         </ul>
-        <p class="total">Total: <strong>{{ order.currency }} {{ order.total }}</strong></p>
+        <p class="total">Total: <strong>{{ order.total | pesos }}</strong></p>
         @if (error) { <p class="err" role="alert">{{ error }}</p> }
         <button type="button" class="primary big" [disabled]="busy || !order.items?.length" (click)="send.emit()">
           {{ busy ? 'Mandando…' : '✅ Sí, mandar a la cocina' }}

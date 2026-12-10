@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
-import { EsPipe } from '../../core/labels';
+import { EsPipe, PesosPipe, pesos } from '../../core/labels';
 
 interface Promotion {
   id: number; code: string; name: string; type: string; value: string | null;
@@ -18,7 +18,7 @@ interface Promotion {
 // /admin/promociones.
 @Component({
   selector: 'app-promotions-page',
-  imports: [EsPipe, ScreenHelp, FormsModule],
+  imports: [EsPipe, ScreenHelp, FormsModule, PesosPipe],
   template: `
     <div class="page-head"><h1>Promociones</h1><app-screen-help id="admin-promociones" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -58,7 +58,7 @@ interface Promotion {
       @if (selected(); as p) {
         <div class="card">
           <h3>{{ p.code }} — {{ p.name }}</h3>
-          <p class="muted">{{ p.type === 'PERCENT' ? p.value + '%' : '$' + p.value }} · {{ p.stackable ? 'combinable' : 'no combinable' }} · prioridad {{ p.priority }}</p>
+          <p class="muted">{{ p.type === 'PERCENT' ? p.value + '%' : (p.value | pesos) }} · {{ p.stackable ? 'combinable' : 'no combinable' }} · prioridad {{ p.priority }}</p>
 
           @if (canManage()) {
             <div class="row">
@@ -164,7 +164,7 @@ export class PromotionsPage implements OnInit {
   ruleSummary(r: { condition_type: string; value: any }) {
     const v = r.value;
     switch (r.condition_type) {
-      case 'MIN_AMOUNT': return `desde $${v.amount}`;
+      case 'MIN_AMOUNT': return `desde ${pesos(v.amount)}`;
       case 'MIN_QTY': return `${v.qty}+ unidades`;
       case 'BRANCH': return `sucursal #${v.branchId ?? (v.branchIds || []).join(',')}`;
       case 'CUSTOMER_TIER': return `nivel ${v.tierCode ?? (v.tierCodes || []).join(',')}`;

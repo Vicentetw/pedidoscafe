@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signa
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../core/api';
+import { PesosPipe } from '../../core/labels';
 
 interface Variant { code: string; name: string; price: string; }
 interface MenuProduct { code: string; name: string; price: string; currency: string; available: boolean; variants: Variant[]; }
@@ -18,7 +19,7 @@ interface Order { id: number; status: string; currency: string; total: string; i
 // la mesa. Los pedidos del mozo quedan a nombre de la mesa (sin persona).
 @Component({
   selector: 'app-table-order-composer',
-  imports: [FormsModule],
+  imports: [FormsModule, PesosPipe],
   template: `
     <div class="backdrop" (click)="close.emit()"></div>
     <section class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="'Pedido para Mesa ' + tableCode">
@@ -36,7 +37,7 @@ interface Order { id: number; status: string; currency: string; total: string; i
             <div class="row" [class.off]="!l.available">
               <div class="info">
                 <span>{{ l.name }}@if (l.variantName) { <span class="muted"> · {{ l.variantName }}</span> }</span>
-                <span class="muted small">{{ l.available ? l.currency + ' ' + l.price : 'No disponible' }}</span>
+                <span class="muted small">{{ l.available ? (l.price | pesos) : 'No disponible' }}</span>
               </div>
               @if (qtyOf(l); as n) {
                 <div class="qty" role="group" [attr.aria-label]="'Cantidad de ' + l.name">
@@ -52,7 +53,7 @@ interface Order { id: number; status: string; currency: string; total: string; i
         } @empty { @if (!loading()) { <p class="muted">No hay productos{{ q ? ' con "' + q + '"' : '' }}.</p> } }
       </div>
       <footer>
-        <span><strong>{{ count() }}</strong> producto(s)@if (order(); as o) { · <strong>{{ o.currency }} {{ o.total }}</strong> }</span>
+        <span><strong>{{ count() }}</strong> producto(s)@if (order(); as o) { · <strong>{{ o.total | pesos }}</strong> }</span>
         <button type="button" class="primary send" [disabled]="busy() || !count()" (click)="send()">{{ sending() ? 'Enviando…' : 'Enviar a cocina' }}</button>
       </footer>
     </section>

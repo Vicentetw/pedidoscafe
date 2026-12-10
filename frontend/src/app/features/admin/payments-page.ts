@@ -5,7 +5,7 @@ import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe, FechaPipe } from '../../core/labels';
+import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; }
@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<string, string> = {
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
 @Component({
   selector: 'app-payments-page',
-  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink, PesosPipe],
   template: `
     <div class="page-head"><h1>Caja</h1><app-screen-help id="admin-caja" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -57,7 +57,7 @@ const STATUS_LABEL: Record<string, string> = {
             <li>Devoluciones pendientes: {{ rec.pendingRefunds.length }}</li>
             <li title="Se cancelaron después de cobrarlos: el dinero sigue cobrado. Revisá cada caso con el cliente.">Pedidos cancelados ya cobrados (revisar): {{ rec.cancelledPaidOrders?.length ?? 0 }}</li>
             <li title="Se cobró más de lo que quedó en la cuenta (cancelaron o quitaron algo ya pagado). La mesa se puede cerrar; revisá con el cliente si hay que devolver la diferencia.">Mesas cobradas de más (revisar): {{ rec.overpaidSessions?.length ?? 0 }}
-              @for (m of rec.overpaidSessions ?? []; track m.id) { <span class="badge badge-warning">Mesa {{ m.table_code }} · $ {{ overpaid(m) }} de más</span> }
+              @for (m of rec.overpaidSessions ?? []; track m.id) { <span class="badge badge-warning">Mesa {{ m.table_code }} · {{ overpaid(m) | pesos }} de más</span> }
             </li>
             <li title="Mesas con saldo sin cobrar y sin movimiento hace rato. No se cierran solas: cobralas, cerralas o marcalas como ocupadas desde Mesas.">Mesas con cuenta colgada: {{ rec.staleSessions?.length ?? 0 }}
               @for (m of rec.staleSessions ?? []; track m.id) { <span class="badge badge-danger">Mesa {{ m.table_code }}</span> }
@@ -88,7 +88,7 @@ const STATUS_LABEL: Record<string, string> = {
         @if (selected() && balance(); as bal) {
           <div class="card">
             <h3>Mesa {{ selected()!.table_code }}</h3>
-            <p>Total: {{ bal.currency }} {{ bal.total }} · Pagado: {{ bal.currency }} {{ bal.paid }} · <strong>Falta: {{ bal.currency }} {{ bal.remaining }}</strong></p>
+            <p>Total: {{ bal.total | pesos }} · Pagado: {{ bal.paid | pesos }} · <strong>Falta: {{ bal.remaining | pesos }}</strong></p>
 
             @if (+bal.remaining > 0) {
               @if (cashSessions(); as cs) {
@@ -113,12 +113,12 @@ const STATUS_LABEL: Record<string, string> = {
               @if (cashPrompt(); as cp) {
                 <div class="card cash-modal">
                   <h4>Cobrar en efectivo — {{ cp.label }}</h4>
-                  <p>Monto a cobrar: <strong>{{ bal.currency }} {{ cp.amountDue.toFixed(2) }}</strong></p>
+                  <p>Monto a cobrar: <strong>{{ cp.amountDue.toFixed(2) | pesos }}</strong></p>
                   <label>Monto que entrega el cliente (opcional — dejalo vacío si entrega justo)
                     <input type="number" min="0" step="0.01" [(ngModel)]="tendered" [placeholder]="cp.amountDue.toFixed(2)" />
                   </label>
                   @if (changeAmount(cp) > 0) {
-                    <p class="ok">Vuelto a entregar: <strong>{{ bal.currency }} {{ changeAmount(cp).toFixed(2) }}</strong></p>
+                    <p class="ok">Vuelto a entregar: <strong>{{ changeAmount(cp).toFixed(2) | pesos }}</strong></p>
                   }
                   @if (tenderedShort(cp)) {
                     <p class="err">Lo que entrega es menos de lo que falta cobrar — pedile el resto o cancelá.</p>
@@ -140,7 +140,7 @@ const STATUS_LABEL: Record<string, string> = {
                 <ul>
                   @for (p of bal.byParticipant; track p.participantId) {
                     <li>
-                      {{ p.name }}: debe {{ bal.currency }} {{ p.remaining }}
+                      {{ p.name }}: debe {{ p.remaining | pesos }}
                       @if (+p.remaining > 0) {
                         <button [disabled]="!cashReady()" (click)="openCash('INDIVIDUAL', p.name, +p.remaining, p.participantId)">Cobrar (efectivo)</button>
                       }
@@ -158,7 +158,7 @@ const STATUS_LABEL: Record<string, string> = {
               <tbody>
                 @for (p of payments(); track p.id) {
                   <tr>
-                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
+                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
                     <td>
                       @if (p.status === 'APPROVED' || p.status === 'SETTLED') { <button (click)="refund(p)">Devolver</button> }
                       @if (p.provider === 'MERCADOPAGO' && p.status === 'PENDING') {
@@ -189,7 +189,7 @@ const STATUS_LABEL: Record<string, string> = {
           <tbody>
             @for (p of historyPayments(); track p.id) {
               <tr>
-                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
+                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
               </tr>
             } @empty { <tr><td colspan="6" class="muted">Sin pagos en este rango.</td></tr> }
           </tbody>
@@ -402,8 +402,8 @@ export class PaymentsPage implements OnInit {
   confirmCash(cp: { kind: 'GROUP' | 'INDIVIDUAL'; label: string; amountDue: number; participantId?: string }) {
     if (this.tenderedShort(cp)) return;
     const change = this.changeAmount(cp);
-    const changeMsg = change > 0 ? ` Vuelto: ${change.toFixed(2)}.` : '';
-    if (!confirm(`¿Confirmás el cobro en efectivo de ${cp.amountDue.toFixed(2)} — ${cp.label}?${changeMsg}`)) return;
+    const changeMsg = change > 0 ? ` Vuelto: ${pesos(change)}.` : '';
+    if (!confirm(`¿Confirmás el cobro en efectivo de ${pesos(cp.amountDue)} — ${cp.label}?${changeMsg}`)) return;
     const body: any = { mode: cp.kind, provider: 'CASH' };
     if (cp.kind === 'INDIVIDUAL') body.participantId = cp.participantId;
     this.error.set('');

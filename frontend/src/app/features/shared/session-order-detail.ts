@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
+import { PesosPipe, pesos } from '../../core/labels';
 
 interface Participant { id: number; public_id: string; display_name: string; nickname: string | null; left_at: string | null; }
 interface OrderItem { id: number; qty: number; name_snapshot: string; variant_snapshot: string | null; line_total: string; }
@@ -41,7 +42,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
 // aceptación: "no he podido ver el pedido" desde administración).
 @Component({
   selector: 'app-session-order-detail',
-  imports: [FormsModule],
+  imports: [FormsModule, PesosPipe],
   template: `
     @if (loading()) { <p class="muted small">Cargando…</p> }
     @if (error()) { <p class="err">{{ error() }}</p> }
@@ -49,8 +50,8 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     @if (!loading() && !error()) {
       @if (balance(); as bal) {
         <p class="muted small totals">
-          Total {{ bal.currency }} {{ bal.total }} · Pagado {{ bal.currency }} {{ bal.paid }}
-          · <strong>Falta {{ bal.currency }} {{ bal.remaining }}</strong>
+          Total {{ bal.total | pesos }} · Pagado {{ bal.paid | pesos }}
+          · <strong>Falta {{ bal.remaining | pesos }}</strong>
         </p>
       }
 
@@ -68,13 +69,13 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
             <div class="ord">
               <div class="ord-head">
                 <span class="badge" [class]="badgeClass(o.status)">{{ statusLabel(o.status) }}</span>
-                <span class="ord-total">{{ o.currency }} {{ o.total }}</span>
+                <span class="ord-total">{{ o.total | pesos }}</span>
               </div>
               <ul>
                 @for (it of o.items; track it.id) {
                   <li>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}
                     <span class="line-right muted">
-                      {{ o.currency }} {{ it.line_total }}
+                      {{ it.line_total | pesos }}
                       @if (canAmend() && isAmendable(o.status)) {
                         <button class="link x" [disabled]="amending() === o.id" (click)="removeItem(o, it)">quitar</button>
                       }
@@ -101,7 +102,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                   @if (addingTo() === o.id) {
                     <select [(ngModel)]="pickCode">
                       <option value="">Elegí un producto…</option>
-                      @for (p of products(); track p.code) { <option [value]="p.code">{{ p.name }} — {{ p.currency }} {{ p.base_price }}</option> }
+                      @for (p of products(); track p.code) { <option [value]="p.code">{{ p.name }} — {{ p.base_price | pesos }}</option> }
                     </select>
                     <input type="number" min="1" [(ngModel)]="pickQty" style="width:56px" />
                     <button class="primary" [disabled]="!pickCode || amending() === o.id" (click)="addItem(o)">Agregar</button>
@@ -295,7 +296,7 @@ export class SessionOrderDetail implements OnChanges, OnDestroy {
     // automáticas desactivadas). Se avisa antes y el motivo es obligatorio.
     const paid = o.payment_status === 'PAID' || o.payment_status === 'PARTIALLY_PAID';
     if (paid && !confirm(
-      `Este pedido ya está cobrado (${o.currency} ${o.total}).\n\n` +
+      `Este pedido ya está cobrado (${pesos(o.total)}).\n\n` +
       'Cancelarlo NO devuelve el dinero al cliente: queda anotado en Caja → Conciliación para que el encargado decida qué hacer.\n\n¿Querés cancelarlo igual?'
     )) return;
     const reason = prompt(paid ? 'Motivo de la cancelación (obligatorio, mínimo 3 letras):' : 'Motivo de la cancelación:');

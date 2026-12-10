@@ -6,6 +6,7 @@ import { thumbUrl } from '../../core/image-utils';
 import { PhotoCropper } from './photo-cropper';
 import { ProductNewSheet } from './product-new-sheet';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { PesosPipe } from '../../core/labels';
 
 interface Menu { id: number; code: string; name: string; branch_id: number | null; }
 interface Category { id: number; menu_id: number; code: string; name: string; status?: string; }
@@ -18,7 +19,7 @@ interface Product {
 
 @Component({
   selector: 'app-catalog-page',
-  imports: [ScreenHelp, FormsModule, PhotoCropper, ProductNewSheet],
+  imports: [ScreenHelp, FormsModule, PhotoCropper, ProductNewSheet, PesosPipe],
   template: `
     <div class="page-head"><h1>Menú</h1><app-screen-help id="admin-menu" /></div>
     @if (error() && !errWhere()) { <p class="err">{{ error() }}</p> }
@@ -106,7 +107,7 @@ interface Product {
                       {{ p.name }}
                     </span>
                   }
-                </td><td>{{ p.currency }} {{ p.base_price }}</td>
+                </td><td>{{ p.base_price | pesos }}</td>
                 <td>
                   @if (!p.is_active) { <span class="badge">Oculto</span> }
                   @else if (p.track_stock && (p.stock_qty ?? 0) <= 0) { <span class="badge badge-danger">Agotado</span> }

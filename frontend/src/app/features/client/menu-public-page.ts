@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Api } from '../../core/api';
 import { thumbUrl } from '../../core/image-utils';
 import { ScreenHelp } from '../../core/help/screen-help';
+import { PesosPipe } from '../../core/labels';
 
 interface PublicVariant { code: string; name: string; price: string; isDefault: boolean; }
 interface PublicProduct {
@@ -17,7 +18,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
 // Menú público de vidriera — /m/:tenantSlug/:branchCode. Sin login.
 @Component({
   selector: 'app-menu-public-page',
-  imports: [ScreenHelp],
+  imports: [ScreenHelp, PesosPipe],
   template: `
     <div class="wrap">
       @if (loading()) {
@@ -41,13 +42,13 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
                   <div class="body">
                   <div class="line">
                     <span class="name">{{ p.name }}</span>
-                    <span class="price">{{ p.currency }} {{ p.price }}</span>
+                    <span class="price">{{ p.price | pesos }}</span>
                   </div>
                   @if (p.description) { <p class="desc">{{ p.description }}</p> }
                   @if (p.variants.length) {
                     <ul class="variants">
                       @for (v of p.variants; track v.code) {
-                        <li>{{ v.name }} <span class="muted">— {{ p.currency }} {{ v.price }}</span></li>
+                        <li>{{ v.name }} <span class="muted">— {{ v.price | pesos }}</span></li>
                       }
                     </ul>
                   }
