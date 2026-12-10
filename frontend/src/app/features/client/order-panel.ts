@@ -9,6 +9,9 @@ import { PesosPipe, pesos } from '../../core/labels';
 type MenuProduct = SheetProduct;
 interface MenuCat { code: string; name: string; icon: string | null; products: MenuProduct[]; }
 
+// Buscar sin importar mayúsculas ni tildes ("cafe" encuentra "Café").
+const norm = (s: string | null | undefined) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 const STATUS_BADGE: Record<string, string> = {
   DRAFT: 'badge', CONFIRMED: 'badge-info', QUEUED: 'badge-info', PREPARING: 'badge-warning',
   READY: 'badge-success', DELIVERED: 'badge-success', COMPLETED: 'badge', CANCELLED: 'badge-danger',
@@ -360,14 +363,14 @@ export class OrderPanel implements OnInit {
   visibleCats() {
     const c = this.activeCat();
     const byCat = c ? this.cats().filter((x) => x.code === c) : this.cats();
-    const q = this.search.trim().toLowerCase();
+    const q = norm(this.search.trim());
     if (!q) return byCat;
     // Buscar filtra los PRODUCTOS dentro de cada categoría visible (no
     // sólo el nombre de la categoría) y se salta la categoría entera si
     // queda vacía — así "medialuna" encuentra el producto sin que haga
     // falta elegir la categoría correcta primero.
     return byCat
-      .map((cat) => ({ ...cat, products: cat.products.filter((p) => p.name.toLowerCase().includes(q)) }))
+      .map((cat) => ({ ...cat, products: cat.products.filter((p) => norm(p.name).includes(q) || norm(p.description).includes(q)) }))
       .filter((cat) => cat.products.length);
   }
 

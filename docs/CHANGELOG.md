@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Buscador del comensal busca también en la descripción (rama `feat/ola1-ux`; publicado 2026-12-10)
+- Pedido del dueño (5.12): "nueces" encuentra la torta que lo tiene en la descripción. Sin importar mayúsculas ni tildes ("cafe" → "Café"). `order-panel.ts visibleCats()`.
+- 5.12 variantes tapando la descripción: HECHO que no ocurre: `toggle()` nunca se llama desde la plantilla, así que los chips de variantes en la tarjeta no se muestran; un producto con tamaños muestra "Elegir" (abre la ficha). Verificado con captura en letra grande. Sin cambio.
+- Tutorial del comensal: cómo buscar.
+
 ## 2026-12-10 — Descripción en la tarjeta del producto del comensal (rama `feat/ola1-ux`; publicado 2026-12-10)
 - Pedido del dueño, con recomendación del agente ux-ui: la descripción (ej. "Chocolate, crema, nueces…") se ve debajo del nombre en la tarjeta (cuadrícula y lista) del panel de la mesa, cortada a 2 renglones con "…"; tocando el producto se lee completa (ficha, como antes). No va sobre la foto (la tapa y el contraste depende de cada foto).
 - HECHO previo: en el panel de la mesa la descripción sólo se veía al abrir la ficha, aunque el tutorial decía "debajo del nombre".
