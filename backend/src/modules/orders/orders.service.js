@@ -3,7 +3,7 @@ const repo = require('./orders.repository');
 const kitchenRepo = require('./kitchen.repository');
 const { priceLine, toCents, fromCents } = require('../catalog/pricing');
 const { assertTransition, TERMINAL, GUEST_CANCELLABLE } = require('./order.stateMachine');
-const { withTransaction } = require('../../withTransaction');
+const { withTransaction, retryOnDeadlock } = require('../../withTransaction');
 const { enqueue } = require('../../events/outbox');
 const { publish } = require('../../http/sse');
 const { writeAudit } = require('../../audit/audit');
@@ -515,7 +515,13 @@ function assertNotPartlyServed(rank) {
   }
 }
 
-async function cancelOrder(tenantId, orderId, { reason } = {}, actor) {
+// Si coincide con cocina avanzando el mismo pedido, MySQL puede cortar una
+// de las dos ("Deadlock"): se repite entera una vez (5.9). Es seguro: antes de
+// la transacción sólo lee/valida y lo de después corre sólo si se guardó.
+function cancelOrder(tenantId, orderId, opts = {}, actor) {
+  return retryOnDeadlock(() => cancelOrderOnce(tenantId, orderId, opts, actor));
+}
+async function cancelOrderOnce(tenantId, orderId, { reason } = {}, actor) {
   const order = await repo.findOrder(tenantId, orderId);
   if (!order) throw new NotFoundError('Ese pedido no existe.');
   if (TERMINAL.has(order.status)) return getOrder(tenantId, orderId);

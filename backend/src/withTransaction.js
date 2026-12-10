@@ -29,4 +29,19 @@ async function withTransaction(fn) {
   }
 }
 
-module.exports = { withTransaction };
+// Reintenta UNA vez si MySQL cortó la transacción por "Deadlock" (1213): la
+// transacción ya se deshizo entera, así que repetir es seguro siempre que
+// `fn` vuelva a leer y validar todo (KNOWN_ISSUES 5.9: cancelar vs. avanzar
+// en cocina). Sólo para operaciones que cumplen eso; no es un default.
+const isDeadlock = (err) => err && (err.code === 'ER_LOCK_DEADLOCK' || err.errno === 1213);
+async function retryOnDeadlock(fn, tries = 2) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isDeadlock(err) || i >= tries) throw err;
+    }
+  }
+}
+
+module.exports = { withTransaction, retryOnDeadlock };

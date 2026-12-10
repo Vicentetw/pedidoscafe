@@ -2,7 +2,7 @@ const pool = require('../../db');
 const kitchenRepo = require('./kitchen.repository');
 const orderRepo = require('./orders.repository');
 const branchRepo = require('../platform/branches.repository');
-const { withTransaction } = require('../../withTransaction');
+const { withTransaction, retryOnDeadlock } = require('../../withTransaction');
 const { enqueue } = require('../../events/outbox');
 const { publish } = require('../../http/sse');
 const { writeAudit } = require('../../audit/audit');
@@ -69,7 +69,9 @@ const stampFor = (s) => (s === 'PREPARING' ? { started_at: 'now' } : s === 'READ
 // `alreadyOk`: si el ticket ya está en ese estado, devuelve sin hacer nada
 // (lo usa "Ya lo llevo" del mozo: si cocina ya lo entregó, no es un error).
 async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk } = {}) {
-  const out = await withTransaction(async (conn) => {
+  // 5.9: si choca con una cancelación del mismo pedido ("Deadlock"), se repite
+  // una vez; la transacción vuelve a leer el ticket con bloqueo.
+  const out = await retryOnDeadlock(() => withTransaction(async (conn) => {
     // Lectura CON bloqueo: dos avances del mismo ticket quedan en fila y el
     // segundo ve el estado que dejó el primero. Mismo orden de bloqueos que
     // antes (ticket → pedido), para no cruzarse con cambiar cantidad/quitar.
@@ -117,7 +119,7 @@ async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk
       return { ticketStatus: ticketTo, orderId: ticket.order_id, orderStatus, branchId: ticket.branch_id, sessionId: order.session_id, justBecameReady };
     }
     return { ticketStatus: ticketTo, orderId: ticket.order_id, orderStatus, branchId: ticket.branch_id, sessionId: order.session_id, justBecameReady: false };
-  });
+  }));
 
   if (out.unchanged) return out;
   publish({ tenantId, branchId: out.branchId, topic: 'kitchen', event: 'ticket_advanced', data: { ticketId, status: out.ticketStatus } });

@@ -2,7 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-10 — Cocina sin trabas (rama `feat/ola1-ux`; sin publicar)
+## 2026-12-10 — Falla 5.9: cancelar mientras cocina avanza ya no da error (rama `feat/ola1-ux`; sin publicar; autorizado por el dueño)
+- `retryOnDeadlock` en `withTransaction.js`: si MySQL corta con "Deadlock" (1213), se repite UNA vez. Sólo en `cancelOrder` (ahora envuelve `cancelOrderOnce` entero, que vuelve a leer y validar todo) y en la transacción de `advanceTicket`. Repetir es seguro: antes de la transacción sólo hay lecturas y lo de después (auditoría, avisos) corre sólo si se guardó. Ningún cálculo cambia; en el caso normal nada cambia.
+- Test de carrera (8 vueltas) sin `todo`: nunca 500, y si se canceló, stock simple restaurado una sola vez, total de la mesa en 0 y un solo `OrderCancelled`; si ganó cocina, ticket en Preparando, stock descontado y total intacto. Antes fallaba siempre. Revisado por el auditor (sin hallazgos medios o mayores). Suite 490/490 (también con `DB_CONNECTION_LIMIT=1`).
+
+## 2026-12-10 — Cocina sin trabas (publicado: main d257390)
 - Mejora 2 de la revisión `ux-ui` (KNOWN_ISSUES 5.8). Aprobado por el dueño, incluido que el mozo marque la entrega (descuenta stock como siempre; el cálculo no cambia).
 - `POST /api/kitchen/tickets/:id/advance` acepta `{ from }` opcional (estado que vio la pantalla): si el ticket ya cambió → 409 `STALE_TICKET` en vez de avanzar otro paso; `from` inválido → 422; id no numérico → 404. `advanceTicket` lee el ticket con `FOR UPDATE` (mismo orden de bloqueos que antes: ticket → pedido). Sin `from`, igual que siempre.
 - Nuevo `POST /api/kitchen/tickets/:id/deliver` [orders:amend] para "👍 Ya lo llevo": sólo READY → DELIVERED, sólo pedidos de mesa activos (`NOT_TABLE_ORDER`, `ORDER_NOT_ACTIVE`, `TICKET_NOT_READY`); si la mesa tiene mozo asignado, sólo él (o quien tenga `kitchen:advance_ticket` u `orders:cancel`) → si no, 409 `OTHER_WAITER`; si ya estaba entregado, 200 sin cambios ni eventos. Audita `kitchen_ticket`/`deliver` con el actor. El mozo sigue sin `kitchen:advance_ticket` (403 en /advance). También lo puede usar el cajero (tiene `orders:amend`).

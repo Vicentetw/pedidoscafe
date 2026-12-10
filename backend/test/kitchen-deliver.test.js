@@ -194,20 +194,37 @@ test('Ya lo llevo: un pedido cancelado no se marca entregado', async () => {
   assert.equal(await ticketStatus(tk.id), 'READY');
 });
 
-// Falla VIEJA (también con el código anterior a este cambio): cancelOrder
-// bloquea pedido → tickets y advanceTicket ticket → pedido; si coinciden,
-// MySQL corta una con "Deadlock" (500). No queda nada a medias. Arreglarlo
-// toca cancelar (motor de dinero): espera autorización del dueño
-// (KNOWN_ISSUES 5.9). `todo`: corre y muestra el error, pero no frena.
-test('cancelar el pedido mientras cocina toca Empezar: nunca un error 500 ni datos a medias', { todo: 'deadlock viejo cancelar vs avanzar (KNOWN_ISSUES 5.9)' }, async () => {
-  for (let i = 0; i < 3; i++) {
-    const o = await tableOrder(['cafe']);
-    const [tk] = await tickets(o);
-    const [a, c] = await Promise.allSettled([adv(tk.id, { from: 'QUEUED' }), orderSvc.cancelOrder(T, o, { reason: 'se fue' }, staff)]);
-    for (const r of [a, c]) if (r.status === 'rejected') assert.ok(r.reason.status >= 400 && r.reason.status < 500, `error inesperado: ${r.reason.message}`);
-    const [[ord]] = await db.query('SELECT status FROM orders WHERE id = ?', [o]);
-    const left = await tickets(o);
-    if (ord.status === 'CANCELLED') assert.equal(left.length, 0);
-    else assert.equal(left[0].status, 'PREPARING');
+// Falla vieja 5.9 (arreglada 2026-12-10 con autorización del dueño):
+// cancelOrder bloquea pedido → tickets y advanceTicket ticket → pedido; si
+// coinciden, MySQL corta una con "Deadlock". Ahora ambas se repiten una vez.
+test('cancelar el pedido mientras cocina toca Empezar: nunca un error 500 ni datos a medias', async () => {
+  // el café controla stock simple: se descuenta al enviar y vuelve al cancelar
+  await db.query("UPDATE products SET track_stock = 1, stock_qty = 100 WHERE tenant_id = ? AND code = 'cafe'", [T]);
+  const stock = async () => (await db.query("SELECT stock_qty FROM products WHERE tenant_id = ? AND code = 'cafe'", [T]))[0][0].stock_qty;
+  try {
+    for (let i = 0; i < 8; i++) {
+      const before = await stock();
+      const o = await tableOrder(['cafe']);
+      const [tk] = await tickets(o);
+      const [a, c] = await Promise.allSettled([adv(tk.id, { from: 'QUEUED' }), orderSvc.cancelOrder(T, o, { reason: 'se fue' }, staff)]);
+      for (const r of [a, c]) if (r.status === 'rejected') assert.ok(r.reason.status >= 400 && r.reason.status < 500, `error inesperado: ${r.reason.message}`);
+      const [[ord]] = await db.query('SELECT status, session_id FROM orders WHERE id = ?', [o]);
+      const [[ses]] = await db.query('SELECT total_amount FROM table_sessions WHERE id = ?', [ord.session_id]);
+      const left = await tickets(o);
+      const [[cev]] = await db.query("SELECT COUNT(*) n FROM domain_events WHERE tenant_id = ? AND type = 'OrderCancelled' AND JSON_EXTRACT(payload, '$.orderId') = ?", [T, o]);
+      if (ord.status === 'CANCELLED') {
+        assert.equal(left.length, 0);
+        assert.equal(await stock(), before, 'el stock vuelve una sola vez');
+        assert.equal(ses.total_amount, '0.00');
+        assert.equal(cev.n, 1);
+      } else {
+        assert.equal(left[0].status, 'PREPARING');
+        assert.equal(await stock(), before - 1);
+        assert.equal(ses.total_amount, '1000.00');
+        assert.equal(cev.n, 0);
+      }
+    }
+  } finally {
+    await db.query("UPDATE products SET track_stock = 0, stock_qty = NULL WHERE tenant_id = ? AND code = 'cafe'", [T]);
   }
 });
