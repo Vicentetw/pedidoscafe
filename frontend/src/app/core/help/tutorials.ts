@@ -74,7 +74,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Si un producto quedó en la categoría equivocada, en <strong>editar</strong> elegí otra <strong>Categoría</strong> y tocá <strong>Guardar</strong>: pasa a la nueva sin perder sus ventas ni cambiar su precio. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. En Analítica, lo vendido antes sigue en la categoría de antes.',
       'Si un producto tiene cantidad limitada, cargá la <strong>Cantidad disponible</strong> y desde cuánto avisar. Cuando se termina, el cliente lo ve como "No disponible".',
     ],
-    tip: 'Usá el buscador para encontrar un producto por nombre o código.',
+    tip: 'El buscador encuentra el producto en todo el menú mientras escribís, sin importar la categoría ni las tildes ("cafe" encuentra "Café"). Al lado del nombre te dice en qué categoría está.',
   },
   'admin-mesas': {
     title: '¿Cómo se configuran las mesas?',

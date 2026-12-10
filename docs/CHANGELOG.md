@@ -2,7 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-10 — Falla 5.9: cancelar mientras cocina avanza ya no da error (rama `feat/ola1-ux`; sin publicar; autorizado por el dueño)
+## 2026-12-10 — Buscador del Menú arreglado (5.10) (rama `feat/ola1-ux`; publicado 2026-12-10)
+- Reportado por el dueño: "no funciona ni autocompletado ni nada". Causa (HECHO): en `catalog-page.ts` el texto del buscador era un campo común (`search = ''`) leído dentro de un `computed`; en Angular sin zone el `computed` sólo se recalcula cuando cambia una señal, así que la lista nunca se filtraba al escribir.
+- Ahora `search` es una señal y la lista se filtra mientras se escribe, en **todo el menú elegido** (no sólo la categoría abierta; trae `GET /api/catalog/products` una vez al empezar a buscar), sin importar mayúsculas ni tildes, por nombre o código. Muestra la categoría de cada resultado y el título "Buscando «x» en todo el menú". El buscador se ve siempre (antes sólo si la categoría tenía productos). Elegir otra categoría borra la búsqueda; guardar/mover/borrar vuelve a traer los datos.
+- Revisado por el auditor (sin fuga entre empresas ni menús) y corregido lo que marcó: una sola carga a la vez y se descartan respuestas viejas; si falla, "No se pudo buscar. Revisá la conexión." con "Probar de nuevo" (no reintenta en cada tecla); al guardar no parpadea (queda la lista anterior hasta que llega la nueva); al editar un resultado de otra categoría, el selector muestra su categoría; "N productos encontrados" con `role="status"`. Queda (baja): trae todos los productos de la empresa sin tope (a futuro, filtrar por menú en el servidor).
+- Los otros buscadores (comensal, mozo, Clientes) usan métodos y no tenían este error. Tutorial del Menú actualizado. Capturas: "cafe" encuentra "Café con leche · Comidas"; "CORT" encuentra "Cortado · Cafetería" estando en Comidas.
+
+## 2026-12-10 — Falla 5.9: cancelar mientras cocina avanza ya no da error (publicado: main bd50a99)
 - `retryOnDeadlock` en `withTransaction.js`: si MySQL corta con "Deadlock" (1213), se repite UNA vez. Sólo en `cancelOrder` (ahora envuelve `cancelOrderOnce` entero, que vuelve a leer y validar todo) y en la transacción de `advanceTicket`. Repetir es seguro: antes de la transacción sólo hay lecturas y lo de después (auditoría, avisos) corre sólo si se guardó. Ningún cálculo cambia; en el caso normal nada cambia.
 - Test de carrera (8 vueltas) sin `todo`: nunca 500, y si se canceló, stock simple restaurado una sola vez, total de la mesa en 0 y un solo `OrderCancelled`; si ganó cocina, ticket en Preparando, stock descontado y total intacto. Antes fallaba siempre. Revisado por el auditor (sin hallazgos medios o mayores). Suite 490/490 (también con `DB_CONNECTION_LIMIT=1`).
 

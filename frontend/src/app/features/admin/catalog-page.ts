@@ -17,6 +17,9 @@ interface Product {
   image_url: string | null;
 }
 
+// Para buscar sin importar mayúsculas ni tildes.
+const norm = (s: string | null | undefined) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 @Component({
   selector: 'app-catalog-page',
   imports: [ScreenHelp, FormsModule, PhotoCropper, ProductNewSheet, PesosPipe],
@@ -77,17 +80,21 @@ interface Product {
 
     @if (selCat()) {
       <div class="card">
-        <h3>Productos de "{{ selCat()!.name }}"</h3>
+        <h3>{{ search().trim() ? 'Buscando «' + search().trim() + '» en todo el menú' : 'Productos de "' + selCat()!.name + '"' }}</h3>
         @if (canManage()) {
           <button class="primary add-prod" (click)="creating.set(true)">+ Agregar producto</button>
           @if (errWhere() === 'prod') { <p class="err">{{ error() }}</p> }
           @if (notice()) { <p class="ok" role="status">{{ notice() }}</p> }
         }
-        @if (productsOfCat().length) {
-          <input class="search" placeholder="🔎 Buscar por nombre o código…" [(ngModel)]="search" />
+        <input class="search" type="search" placeholder="🔎 Buscar en todo el menú…" aria-label="Buscar producto en todo el menú"
+          [ngModel]="search()" (ngModelChange)="onSearch($event)" autocomplete="off" />
+        @if (search().trim() && searchState() === 'error' && !allProducts()) {
+          <p class="err" role="status">No se pudo buscar. Revisá la conexión. <button class="link" (click)="loadAllProducts()">Probar de nuevo</button></p>
+        } @else if (search().trim() && allProducts()) {
+          <p class="muted small" role="status">{{ filteredProducts().length === 1 ? '1 producto encontrado' : filteredProducts().length + ' productos encontrados' }}</p>
         }
         @if (!filteredProducts().length) {
-          <p class="muted empty">{{ search ? 'Ningún producto coincide con la búsqueda.' : 'Todavía no hay productos en «' + selCat()!.name + '».' + (canManage() ? ' Tocá + Agregar producto.' : '') }}</p>
+          <p class="muted empty" role="status">{{ search().trim() ? (allProducts() ? 'Ningún producto del menú coincide con «' + search().trim() + '».' : (searchState() === 'error' ? '' : 'Buscando…')) : 'Todavía no hay productos en «' + selCat()!.name + '».' + (canManage() ? ' Tocá + Agregar producto.' : '') }}</p>
         } @else {
         <table style="width:100%; border-collapse:collapse;">
           <thead><tr><th class="col-code">Código</th><th>Nombre</th><th>Precio</th><th>Estado</th><th class="col-stock">Stock</th><th></th></tr></thead>
@@ -100,11 +107,13 @@ interface Product {
                     <button class="link pname" [attr.aria-expanded]="editingId() === p.id" (click)="toggleEdit(p)">
                       @if (p.image_url) { <img class="pthumb" [src]="thumb(p.image_url, 40)" alt="" width="40" height="30" loading="lazy" decoding="async" /> }
                       {{ p.name }}
+                      @if (search().trim()) { <span class="muted small">· {{ catName(p.category_id) }}</span> }
                     </button>
                   } @else {
                     <span class="pname">
                       @if (p.image_url) { <img class="pthumb" [src]="thumb(p.image_url, 40)" alt="" width="40" height="30" loading="lazy" decoding="async" /> }
                       {{ p.name }}
+                      @if (search().trim()) { <span class="muted small">· {{ catName(p.category_id) }}</span> }
                     </span>
                   }
                 </td><td>{{ p.base_price | pesos }}</td>
@@ -262,18 +271,48 @@ export class CatalogPage implements OnInit {
     const c = this.selCat();
     return c ? this.products().filter((p) => p.category_id === c.id) : [];
   });
-  search = '';
+  // Buscador (5.10): antes `search` era un campo común y la lista (computed)
+  // nunca se recalculaba al escribir. Ahora es una señal y busca en TODO el
+  // menú elegido mientras se escribe, sin importar tildes ("cafe" = "Café").
+  readonly search = signal('');
+  readonly allProducts = signal<Product[] | null>(null);
   readonly filteredProducts = computed(() => {
-    const q = this.search.trim().toLowerCase();
-    const list = this.productsOfCat();
-    if (!q) return list;
-    return list.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
+    const q = norm(this.search().trim());
+    if (!q) return this.productsOfCat();
+    const inMenu = new Set(this.categories().map((c) => c.id));
+    return (this.allProducts() ?? [])
+      .filter((p) => inMenu.has(p.category_id))
+      .filter((p) => norm(p.name).includes(q) || norm(p.code).includes(q));
   });
+  // 'idle' | 'loading' | 'error'. Una sola carga a la vez; si falla no se
+  // reintenta en cada tecla (botón "Probar de nuevo"); `searchSeq` descarta
+  // respuestas viejas que lleguen después de una más nueva.
+  readonly searchState = signal<'idle' | 'loading' | 'error'>('idle');
+  private allStale = true;
+  private searchSeq = 0;
+  onSearch(v: string) {
+    this.search.set(v ?? '');
+    if (v?.trim() && this.allStale && this.searchState() === 'idle') this.loadAllProducts();
+  }
+  loadAllProducts() {
+    const seq = ++this.searchSeq;
+    this.searchState.set('loading');
+    this.api.get<{ data: Product[] }>('/api/catalog/products').subscribe({
+      next: (r) => {
+        if (seq !== this.searchSeq) return;
+        this.allProducts.set(r.data); this.allStale = false; this.searchState.set('idle');
+      },
+      error: () => { if (seq === this.searchSeq) this.searchState.set('error'); },
+    });
+  }
+  catName(id: number) { return this.categories().find((c) => c.id === id)?.name ?? ''; }
 
   // Categorías a las que se puede mover un producto: las activas del menú
-  // elegido (el servidor también lo exige). La actual siempre aparece.
+  // elegido (el servidor también lo exige). La actual del producto que se
+  // edita siempre aparece (con el buscador puede ser otra que la elegida).
+  readonly editCatId = signal<number | null>(null);
   readonly moveTargets = computed(() =>
-    this.categories().filter((c) => (c.status ?? 'active') === 'active' || c.id === this.selCat()?.id));
+    this.categories().filter((c) => (c.status ?? 'active') === 'active' || c.id === this.selCat()?.id || c.id === this.editCatId()));
 
   readonly editingId = signal<number | null>(null);
   readonly savingEdit = signal(false);
@@ -299,6 +338,7 @@ export class CatalogPage implements OnInit {
     this.clearError();
     this.edName = p.name;
     this.edCategoryId = p.category_id;
+    this.editCatId.set(p.category_id);
     this.edCode = p.code;
     this.edPrice = Number(p.base_price);
     this.edIsActive = p.is_active;
@@ -408,6 +448,7 @@ export class CatalogPage implements OnInit {
   }
   private patchLocal(id: number, imageUrl: string | null) {
     this.products.update((list) => list.map((x) => (x.id === id ? { ...x, image_url: imageUrl } : x)));
+    this.allProducts.update((list) => list && list.map((x) => (x.id === id ? { ...x, image_url: imageUrl } : x)));
   }
 
   canManage() { return this.currentUser.hasPermission('catalog:manage'); }
@@ -449,8 +490,12 @@ export class CatalogPage implements OnInit {
     });
   }
   pickCat(c: Category) {
-    if (this.selCat()?.id !== c.id) { this.search = ''; this.editingId.set(null); }
+    if (this.selCat()?.id !== c.id) { this.search.set(''); this.editingId.set(null); }
     this.selCat.set(c);
+    // Después de guardar, mover o borrar: la búsqueda vuelve a traer los datos
+    // (la lista anterior queda a la vista hasta que llega la nueva).
+    this.allStale = true;
+    if (this.search().trim()) this.loadAllProducts();
     this.api.get<{ data: Product[] }>(`/api/catalog/products?categoryId=${c.id}`).subscribe({
       next: (r) => this.products.set(r.data),
       error: (e) => this.fail(e, 'No se pudieron cargar los productos.'),
