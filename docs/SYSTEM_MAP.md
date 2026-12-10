@@ -199,7 +199,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - **Comensal:** GET y POST `/orders`, CRUD de ítems, `submit`, `close-all` ("Ya pedimos todo"), `cancel`.
 - **Cocina:**
   - `stations` y `routing` [tables:manage];
-  - GET `/tickets` [kitchen:view] y POST `/tickets/:id/advance` [kitchen:advance_ticket]. Cada ticket trae `table_code` (NULL = mostrador/retiro) y `created_at`; la pantalla muestra "Mesa N" y los minutos de espera.
+  - GET `/tickets` [kitchen:view] y POST `/tickets/:id/advance` [kitchen:advance_ticket] (body opcional `{from}`: 409 `STALE_TICKET` si ya cambió; desde 2026-12-10). POST `/tickets/:id/deliver` [orders:amend]: "Ya lo llevo" del mozo, sólo READY→DELIVERED de mesa, respeta mozo asignado, audita `kitchen_ticket/deliver`. Cada ticket trae `table_code` (NULL = mostrador/retiro) y `created_at`; la pantalla muestra "Mesa N" y los minutos de espera.
   - El estado del pedido es el mínimo entre sus tickets.
 - **Seguimiento sin login:** GET `/api/public/orders/:publicId/status` y `/stream`.
 

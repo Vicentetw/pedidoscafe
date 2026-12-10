@@ -167,9 +167,11 @@ async function listBoard(tenantId, branchId, { stationId, status } = {}, conn = 
   }
   return tickets.map((t) => ({ ...t, items: byTicket.get(t.id) || [] }));
 }
-async function findTicket(tenantId, id, conn = pool) {
+// forUpdate: lectura con bloqueo (ve el último estado confirmado, no la foto
+// del inicio de la transacción) — la usa advanceTicket.
+async function findTicket(tenantId, id, conn = pool, { forUpdate = false } = {}) {
   const [[row]] = await conn.query(
-    `SELECT id, tenant_id, branch_id, order_id, station_id, status FROM kitchen_tickets WHERE tenant_id = :tenantId AND id = :id`,
+    `SELECT id, tenant_id, branch_id, order_id, station_id, status FROM kitchen_tickets WHERE tenant_id = :tenantId AND id = :id${forUpdate ? ' FOR UPDATE' : ''}`,
     { tenantId, id }
   );
   return row || null;

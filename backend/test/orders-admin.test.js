@@ -85,6 +85,15 @@ test('KDS: el tablero muestra el ticket y se avanza con kitchen:advance_ticket',
   assert.equal((await adv.json()).ticketStatus, 'PREPARING');
   // un mozo no puede avanzar tickets
   assert.equal((await req('POST', `/api/kitchen/tickets/${tk.id}/advance`, mozoH)).status, 403);
+  // `from` inválido → 422; `from` viejo → 409 STALE_TICKET (doble toque)
+  assert.equal((await req('POST', `/api/kitchen/tickets/${tk.id}/advance`, encH, { from: 'COCIDO' })).status, 422);
+  const stale = await req('POST', `/api/kitchen/tickets/${tk.id}/advance`, encH, { from: 'QUEUED' });
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, 'STALE_TICKET');
+  // "Ya lo llevo": el mozo SÍ puede llamar a /deliver (orders:amend); este es
+  // de mostrador y no está listo → 409, no 403
+  const del = await req('POST', `/api/kitchen/tickets/${tk.id}/deliver`, mozoH);
+  assert.equal(del.status, 409);
 });
 
 test('el catálogo rechaza un precio inyectado en el ítem (mandatory case #4, vía HTTP staff)', { skip: SKIP }, async () => {

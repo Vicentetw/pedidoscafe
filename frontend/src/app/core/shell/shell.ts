@@ -111,7 +111,7 @@ interface NavItem {
           @if (r.station) { <p class="muted">Lo preparó {{ r.station }}.</p> }
           @if (readies().length > 1) { <p class="muted">Hay {{ readies().length - 1 }} más esperando.</p> }
           <div class="modal-actions">
-            <button class="primary" (click)="dismissReady(r.ticketId)">👍 Ya lo llevo</button>
+            <button class="primary" (click)="carryReady(r.ticketId)">👍 Ya lo llevo</button>
           </div>
         </div>
       </div>
@@ -396,6 +396,14 @@ export class Shell implements OnDestroy {
 
   dismissNewOrders() { this.alerts.dismiss(); }
   dismissReady(ticketId: number) { this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
+  // "Ya lo llevo" marca el ticket como entregado (cocina no tiene que tocar
+  // "Entregar"). Si falla, el aviso igual se cierra y el ticket queda en
+  // "Listo" en Cocina, como antes.
+  carryReady(ticketId: number) {
+    this.dismissReady(ticketId);
+    if (!this.currentUser.hasPermission('orders:amend')) return;
+    this.api.post(`/api/kitchen/tickets/${ticketId}/deliver`, {}).subscribe({ error: () => { /* queda en Listo en Cocina */ } });
+  }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   attendCall(sessionId: number) {
     this.dismissCall(sessionId);

@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Cocina sin trabas (rama `feat/ola1-ux`; sin publicar)
+- Mejora 2 de la revisión `ux-ui` (KNOWN_ISSUES 5.8). Aprobado por el dueño, incluido que el mozo marque la entrega (descuenta stock como siempre; el cálculo no cambia).
+- `POST /api/kitchen/tickets/:id/advance` acepta `{ from }` opcional (estado que vio la pantalla): si el ticket ya cambió → 409 `STALE_TICKET` en vez de avanzar otro paso; `from` inválido → 422; id no numérico → 404. `advanceTicket` lee el ticket con `FOR UPDATE` (mismo orden de bloqueos que antes: ticket → pedido). Sin `from`, igual que siempre.
+- Nuevo `POST /api/kitchen/tickets/:id/deliver` [orders:amend] para "👍 Ya lo llevo": sólo READY → DELIVERED, sólo pedidos de mesa activos (`NOT_TABLE_ORDER`, `ORDER_NOT_ACTIVE`, `TICKET_NOT_READY`); si la mesa tiene mozo asignado, sólo él (o quien tenga `kitchen:advance_ticket` u `orders:cancel`) → si no, 409 `OTHER_WAITER`; si ya estaba entregado, 200 sin cambios ni eventos. Audita `kitchen_ticket`/`deliver` con el actor. El mozo sigue sin `kitchen:advance_ticket` (403 en /advance). También lo puede usar el cajero (tiene `orders:amend`).
+- Pantalla Cocina: cada botón se bloquea ("…") hasta que responde el servidor y manda `from`; si otra tablet ya lo avanzó, recarga sin error. Recuerda la estación elegida por persona y sucursal (K2, `localStorage pc.station:<user>:<branch>`). El error de arriba se borra al recargar bien. Shell: "Ya lo llevo" llama a /deliver (si falla, el ticket queda en Listo en Cocina, como antes). Tutoriales de Cocina y Salón actualizados.
+- Efecto esperado: al entregar el mozo, el pedido pasa a Entregado antes (stock consumido y la mesa se puede autocerrar antes); los tiempos de cocina miden hasta que el mozo lo lleva.
+- Tests: `kitchen-deliver.test.js` (11 + 1 `todo`) y `orders-admin.test.js` (422, 409 STALE, mozo en /deliver ≠ 403). Revisado por auditor y seguridad; sus hallazgos corregidos (mozo asignado, auditoría, pedido cancelado, id inválido, orden de bloqueos, bloqueo por tarjeta).
+- **Falla vieja encontrada** (5.9): cancelar un pedido justo cuando cocina lo avanza puede dar "Deadlock" (500); pasaba igual antes. Test `todo`.
+
 ## 2026-12-10 — Montos con "$ 4.500" en todas las pantallas (rama `feat/ola1-ux`; sin publicar)
 - Primera mejora de la revisión del agente nuevo `ux-ui` (`.claude/agents/ux-ui.md`; informe en la conversación, resumen en KNOWN_ISSUES 5.8). Antes 38 lugares mostraban "ARS 4500.00" (comensal, Salón, Caja, Mostrador, Menú, Promos, CRM, Fiscal); ahora todos usan `pesos()` / pipe `| pesos` de `core/labels.ts`, igual que Cajas y Analítica.
 - `pesos()`: sin decimales si el monto es entero ("$ 4.500") y con dos si tiene centavos ("$ 4.500,50"; antes "$ 4.500,5"). Sólo formatea: no cambia cálculos, inputs ni lo que se manda al servidor. El CSV de Analítica mantiene su formato. El texto del reembolso (`prompt`) no se tocó (reembolsos congelados).

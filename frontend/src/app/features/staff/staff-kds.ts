@@ -61,7 +61,7 @@ interface Ticket {
           <div class="tf">
             <span class="badge" [class]="statusBadge(t.status)">{{ statusLabel(t.status) }}</span>
             @if (t.status !== 'DELIVERED') {
-              <button class="primary next" (click)="advance(t)">{{ nextLabel(t.status) }}</button>
+              <button class="primary next" [disabled]="busy().has(t.id)" (click)="advance(t)">{{ busy().has(t.id) ? '…' : nextLabel(t.status) }}</button>
             }
           </div>
         </div>
@@ -122,19 +122,35 @@ export class StaffKds implements OnInit, OnDestroy {
     rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.stationId.set(null);
-    this.api.get<{ data: Station[] }>(`/api/kitchen/stations?branchId=${id}`).subscribe({ next: (r) => this.stations.set(r.data), error: () => this.stations.set([]) });
-    this.load();
+    // K2: cada tablet recuerda su estación (por persona y sucursal), si sigue existiendo.
+    this.api.get<{ data: Station[] }>(`/api/kitchen/stations?branchId=${id}`).subscribe({
+      next: (r) => {
+        this.stations.set(r.data);
+        const saved = this.savedStation(id);
+        if (saved != null && r.data.some((s) => s.id === saved)) this.stationId.set(saved);
+        this.load();
+      },
+      error: () => { this.stations.set([]); this.load(); },
+    });
     clearInterval(this.poll);
     this.poll = setInterval(() => this.load(), 30000); // respaldo si el canal en vivo se corta
   }
-  pickStation(id: number | null) { this.stationId.set(id); this.load(); }
+  pickStation(id: number | null) {
+    this.stationId.set(id);
+    try { localStorage.setItem(this.stationKey(this.branchId()), id == null ? '' : String(id)); } catch { /* sin storage */ }
+    this.load();
+  }
+  private stationKey(branchId: number | null) { return `pc.station:${this.currentUser.profile()?.id ?? 'x'}:${branchId ?? 'x'}`; }
+  private savedStation(branchId: number): number | null {
+    try { const raw = localStorage.getItem(this.stationKey(branchId)); return raw ? Number(raw) : null; } catch { return null; }
+  }
 
   load() {
     if (!this.branchId()) return;
     let url = `/api/kitchen/tickets?branchId=${this.branchId()}`;
     if (this.stationId()) url += `&stationId=${this.stationId()}`;
     this.api.get<{ data: Ticket[] }>(url).subscribe({
-      next: (r) => this.tickets.set(r.data),
+      next: (r) => { this.tickets.set(r.data); this.error.set(''); },
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudo cargar el tablero.'),
     });
   }
@@ -156,7 +172,23 @@ export class StaffKds implements OnInit, OnDestroy {
 
   nextLabel(s: string) { return { QUEUED: 'Empezar', PREPARING: 'Marcar listo', READY: 'Entregar' }[s] ?? 'Avanzar'; }
 
+  // Un toque = un paso: el botón queda bloqueado hasta que responde el
+  // servidor, y se manda el estado que se vio (si otra tablet ya lo avanzó,
+  // el servidor no da otro paso: 409 STALE_TICKET y se recarga el tablero).
+  readonly busy = signal<Set<number>>(new Set());
+  private setBusy(id: number, on: boolean) {
+    this.busy.update((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  }
   advance(t: Ticket) {
-    this.api.post(`/api/kitchen/tickets/${t.id}/advance`, {}).subscribe({ next: () => this.load(), error: (e) => this.error.set(e?.error?.error ?? 'No se pudo avanzar.') });
+    if (this.busy().has(t.id)) return;
+    this.setBusy(t.id, true);
+    this.api.post(`/api/kitchen/tickets/${t.id}/advance`, { from: t.status }).subscribe({
+      next: () => { this.setBusy(t.id, false); this.load(); },
+      error: (e) => {
+        this.setBusy(t.id, false);
+        if (e?.error?.code === 'STALE_TICKET') { this.load(); return; }
+        this.error.set(e?.error?.error ?? 'No se pudo avanzar.');
+      },
+    });
   }
 }

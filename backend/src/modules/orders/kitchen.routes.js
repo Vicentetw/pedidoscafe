@@ -47,7 +47,21 @@ router.get('/tickets', requirePermission('kitchen:view'), asyncHandler(async (re
   }) });
 }));
 
-router.post('/tickets/:id/advance', requirePermission('kitchen:advance_ticket'), asyncHandler(async (req, res) =>
-  res.json(await svc.advanceTicket(req.tenantId, +req.params.id, req, req.appUser?.id ?? null))));
+// body opcional { from }: el estado que vio la pantalla (409 STALE_TICKET si ya cambió).
+const TICKET_STATES = ['QUEUED', 'PREPARING', 'READY'];
+router.post('/tickets/:id/advance', requirePermission('kitchen:advance_ticket'), asyncHandler(async (req, res) => {
+  const from = req.body?.from;
+  if (from !== undefined && !TICKET_STATES.includes(from)) return res.status(422).json({ error: 'Estado inválido.', code: 'VALIDATION' });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Ese ticket no existe.', code: 'NOT_FOUND' });
+  res.json(await svc.advanceTicket(req.tenantId, id, req, req.appUser?.id ?? null, { from }));
+}));
+
+// "👍 Ya lo llevo" del mozo: entrega un ticket LISTO de una mesa.
+router.post('/tickets/:id/deliver', requirePermission('orders:amend'), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Ese ticket no existe.', code: 'NOT_FOUND' });
+  res.json(await svc.deliverReadyTicket(req.tenantId, id, req, req.appUser?.id ?? null));
+}));
 
 module.exports = router;

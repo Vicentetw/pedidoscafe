@@ -62,10 +62,26 @@ const stampFor = (s) => (s === 'PREPARING' ? { started_at: 'now' } : s === 'READ
 // ticket MENOS avanzado, moviéndose un estado por vez (las transiciones
 // QUEUED→PREPARING→READY→DELIVERED son válidas consecutivas). DELIVERED
 // del pedido queda bloqueado si hay verificación de edad pendiente (§28).
-async function advanceTicket(tenantId, ticketId, req, actorId) {
+//
+// `from` (opcional): el estado que la pantalla vio. Si el ticket ya cambió
+// (doble toque, o dos tablets sobre el mismo ticket) → 409 STALE_TICKET en vez
+// de avanzar otro paso. Sin `from` se comporta como siempre.
+// `alreadyOk`: si el ticket ya está en ese estado, devuelve sin hacer nada
+// (lo usa "Ya lo llevo" del mozo: si cocina ya lo entregó, no es un error).
+async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk } = {}) {
   const out = await withTransaction(async (conn) => {
-    const ticket = await kitchenRepo.findTicket(tenantId, ticketId, conn);
+    // Lectura CON bloqueo: dos avances del mismo ticket quedan en fila y el
+    // segundo ve el estado que dejó el primero. Mismo orden de bloqueos que
+    // antes (ticket → pedido), para no cruzarse con cambiar cantidad/quitar.
+    const ticket = await kitchenRepo.findTicket(tenantId, ticketId, conn, { forUpdate: true });
     if (!ticket) throw new NotFoundError('Ese ticket no existe.');
+    if (alreadyOk && ticket.status === alreadyOk) {
+      const o = await orderRepo.findOrder(tenantId, ticket.order_id, conn);
+      return { ticketStatus: ticket.status, orderId: ticket.order_id, orderStatus: o?.status, branchId: ticket.branch_id, sessionId: o?.session_id, justBecameReady: false, unchanged: true };
+    }
+    if (from && ticket.status !== from) {
+      throw new ConflictError('Ese pedido ya cambió en otra pantalla. Se actualiza solo.', { code: 'STALE_TICKET', details: { status: ticket.status } });
+    }
     const ticketTo = TICKET_NEXT[ticket.status];
     if (!ticketTo) throw new ConflictError('Ese ticket ya está entregado.');
     await kitchenRepo.setTicketStatus(tenantId, ticketId, ticketTo, ticketTo === 'PREPARING' ? 'started' : ticketTo === 'READY' ? 'ready' : 'delivered', conn);
@@ -103,6 +119,7 @@ async function advanceTicket(tenantId, ticketId, req, actorId) {
     return { ticketStatus: ticketTo, orderId: ticket.order_id, orderStatus, branchId: ticket.branch_id, sessionId: order.session_id, justBecameReady: false };
   });
 
+  if (out.unchanged) return out;
   publish({ tenantId, branchId: out.branchId, topic: 'kitchen', event: 'ticket_advanced', data: { ticketId, status: out.ticketStatus } });
   publish({ tenantId, branchId: out.branchId, topic: 'orders', event: 'order_status', data: { orderId: out.orderId, status: out.orderStatus } });
   if (out.sessionId) {
@@ -136,7 +153,40 @@ async function advanceTicket(tenantId, ticketId, req, actorId) {
   return out;
 }
 
+// "👍 Ya lo llevo" del mozo (aviso de R16): entrega un ticket que cocina ya
+// marcó LISTO. Sólo READY → DELIVERED y sólo tickets de una mesa; si ya
+// estaba entregado, no es error. Mismo camino que "Entregar" de cocina
+// (consumo de stock incluido, sin cambios en el cálculo).
+// Si la mesa tiene mozo asignado, sólo él la entrega (el aviso también le
+// llega sólo a él); encargado y cocina pueden siempre.
+const canDeliverAny = (req) => {
+  const u = req?.appUser;
+  return !!u && (u.isSuperadmin || u.permissions?.has('kitchen:advance_ticket') || u.permissions?.has('orders:cancel'));
+};
+async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
+  const t = await kitchenRepo.findTicket(tenantId, ticketId);
+  if (!t) throw new NotFoundError('Ese ticket no existe.');
+  const order = await orderRepo.findOrder(tenantId, t.order_id);
+  if (!order || !order.session_id) throw new ConflictError('Ese pedido no es de una mesa.', { code: 'NOT_TABLE_ORDER' });
+  if (!['QUEUED', 'PREPARING', 'READY', 'DELIVERED'].includes(order.status)) {
+    throw new ConflictError('Ese pedido ya no está en cocina.', { code: 'ORDER_NOT_ACTIVE' });
+  }
+  if (t.status !== 'READY' && t.status !== 'DELIVERED') {
+    throw new ConflictError('Cocina todavía no lo marcó como listo.', { code: 'TICKET_NOT_READY' });
+  }
+  const [[s]] = await pool.query('SELECT waiter_user_id FROM table_sessions WHERE tenant_id = :tenantId AND id = :id', { tenantId, id: order.session_id });
+  if (s?.waiter_user_id && Number(s.waiter_user_id) !== Number(actorId) && !canDeliverAny(req)) {
+    throw new ConflictError('Esa mesa la atiende otro mozo.', { code: 'OTHER_WAITER' });
+  }
+  const out = await advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED' });
+  if (!out.unchanged) {
+    await writeAudit({ req, tenantId, branchId: t.branch_id, entityType: 'kitchen_ticket', entityId: ticketId, action: 'deliver', after: { orderId: t.order_id, by: 'waiter_ready_notice' } });
+  }
+  return out;
+}
+
 module.exports = {
+  deliverReadyTicket,
   listStations, createStation, deleteStation,
   listRouting, setRouting, deleteRouting,
   board, advanceTicket,
