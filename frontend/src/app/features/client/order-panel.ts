@@ -45,13 +45,14 @@ const STATUS_BADGE: Record<string, string> = {
         <div [class]="viewMode() === 'grid' ? 'pgrid' : 'plist'">
           @for (p of cat.products; track p.code) {
             @if (viewMode() === 'grid') {
-              <div class="pcard" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
+              <div class="pcard" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name" [attr.aria-describedby]="p.description ? 'pd-' + p.code : null">
                 @if (p.imageUrl) {
                   <img class="pcard-img" [src]="thumb(p.imageUrl, 200)" [alt]="p.description || p.name" loading="lazy" decoding="async" width="200" height="150" />
                 } @else {
                   <div class="pcard-icon">{{ cat.icon || '🍽️' }}</div>
                 }
                 <div class="pcard-name">{{ p.name }}</div>
+                @if (p.description) { <div class="pcard-desc" [id]="'pd-' + p.code">{{ p.description }}</div> }
                 <div class="pcard-price">{{ p.price | pesos }}</div>
                 @if (p.available) {
                   @if (p.variants.length) {
@@ -70,12 +71,13 @@ const STATUS_BADGE: Record<string, string> = {
                 } @else { <span class="badge off-badge">Sin stock</span> }
               </div>
             } @else {
-              <div class="mi" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name">
+              <div class="mi" [class.off]="!p.available" (click)="openDetail(p, cat)" role="button" tabindex="0" (keydown.enter)="openDetail(p, cat)" [attr.aria-label]="'Ver ' + p.name" [attr.aria-describedby]="p.description ? 'pd-' + p.code : null">
                 @if (p.imageUrl) {
                   <img class="mi-img" [src]="thumb(p.imageUrl, 64)" [alt]="p.description || p.name" loading="lazy" decoding="async" width="64" height="48" />
                 }
                 <div class="mi-info">
                   <span class="name">{{ p.name }}</span>
+                  @if (p.description) { <span class="mi-desc" [id]="'pd-' + p.code">{{ p.description }}</span> }
                   <span class="price muted">{{ p.price | pesos }}</span>
                 </div>
                 @if (p.available) {
@@ -270,6 +272,8 @@ const STATUS_BADGE: Record<string, string> = {
     .mi-img { width: 64px; height: 48px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
     .pcard-name { font-weight: 600; font-size: 1.02rem; line-height: 1.3; }
     .pcard-price { font-size: 1rem; color: var(--muted); }
+    /* Descripción: 2 renglones y "…"; completa al tocar el producto. */
+    .pcard-desc, .mi-desc { font-size: 1rem; color: var(--text); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .off-badge { align-self: flex-start; }
 
     .pcard, .mi { cursor: pointer; }

@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Descripción en la tarjeta del producto del comensal (rama `feat/ola1-ux`; publicado 2026-12-10)
+- Pedido del dueño, con recomendación del agente ux-ui: la descripción (ej. "Chocolate, crema, nueces…") se ve debajo del nombre en la tarjeta (cuadrícula y lista) del panel de la mesa, cortada a 2 renglones con "…"; tocando el producto se lee completa (ficha, como antes). No va sobre la foto (la tapa y el contraste depende de cada foto).
+- HECHO previo: en el panel de la mesa la descripción sólo se veía al abrir la ficha, aunque el tutorial decía "debajo del nombre".
+- Letra 1rem en color de texto común; `aria-describedby` para que el lector de pantalla lea la descripción completa. Menú público: descripción a 1rem.
+- Tutoriales `admin-menu` y del comensal actualizados. Sólo frontend.
+
 ## 2026-12-10 — Descripción del producto editable y texto de la foto (rama `feat/ola1-ux`; publicado 2026-12-10)
 - Pedido del dueño: descripción opcional en los productos y texto alternativo si no tiene. HECHO previo: la columna `products.description` ya existía (0003) y se podía cargar sólo al crear; el comensal ya la veía. Sin migración.
 - Pantalla Menú → editar: campo "Descripción (opcional)" (máx. 1000). Se manda sólo si cambió; vacía → `null`.

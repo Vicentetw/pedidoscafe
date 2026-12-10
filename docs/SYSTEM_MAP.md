@@ -169,7 +169,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 - Públicas:
   - `GET /api/public/menu/:tenantSlug/:branchCode`: el menú con precio por sucursal, disponibilidad por stock y categorías activas según la hora local;
   - `POST …/price`: vista previa del precio de una línea.
-- El producto trae `description`, `imageUrl`, `tags`, `prepMinutes` y `modifierGroups`. El comensal ve la foto (`imageUrl`) y la descripción en el panel de la mesa y en el menú público; el texto alternativo de la foto es la descripción o, si no hay, el nombre. El resto todavía no.
+- El producto trae `description`, `imageUrl`, `tags`, `prepMinutes` y `modifierGroups`. El comensal ve la foto (`imageUrl`) y la descripción en el panel de la mesa (en la tarjeta, 2 renglones; completa en la ficha) y en el menú público; el texto alternativo de la foto es la descripción o, si no hay, el nombre. El resto todavía no.
 - Fotos en el frontend: `core/image-utils.ts` — `shrinkImage` achica en el navegador a 1200 px WebP 80% (sin GPS/EXIF) antes de subir; `thumbUrl` pide a Cloudinary una miniatura cuadrada `f_auto,q_auto` (con Firebase devuelve la misma URL). Todas las `<img>` del menú usan `loading="lazy"`: se descargan sólo al entrar en pantalla. Carga, ajuste (editor de recorte 4:3 `features/admin/photo-cropper.ts`) y quita: Menú → producto → editar. Todas las miniaturas son 4:3. El editor permite achicar hasta ver la foto entera con fondo blanco/negro/difuminado (`drawFramed`/`framedToBlob`).
 - `pricing.js` es la base de todo cálculo de dinero.
 

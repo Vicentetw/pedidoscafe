@@ -79,7 +79,7 @@ interface MenuResponse { branch: { code: string; name: string }; menus: PublicMe
     .line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
     .name { font-weight: 600; }
     .price { color: var(--primary); font-weight: 600; white-space: nowrap; }
-    .desc { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+    .desc { margin: 4px 0 0; color: var(--muted); font-size: 1rem; }
     .variants { margin: 8px 0 0; padding: 0; list-style: none; font-size: .88rem; display: flex; flex-direction: column; gap: 2px; }
   `],
 })

@@ -71,7 +71,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Tocá <strong>+ Agregar producto</strong>: se abre un panel con nombre, precio, categoría, descripción, <strong>foto</strong> y stock. Completá lo que quieras y tocá <strong>Guardar producto</strong>.',
       'El <strong>código</strong> se arma solo con el nombre. Si tu local ya usa sus propios códigos, escribilo en <strong>Más opciones</strong> (o cambialo al editar el producto, mejor con el local cerrado). Dos productos no pueden tener el mismo código; el de uno que eliminaste se puede volver a usar.',
       'Para cambiar el <strong>nombre</strong> o el <strong>precio</strong> de un producto, tocá su nombre (o <strong>editar</strong>), cambialo y tocá <strong>Guardar</strong>. Para sacarlo del menú, <strong>🗑 Eliminar producto</strong> (o destildá "Mostrar en el menú" si sólo querés ocultarlo un tiempo).',
-      'La <strong>descripción</strong> es opcional: en <strong>editar</strong> escribila (por ejemplo "Con leche espumada") o borrala, y tocá <strong>Guardar</strong>. El cliente la ve debajo del nombre. Si el producto tiene foto, la descripción también se usa como texto de la foto para quien no ve bien; si no hay descripción, se usa el nombre.',
+      'La <strong>descripción</strong> es opcional: en <strong>editar</strong> escribila (por ejemplo "Con leche espumada") o borrala, y tocá <strong>Guardar</strong>. El cliente ve el comienzo debajo del nombre y, si toca el producto, la lee completa. Si el producto tiene foto, la descripción también se usa como texto de la foto para quien no ve bien; si no hay descripción, se usa el nombre.',
       'Si un producto quedó en la categoría equivocada, en <strong>editar</strong> elegí otra <strong>Categoría</strong> y tocá <strong>Guardar</strong>: pasa a la nueva sin perder sus ventas ni cambiar su precio. Lo ya enviado a la cocina o barra no cambia; lo que se envíe desde ahora va a la de la categoría nueva. En Analítica, lo vendido antes sigue en la categoría de antes.',
       'Si un producto tiene cantidad limitada, cargá la <strong>Cantidad disponible</strong> y desde cuánto avisar. Cuando se termina, el cliente lo ve como "No disponible".',
     ],
@@ -199,7 +199,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'Para entrar tocá <strong>👉 Empezar a pedir</strong>. Tu nombre es opcional: si no lo escribís, te anotamos como "Persona 1", "Persona 2"…',
       'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
-      'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños).',
+      'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños). Tocá el producto para ver de qué es y su foto, si tiene.',
       '¿Te cuesta leer? Tocá <strong>Aa</strong> arriba y toda la pantalla se agranda. Queda así en tu celular; para volver a la letra normal, tocá <strong>Aa</strong> otra vez.',
       '¿Necesitás algo? Tocá <strong>🙋 Llamar al mozo</strong> (arriba, debajo del número de mesa). Le llega un aviso y viene; mientras tanto vas a ver "Ya llamaste al mozo".',
       'Abajo aparece tu pedido con el total. Tocá <strong>Mandar pedido</strong>: ves lo que elegiste en grande, podés cambiar cantidades con + y −, y tocás <strong>✅ Sí, mandar a la cocina</strong>. Recién ahí va a la cocina.',
