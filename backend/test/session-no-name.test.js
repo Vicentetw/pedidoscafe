@@ -68,6 +68,6 @@ test('si alguien ya se llama "Persona 2", el siguiente sin nombre toma otro núm
 test('volver a entrar como "Persona 1" (sí, soy yo) recupera a la misma persona', async () => {
   const qr = await newQr();
   const a = await tablesSvc.startSession(qr, {}, {});
-  const again = await tablesSvc.startSession(qr, { displayName: 'Persona 1', claim: true }, {});
+  const again = await tablesSvc.startSession(qr, { displayName: 'Persona 1', claim: true, claimKey: a.claimKey }, {}); // mismo celular (5.15)
   assert.equal(again.participant.id, a.participant.id);
 });

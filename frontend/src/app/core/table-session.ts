@@ -103,12 +103,17 @@ export class TableSessionService {
 
   async startSession(qrToken: string, displayName: string, turnstileToken?: string, claim = false) {
     const ref = qrToken.startsWith('i:') ? { inviteToken: qrToken.slice(2) } : { qrToken };
+    // Llaves de "soy yo" de ESTE celular (5.15): no se borran al vencer el
+    // acceso; se mandan todas (el servidor sólo acepta la de esta mesa), así
+    // vuelve a ser la misma persona aunque entre por el QR o por una invitación.
+    const claimKeys = this.claimKeys();
     const res = await firstValueFrom(
-      this.http.post<{ token: string; session: any; participant: any; othersPresent: number; table: any; branch: any }>(
+      this.http.post<{ token: string; claimKey?: string; renamed?: boolean; session: any; participant: any; othersPresent: number; table: any; branch: any }>(
         `${this.base}/api/public/table-sessions`,
-        { ...ref, displayName: displayName.trim() || undefined, turnstileToken, claim } // sin nombre: el servidor pone "Persona N"
+        { ...ref, displayName: displayName.trim() || undefined, turnstileToken, claim, claimKeys: claimKeys.length ? claimKeys : undefined } // sin nombre: el servidor pone "Persona N"
       )
     );
+    if (res.claimKey) this.saveClaimKey(res.claimKey);
     this.saveToken(qrToken, res.token);
     this.idle.set(false);
     await this.refresh();
@@ -167,6 +172,20 @@ export class TableSessionService {
   /** "🙋 Llamar al mozo": avisa en Salón. Tocar de nuevo no repite el llamado. */
   async callWaiter() {
     await this.w(firstValueFrom(this.http.post(`${this.base}/api/session/call-waiter`, {}, { headers: this.authHeaders() })));
+    return this.refresh();
+  }
+
+  private claimKeys(): string[] {
+    try { const v = JSON.parse(localStorage.getItem('pc.claims') || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 10) : []; } catch { return []; }
+  }
+  private saveClaimKey(k: string) {
+    const list = [k, ...this.claimKeys().filter((x) => x !== k)].slice(0, 10); // las 10 más recientes
+    try { localStorage.setItem('pc.claims', JSON.stringify(list)); } catch { /* sin storage */ }
+  }
+
+  /** Cambiarse el nombre (p. ej. quien entró como "Ana 2"). */
+  async renameSelf(displayName: string) {
+    await this.w(firstValueFrom(this.http.patch(`${this.base}/api/session/me`, { displayName }, { headers: this.authHeaders() })));
     return this.refresh();
   }
 
@@ -232,7 +251,7 @@ export class TableSessionService {
     const handler = (e: MessageEvent) => onEvent(e.type, safeParse(e.data));
     // Todo lo que pasa en la mesa (lo haga otro comensal, el mozo, cocina o
     // caja) llega acá: así el celular muestra lo mismo que ve el personal.
-    const events = ['participant_joined', 'participant_left', 'order_mode_changed', 'session_closed',
+    const events = ['participant_joined', 'participant_renamed', 'participant_left', 'order_mode_changed', 'session_closed',
       'someone_ordering', 'order_confirmed', 'order_status', 'order_updated', 'order_cancelled',
       'balance_updated', 'menu_availability_changed', 'waiter_call', 'bill_request', 'table_moved'];
     for (const ev of events) es.addEventListener(ev, (e) => { this.liveTick.update((n) => n + 1); handler(e as MessageEvent); });

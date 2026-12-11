@@ -130,6 +130,19 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
           </div>
         </header>
 
+        @if (renamedTo()) {
+          <div class="card renamed" role="status">
+            <p>Ya había alguien con ese nombre en la mesa, así que entraste como <strong>{{ renamedTo() }}</strong>.</p>
+            <p class="muted small">Si sos vos desde otro teléfono o navegador, lo que pediste quedó en el otro: pedile ayuda al mozo.</p>
+            <label for="newname">¿Querés otro nombre?</label>
+            <div class="rename-row">
+              <input id="newname" [(ngModel)]="newName" placeholder="Por ejemplo: Ana de rojo" (keyup.enter)="saveNewName()" />
+              <button class="primary" [disabled]="renaming() || !newName.trim()" (click)="saveNewName()">Cambiar</button>
+            </div>
+            @if (renameError()) { <p class="err" role="alert">{{ renameError() }}</p> }
+            <button type="button" class="link" (click)="renamedTo.set('')">Dejar {{ renamedTo() }}</button>
+          </div>
+        }
         @if (state()?.waiterCall) {
           <p class="call-done" role="status">🙋 <span><strong>Ya llamaste al mozo.</strong> Viene enseguida.</span></p>
         } @else {
@@ -293,6 +306,10 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
     .closed-screen h1 { margin: 0; font-size: 1.6rem; }
     .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
     .paid-note { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
+    .renamed { margin: 0 0 var(--space-3); font-size: 1.05rem; }
+    .renamed label { display: block; font-weight: 600; margin: 8px 0 4px; }
+    .rename-row { display: flex; gap: 8px; }
+    .rename-row input { flex: 1; min-width: 0; font-size: 1.05rem; }
     .call-btn { width: 100%; min-height: 56px; font-size: 1.2rem; font-weight: 700; margin: 0 0 var(--space-3); }
     .call-done { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); color: var(--text); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.1rem; margin: 0 0 var(--space-3); }
     .moved-note { background: var(--primary-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
@@ -326,6 +343,23 @@ export class TableSession implements OnInit, OnDestroy {
   readonly joined = signal(false);
   readonly othersPresent = signal(0);
   readonly nameTaken = signal(false);
+  // "Ana 2": aviso con cambio rápido de nombre.
+  readonly renamedTo = signal('');
+  newName = '';
+  readonly renameError = signal('');
+  readonly renaming = signal(false);
+  async saveNewName() {
+    const n = this.newName.trim();
+    if (!n) return;
+    this.renaming.set(true);
+    this.renameError.set('');
+    try { await this.svc.renameSelf(n); this.renamedTo.set(''); }
+    catch (e: any) {
+      if (e?.error?.code === 'SESSION_CLOSED') this.handleGone(e);
+      else this.renameError.set(e?.error?.error ?? 'No se pudo cambiar el nombre. Probá de nuevo.');
+    }
+    finally { this.renaming.set(false); }
+  }
   readonly place = signal<{ table: string; branch: string }>({ table: '', branch: '' });
   // "Cambiar de mesa": el mozo pasó la cuenta a otra mesa. El link/QR con el
   // que entró es el de la mesa vieja, así que para volver a entrar hay que
@@ -479,6 +513,8 @@ export class TableSession implements OnInit, OnDestroy {
     try {
       const res = await this.svc.startSession(this.qrToken, this.name.trim(), undefined, claim);
       this.othersPresent.set(res.othersPresent);
+      // Otro celular con un nombre que ya estaba: entró como "Ana 2" (5.15).
+      if (res.renamed) { this.renamedTo.set(res.participant.displayName); this.newName = ''; }
       this.joined.set(true);
       this.subscribe();
       this.maybeWelcome();

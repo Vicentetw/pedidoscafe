@@ -201,6 +201,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'Para entrar tocá <strong>👉 Empezar a pedir</strong>. Tu nombre es opcional: si no lo escribís, te anotamos como "Persona 1", "Persona 2"…',
       'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
+      'Si se te cerró la página, volvé a escanear el código desde <strong>tu mismo celular</strong> (y el mismo navegador) y tocá <strong>Sí, soy yo</strong>: seguís con tu pedido. Desde otro celular entrás como persona nueva (por ejemplo "Ana 2") y podés cambiarte el nombre; así nadie puede tocar tu pedido usando tu nombre.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños). Tocá el producto para ver de qué es y su foto, si tiene. Para buscar, escribí en <strong>🔎 Buscar</strong>: encuentra por nombre o por lo que tiene (por ejemplo "nueces").',
       '¿Te cuesta leer? Tocá <strong>Aa</strong> arriba y toda la pantalla se agranda. Queda así en tu celular; para volver a la letra normal, tocá <strong>Aa</strong> otra vez.',
       '¿Necesitás algo? Tocá <strong>🙋 Llamar al mozo</strong> (arriba, debajo del número de mesa). Le llega un aviso y viene; mientras tanto vas a ver "Ya llamaste al mozo".',

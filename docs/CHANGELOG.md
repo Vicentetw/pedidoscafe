@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — Seguridad 5.15: «soy yo» sólo desde el mismo celular (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Pedido del dueño: sin registro ni pasos que traben pedir. Al entrar a la mesa el servidor le da al celular una llave firmada (`issueClaimKey`, JWT `table-claim`, vence a las 12 h o el ttl del pase) que el celular guarda (`pc.claim.<qr>`, no se borra al vencer el acceso por inactividad). «Sí, soy yo» recupera a la persona sólo con esa llave. Desde otro celular, con un nombre que ya está, se entra como persona nueva («Ana 2»; con nombres automáticos, la siguiente «Persona N») y no se ve ni toca lo de la otra.
+- Aviso al comensal: «Ya había alguien con ese nombre… entraste como Ana 2», con cambio de nombre en el momento (`PATCH /api/session/me`, no deja tomar un nombre activo).
+- Setting `tables.claim_same_device` (default true) para apagarlo por local. Sin migraciones.
+- Pruebas: `mesa-acceso-qr-suplantacion.test.js` (los «RIESGO CONFIRMADO» de suplantación pasan a probar la protección: 6 pruebas nuevas). Contrato cambiado a pedido del dueño: 3 pruebas existentes de «soy yo» (`session-guest-idle`, `session-no-name`, `tables-qr`) ahora presentan la llave del mismo celular.
+- Tutorial del comensal actualizado.
+- Revisado por auditor y seguridad (sin críticos ni altos). Corregido: el celular guarda sus llaves en una lista (`pc.claims`, las 10 últimas) y las manda siempre → vuelve a ser la misma persona aunque entre por el QR o por la invitación, o se haya cambiado el nombre (sin preguntar); nombres normalizados (sin caracteres invisibles); ya no se acepta `nickname` al entrar; anotar a alguien sin celular con un nombre que ya está da 409; cambiarse el nombre bloquea la mesa (no quedan dos iguales), borra el apodo y deja rastro en el log; "Ana 2" con nombres largos entra en 60 letras; mesa cerrada al cambiar el nombre lleva a la pantalla de mesa cerrada. 7 pruebas más. Suite 533/533 (con 1 conexión 531 + 2 salteadas).
+
 ## 2026-12-10 — «🧾 Pedir la cuenta» (Fase 1 del análisis; rama `feat/ola1-ux`; publicado 2026-12-10)
 - Comensal: botón «🧾 Pedir la cuenta» debajo de «🙋 Llamar al mozo» (no aparece si la mesa ya está paga). Después: «Ya pediste la cuenta. En un momento te atienden.» y, cuando el personal la atiende, «Ya vienen con la cuenta.». Si falla: «No pudimos pedir la cuenta. Probá de nuevo…». Funciona aunque el acceso haya vencido por inactividad.
 - Personal: aviso con sonido «🧾 Mesa X pide la cuenta» (después de llamados y platos listos), con «Voy a cobrar» (si puede cobrar: la marca atendida y abre Caja), «Ya voy» (mozo) y «Después» (vuelve en 90 s). En Mesas: «🧾 Pide la cuenta» / «🧾 Cuenta en camino».

@@ -30,6 +30,12 @@ router.post(
   })
 );
 
+// Cambiarse el nombre (p. ej. quien entró como "Ana 2").
+router.patch('/me', asyncHandler(async (req, res) => {
+  const { displayName } = s.renameSelf.parse(req.body);
+  res.json(await svc.renameSelf(req.tableSession, displayName));
+}));
+
 router.delete(
   '/participants/:publicId',
   asyncHandler(async (req, res) => {

@@ -107,7 +107,8 @@ test('un nombre repetido en la misma mesa se rechaza (NAME_TAKEN) salvo que conf
   assert.equal(r2.status, 409);
   assert.equal((await r2.json()).code, 'NAME_TAKEN');
 
-  const r3 = await post('/api/public/table-sessions', { qrToken: ctx.token, displayName: 'Vicente', claim: true });
+  // "Soy yo" desde el MISMO celular: presenta la llave que guardó al entrar (5.15).
+  const r3 = await post('/api/public/table-sessions', { qrToken: ctx.token, displayName: 'Vicente', claim: true, claimKey: b1.claimKey });
   assert.equal(r3.status, 201);
   const b3 = await r3.json();
   assert.equal(b3.participant.id, b1.participant.id, 'reusa el MISMO participante, no crea uno nuevo');

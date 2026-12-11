@@ -5,7 +5,7 @@ const { assertTransition, canTransition, TERMINAL } = require('./tableSession.st
 const housekeeping = require('./tables.housekeeping');
 const { logger } = require('../../logger');
 const { withTransaction } = require('../../withTransaction');
-const { issueTableSessionToken, issueInviteToken, verifyInviteToken } = require('../../auth/sessionToken');
+const { issueTableSessionToken, issueInviteToken, verifyInviteToken, issueClaimKey, claimKeyPerson } = require('../../auth/sessionToken');
 const { enqueue } = require('../../events/outbox');
 const { publish } = require('../../http/sse');
 const { writeAudit } = require('../../audit/audit');
@@ -384,6 +384,9 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
   // señora de 84 años no quería escribir): se le pone "Persona N" adentro.
   const typedName = (input.displayName || '').trim();
   let displayName = typedName || 'Invitado';
+  // 5.15: "soy yo" sólo desde el mismo celular (default sí; el local lo puede apagar).
+  const sameDevice = (await settingsRepo.get(tenantId, 'tables.claim_same_device', branchId)) !== false;
+  let renamed = false;
 
   const result = await withTransaction(async (conn) => {
     // Lock pesimista de la fila de la mesa: dos escaneos simultáneos del
@@ -424,23 +427,50 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
     // "soy yo" (`claim: true`), reusa ese participante existente en vez de
     // crear uno nuevo — mismo criterio de confianza que ya tiene el QR
     // compartido (cualquiera con el link puede anotar cualquier nombre).
-    if (!typedName) {
+    // 5.15: si este celular trae la llave de alguien que sigue en ESTA mesa,
+    // es esa persona (aunque haya vuelto por otro link o se haya cambiado el
+    // nombre): se la recupera sin preguntar.
+    let mine = null;
+    for (const k of [input.claimKey, ...(input.claimKeys ?? [])]) {
+      const pid = claimKeyPerson(k, { tenantId, sessionId: session.id });
+      const p = pid ? await repo.findParticipant(tenantId, session.id, pid, conn) : null;
+      if (p && !p.left_at) { mine = p; break; }
+    }
+    if (mine) displayName = mine.display_name;
+    if (!mine && !typedName) {
       const people = await repo.listParticipants(tenantId, session.id, conn);
       let k = people.filter((p) => !p.left_at).length + 1;
       while (await repo.findActiveParticipantByName(tenantId, session.id, `Persona ${k}`, conn)) k += 1;
       displayName = `Persona ${k}`;
     }
-    const existing = await repo.findActiveParticipantByName(tenantId, session.id, displayName, conn);
-    if (existing && !input.claim) {
+    const existing = mine ?? await repo.findActiveParticipantByName(tenantId, session.id, displayName, conn);
+    if (existing && !mine && !input.claim) {
       throw new ConflictError(`Ya hay alguien anotado como "${displayName}" en esta mesa.`, {
         code: 'NAME_TAKEN', details: { displayName },
       });
     }
-    const participant = existing && input.claim
+    let reuse = !!mine || (existing && input.claim);
+    if (reuse && !mine && sameDevice) {
+      // Otro celular con un nombre que ya está: entra como persona nueva
+      // ("Ana 2") y no ve ni toca lo de Ana. Puede cambiarse el nombre.
+      reuse = false;
+      renamed = true;
+      const auto = /^Persona \d+$/.test(displayName);
+      let k = 2;
+      if (auto) {
+        const people = await repo.listParticipants(tenantId, session.id, conn);
+        k = people.filter((p) => !p.left_at).length + 1;
+      }
+      const base = displayName.slice(0, 56); // con " 99" sigue entrando en 60
+      const nameFor = (i) => (auto ? `Persona ${i}` : `${base} ${i}`);
+      while (await repo.findActiveParticipantByName(tenantId, session.id, nameFor(k), conn)) k += 1;
+      displayName = nameFor(k);
+    }
+    const participant = reuse
       ? { id: existing.id, publicId: existing.public_id }
       : await repo.addParticipant(tenantId, session.id, {
           displayName,
-          nickname: input.nickname ?? null,
+          nickname: null,
           seatNo: input.seatNo ?? null,
         }, conn);
 
@@ -476,6 +506,9 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
     token: jwt,
     session: publicSessionView(result.session),
     participant: { id: result.participant.publicId, displayName },
+    // Llave de "soy yo" para este celular, y aviso si entró como "Ana 2".
+    claimKey: issueClaimKey({ tenantId, sessionId: result.session.id, participantId: result.participant.id }),
+    renamed,
     table: { code: row.table_code, name: row.table_name },
     branch: { code: row.branch_code, name: row.branch_name },
     othersPresent: participants.filter((p) => !p.left_at && p.id !== result.participant.id).length,
@@ -530,9 +563,13 @@ async function getGuestSession(scope) {
 async function addGuestParticipant(scope, input) {
   const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
   if (!s || TERMINAL.has(s.status)) throw new ConflictError('La sesión de la mesa ya está cerrada.');
+  // 5.15: no se puede anotar a alguien con el nombre de otro que ya está.
+  if (await repo.findActiveParticipantByName(scope.tenantId, scope.sessionId, input.displayName)) {
+    throw new ConflictError(`Ya hay alguien anotado como "${input.displayName}" en esta mesa. Probá con otro nombre.`, { code: 'NAME_TAKEN', details: { displayName: input.displayName } });
+  }
   const p = await repo.addParticipant(scope.tenantId, scope.sessionId, {
     displayName: input.displayName.trim(),
-    nickname: input.nickname ?? null,
+    nickname: null,
     seatNo: input.seatNo ?? null,
   });
   await repo.touchSession(scope.tenantId, scope.sessionId);
@@ -542,7 +579,29 @@ async function addGuestParticipant(scope, input) {
     event: 'participant_joined',
     data: { sessionId: s.public_id, participantCount: participants.filter((x) => !x.left_at).length, displayName: input.displayName },
   });
-  return { id: p.publicId, name: input.nickname || input.displayName };
+  return { id: p.publicId, name: input.displayName };
+}
+
+// El comensal se cambia el nombre (5.15: quien entró como "Ana 2" desde
+// otro celular). No puede tomar el nombre de otro activo de la mesa.
+async function renameSelf(scope, displayName) {
+  const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
+  if (!s || TERMINAL.has(s.status)) {
+    throw new ConflictError('Esta mesa ya se cerró. Si volviste a la mesa, escaneá el código de nuevo.', { code: 'SESSION_CLOSED' });
+  }
+  // Con la mesa bloqueada (como al entrar): dos personas no quedan con el mismo nombre.
+  await withTransaction(async (conn) => {
+    await repo.lockTableRow(scope.tenantId, s.table_id, conn);
+    const other = await repo.findActiveParticipantByName(scope.tenantId, scope.sessionId, displayName, conn);
+    if (other && other.id !== scope.participantId) {
+      throw new ConflictError(`Ya hay alguien anotado como "${displayName}" en esta mesa. Probá con otro.`, { code: 'NAME_TAKEN', details: { displayName } });
+    }
+    await repo.renameParticipant(scope.tenantId, scope.sessionId, scope.participantId, displayName, conn);
+  });
+  logger.info('guest_renamed', { tenantId: scope.tenantId, sessionId: s.id, participantId: scope.participantId });
+  publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'session', event: 'participant_renamed',
+    data: { sessionId: s.public_id } });
+  return { displayName };
 }
 
 // Sacar a alguien de la mesa (agregado de más por error, se fue, etc.) —
@@ -678,6 +737,7 @@ async function ackBillRequest(tenantId, sessionId, req) {
 }
 
 module.exports = {
+  renameSelf,
   requestBill, cancelBillRequest, ackBillRequest,
   callWaiter, clearWaiterCall,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,

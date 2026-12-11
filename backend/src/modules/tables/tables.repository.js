@@ -318,7 +318,7 @@ async function listParticipants(tenantId, sessionId, conn = pool) {
 }
 async function findParticipant(tenantId, sessionId, id, conn = pool) {
   const [[row]] = await conn.query(
-    `SELECT id, public_id, display_name, nickname, seat_no, session_id
+    `SELECT id, public_id, display_name, nickname, seat_no, session_id, left_at
        FROM session_participants WHERE tenant_id = :tenantId AND session_id = :sessionId AND id = :id`,
     { tenantId, sessionId, id }
   );
@@ -331,6 +331,14 @@ async function findParticipantByPublicId(tenantId, sessionId, publicId, conn = p
     { tenantId, sessionId, publicId }
   );
   return row || null;
+}
+// Cambio de nombre del comensal (5.15). Borra el apodo para que se vea el nombre nuevo.
+async function renameParticipant(tenantId, sessionId, id, displayName, conn = pool) {
+  await conn.query(
+    `UPDATE session_participants SET display_name = :displayName, nickname = NULL
+      WHERE tenant_id = :tenantId AND session_id = :sessionId AND id = :id AND left_at IS NULL`,
+    { tenantId, sessionId, id, displayName }
+  );
 }
 // Baja lógica (left_at) — la fila y sus pedidos quedan intactos, sólo deja
 // de listarse como alguien presente en la mesa. Idempotente: si ya se había
@@ -370,6 +378,6 @@ module.exports = {
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
   findActiveSessionByTable, findSessionById, lockSession, moveSessionToTable, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
   assignWaiter, claimWaiterIfEmpty, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
-  addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant,
+  addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant, renameParticipant,
   findActiveParticipantByName, findGuestAccess,
 };

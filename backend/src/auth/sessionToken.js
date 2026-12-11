@@ -66,6 +66,25 @@ function verifyInviteToken(token) {
   }
 }
 
+// Llave de "soy yo" (5.15, 2026-12-10): se le da a cada celular al entrar a
+// la mesa y la guarda ese celular. Volver a entrar con el mismo nombre
+// recupera a esa persona SÓLO si se presenta esta llave (mismo celular):
+// sin registro, sin tabla nueva. Desde otro celular entra como "Ana 2".
+const CLAIM_AUDIENCE = 'table-claim';
+function issueClaimKey({ tenantId, sessionId, participantId }) {
+  return jwt.sign({ tid: tenantId, sid: sessionId, pid: participantId }, config.sessionToken.secret, {
+    issuer: ISSUER, audience: CLAIM_AUDIENCE, expiresIn: `${Math.max(12, config.sessionToken.ttlHours)}h`,
+  });
+}
+/** De qué persona de ESA mesa y empresa es la llave (id), o null. */
+function claimKeyPerson(key, { tenantId, sessionId }) {
+  if (!key) return null;
+  try {
+    const p = jwt.verify(key, config.sessionToken.secret, { issuer: ISSUER, audience: CLAIM_AUDIENCE });
+    return Number(p.tid) === Number(tenantId) && Number(p.sid) === Number(sessionId) ? Number(p.pid) : null;
+  } catch { return null; }
+}
+
 /** Devuelve el scope o tira UnauthorizedError. */
 function verifyTableSessionToken(token) {
   try {
@@ -139,4 +158,4 @@ async function tableSessionMiddleware(req, res, next) {
   }
 }
 
-module.exports = { issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware, issueInviteToken, verifyInviteToken };
+module.exports = { issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware, issueInviteToken, verifyInviteToken, issueClaimKey, claimKeyPerson };

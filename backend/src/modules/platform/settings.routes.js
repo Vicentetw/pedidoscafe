@@ -38,6 +38,7 @@ const KEYS = {
   'tables.paid_autoclose_minutes': z.number().int().min(5).max(720), // saldada → se cierra (default 30)
   'payments.mp_pending_expire_minutes': z.number().int().min(5).max(1440), // pago de MP a medias → vence (default 30)
   'tables.close_when_paid': z.boolean(),                  // true = se cierra apenas queda paga; default false (sigue abierta)
+  'tables.claim_same_device': z.boolean(),                // "soy yo" sólo desde el mismo celular (default true; 5.15)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)
   'tables.day_close_hour': z.number().int().min(0).max(23).nullable(), // hora local de cierre del día (default 4; null = sin cierre del día)
   'tables.invite_minutes': z.number().int().min(10).max(1440),

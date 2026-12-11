@@ -43,12 +43,22 @@ const closeSession = z.object({
 // -------- superficie del comensal (pública / JWT) --------
 
 // Nunca acepta tenant/branch/table/price — sólo el token del QR y un nombre.
+// Nombre de persona en la mesa: sin caracteres invisibles ni de control
+// (que "Ana" con un espacio invisible no pase por otra "Ana"), normalizado.
+const personName = z.string()
+  .transform((v) => v.normalize('NFKC').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim())
+  .pipe(z.string().min(1).max(60));
+
+// El comensal se cambia el nombre (p. ej. entró como "Ana 2").
+const renameSelf = z.object({ displayName: personName });
+
 const startSessionPublic = z.object({
   // Uno de los dos: el QR de la mesa, o una invitación de la mesa de hoy.
   qrToken: z.string().trim().min(20).max(64).optional(),
   inviteToken: z.string().trim().min(20).max(1024).optional(),
-  displayName: z.string().trim().min(1).max(60).optional(),
-  nickname: z.string().trim().max(60).optional(),
+  displayName: personName.optional(),
+  // (5.15) ya no se acepta "nickname" al entrar: permitía mostrarse con el
+  // nombre de otro. Se ignora si llega.
   seatNo: z.coerce.number().int().min(1).max(50).optional(),
   turnstileToken: z.string().trim().max(4096).optional(),
   // true = "sí, ya estaba anotado con este nombre, soy yo" — confirmado
@@ -56,12 +66,14 @@ const startSessionPublic = z.object({
   // NAME_TAKEN en tables.service.js). Sin esto, un nombre repetido en la
   // misma mesa rechaza en vez de sumar un duplicado silencioso.
   claim: z.boolean().optional(),
+  // Llaves de "soy yo" que guardó este celular (ver sessionToken.issueClaimKey).
+  claimKey: z.string().max(2000).optional(),
+  claimKeys: z.array(z.string().max(2000)).max(10).optional(),
 }).refine((v) => !!(v.qrToken || v.inviteToken), { message: 'Falta el código de la mesa.' });
 
 // Un comensal ya en la sesión suma a otra persona (mismo dispositivo, p. ej.).
 const addParticipant = z.object({
-  displayName: z.string().trim().min(1).max(60),
-  nickname: z.string().trim().max(60).optional(),
+  displayName: personName,
   seatNo: z.coerce.number().int().min(1).max(50).optional(),
 });
 
@@ -71,5 +83,5 @@ const setOrderMode = z.object({
 
 module.exports = {
   createTable, updateTable, openSession, assignWaiter, closeSession, moveSession,
-  startSessionPublic, addParticipant, setOrderMode,
+  startSessionPublic, addParticipant, setOrderMode, renameSelf,
 };

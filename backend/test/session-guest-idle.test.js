@@ -45,7 +45,7 @@ async function newGuest(name = 'Laura') {
   const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, `Z${n}`]);
   const qr = await tablesRepo.createQrToken(T, ctx.branchId, t.insertId);
   const started = await tablesSvc.startSession(qr, { displayName: name }, {});
-  return { qr, token: started.token, scope: verifyTableSessionToken(started.token) };
+  return { qr, token: started.token, claimKey: started.claimKey, scope: verifyTableSessionToken(started.token) };
 }
 // El mismo pase, pero emitido hace `min` minutos.
 function agedToken(token, min) {
@@ -112,7 +112,8 @@ test('los minutos se configuran por sucursal', async () => {
 test('volviendo a escanear ("sí, soy yo") sigue pidiendo con un pase nuevo', async () => {
   const g = await newGuest('Pepa');
   assert.equal((await call('POST', '/api/session/orders', agedToken(g.token, 50), {})).status, 409);
-  const again = await tablesSvc.startSession(g.qr, { displayName: 'Pepa', claim: true }, {});
+  // Mismo celular: presenta la llave de "soy yo" que guardó al entrar (5.15).
+  const again = await tablesSvc.startSession(g.qr, { displayName: 'Pepa', claim: true, claimKey: g.claimKey }, {});
   assert.equal(verifyTableSessionToken(again.token).participantId, g.scope.participantId, 'la misma persona');
   assert.equal((await call('POST', '/api/session/orders', again.token, {})).status, 201);
 });
