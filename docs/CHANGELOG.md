@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Fase 0 de pedidos de mesa: pruebas de diagnóstico (rama `feat/ola1-ux`; sin publicar, sólo pruebas)
+- Autorizado por el dueño: sólo pruebas, sin tocar código de producción. Análisis previo en `docs/analisis-mejoras-pedidos-mesa.md` (10 rondas).
+- `backend/test/mesa-carrera-envio.test.js` (T 998430): 2 controles (pasan) y 3 pruebas de la carrera agregar/sacar vs. enviar, marcadas `todo` porque hoy FALLAN (reproducidas sin azar): (1) el comensal agrega mientras el mozo manda todo → el producto queda en un pedido ya en cocina SIN línea de cocina, sin descontar stock, y "mi parte" lo cobra (1500 vs 1000 en cocina); (1b) el comensal saca un producto mientras se manda → se borra de un pedido ya en cocina, cocina pierde la línea sin aviso y el stock queda descontado; (2) el envío ya empezó y el comensal agrega → el producto queda "en cola" sin línea en cocina y FUERA del total (se regala). El escenario 2 necesita 2 conexiones (se salta con DB_CONNECTION_LIMIT=1).
+- `backend/test/mesa-acceso-qr-suplantacion.test.js` (T 998440): 5 "RIESGO CONFIRMADO" (pasan = el riesgo existe hoy) y 4 controles: con la foto del QR se entra a la mesa ocupada sin aprobación, se llama al mozo, se manda a cocina el pedido a medio armar de otro y se saca a otro comensal (pierde el acceso); con el nombre de otro + "soy yo" (`claim`) se recibe su pase y se le carga y manda su pedido; "Persona 1" se adivina. Controles: el QR no sirve para otra mesa, el QR rotado deja de servir, sin "soy yo" da NAME_TAKEN, el nombre no sirve en otra mesa.
+
 ## 2026-12-10 — Buscador del comensal busca también en la descripción (rama `feat/ola1-ux`; publicado 2026-12-10)
 - Pedido del dueño (5.12): "nueces" encuentra la torta que lo tiene en la descripción. Sin importar mayúsculas ni tildes ("cafe" → "Café"). `order-panel.ts visibleCats()`.
 - 5.12 variantes tapando la descripción: HECHO que no ocurre: `toggle()` nunca se llama desde la plantilla, así que los chips de variantes en la tarjeta no se muestran; un producto con tamaños muestra "Elegir" (abre la ficha). Verificado con captura en letra grande. Sin cambio.
