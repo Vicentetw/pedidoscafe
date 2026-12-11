@@ -1,6 +1,7 @@
 const repo = require('./tables.repository');
 const branchRepo = require('../platform/branches.repository');
 const settingsRepo = require('../platform/settings.repository');
+const pool = require('../../db');
 const { assertTransition, canTransition, TERMINAL } = require('./tableSession.stateMachine');
 const housekeeping = require('./tables.housekeeping');
 const { logger } = require('../../logger');
@@ -202,10 +203,50 @@ async function assignWaiter(tenantId, sessionId, waiterUserId, req) {
   const s = await repo.findSessionById(tenantId, sessionId);
   if (!s) throw new NotFoundError('Esa sesión no existe.');
   if (TERMINAL.has(s.status)) throw new ConflictError('Esa sesión ya está cerrada.');
+  // El mozo tiene que ser un usuario activo de ESTA empresa (antes no se validaba).
+  if (waiterUserId != null) {
+    const [[u]] = await pool.query(`SELECT id FROM app_users WHERE id = :id AND tenant_id = :tenantId AND status = 'active'`, { id: waiterUserId, tenantId });
+    if (!u) throw new ValidationError('Ese mozo no existe en tu empresa.');
+  }
   await repo.assignWaiter(tenantId, sessionId, waiterUserId);
   await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'assign_waiter', before: { waiter_user_id: s.waiter_user_id }, after: { waiter_user_id: waiterUserId } });
   publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, waiterUserId } });
   return staffSessionView(tenantId, sessionId);
+}
+
+// «Tomo yo» (2026-12-11): el que atiende se pone como mozo de la mesa. Si ya
+// tiene otro mozo, sólo si el local permite que los mozos se pasen mesas
+// (tables.waiters_can_reassign); si no, lo cambia el encargado.
+async function claimSession(tenantId, sessionId, req) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Esa sesión no existe.');
+  if (TERMINAL.has(s.status)) throw new ConflictError('Esa sesión ya está cerrada.');
+  const me = actorOf(req);
+  if (!me) throw new ValidationError('No se pudo identificar tu usuario.');
+  if (s.waiter_user_id && s.waiter_user_id !== me) {
+    const canReassign = (await settingsRepo.get(tenantId, 'tables.waiters_can_reassign', s.branch_id)) === true
+      || req?.appUser?.isSuperadmin || req?.appUser?.permissions?.has('tables:assign_waiter');
+    if (!canReassign) throw new ConflictError('Esa mesa ya tiene mozo. Pedile al encargado que la cambie.', { code: 'WAITER_TAKEN' });
+    return assignWaiter(tenantId, sessionId, me, req);
+  }
+  // Mesa sin mozo: atómico (si dos tocan «Tomo yo» a la vez, gana uno solo).
+  if (!s.waiter_user_id) {
+    const took = await repo.claimWaiterIfEmpty(tenantId, sessionId, me);
+    if (!took) throw new ConflictError('Otro mozo la tomó recién.', { code: 'WAITER_TAKEN' });
+    await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'assign_waiter', before: { waiter_user_id: null }, after: { waiter_user_id: me } });
+    publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, waiterUserId: me } });
+  }
+  return staffSessionView(tenantId, sessionId);
+}
+
+// Personal de la empresa para elegir mozo (filtro y "Cambiar mozo").
+async function listStaff(tenantId) {
+  const [rows] = await pool.query(
+    `SELECT id, COALESCE(NULLIF(display_name, ''), CONCAT('Usuario ', id)) AS name
+       FROM app_users WHERE tenant_id = :tenantId AND status = 'active' ORDER BY name`,
+    { tenantId }
+  );
+  return rows;
 }
 
 async function closeSession(tenantId, sessionId, req) {
@@ -800,6 +841,7 @@ async function ackBillRequest(tenantId, sessionId, req) {
 }
 
 module.exports = {
+  claimSession, listStaff,
   renameSelf, staffRemoveParticipant, reportUnknownGuest,
   requestBill, cancelBillRequest, ackBillRequest,
   callWaiter, clearWaiterCall,

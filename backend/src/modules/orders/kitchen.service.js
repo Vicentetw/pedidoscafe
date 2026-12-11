@@ -168,6 +168,24 @@ const canDeliverAny = (req) => {
   const u = req?.appUser;
   return !!u && (u.isSuperadmin || u.permissions?.has('kitchen:advance_ticket') || u.permissions?.has('orders:cancel'));
 };
+const LATE_MINUTES = 3;
+// Mostrador (2026-12-11): marcar entregado un pedido de mostrador LISTO. Quién
+// puede lo decide la ruta (setting kitchen.counter_deliver_staff).
+async function deliverCounterTicket(tenantId, ticketId, req, actorId) {
+  const t = await kitchenRepo.findTicket(tenantId, ticketId);
+  if (!t) throw new NotFoundError('Ese ticket no existe.');
+  const order = await orderRepo.findOrder(tenantId, t.order_id);
+  if (!order || order.session_id) throw new ConflictError('Ese pedido es de una mesa.', { code: 'NOT_COUNTER_ORDER' });
+  if (t.status !== 'READY' && t.status !== 'DELIVERED') {
+    throw new ConflictError('Cocina todavía no lo marcó como listo.', { code: 'TICKET_NOT_READY' });
+  }
+  const out = await advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED' });
+  if (!out.unchanged) {
+    await writeAudit({ req, tenantId, branchId: t.branch_id, entityType: 'kitchen_ticket', entityId: ticketId, action: 'deliver', after: { orderId: t.order_id, by: 'counter_list' } });
+  }
+  return out;
+}
+
 async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
   const t = await kitchenRepo.findTicket(tenantId, ticketId);
   if (!t) throw new NotFoundError('Ese ticket no existe.');
@@ -180,8 +198,12 @@ async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
     throw new ConflictError('Cocina todavía no lo marcó como listo.', { code: 'TICKET_NOT_READY' });
   }
   const [[s]] = await pool.query('SELECT waiter_user_id FROM table_sessions WHERE tenant_id = :tenantId AND id = :id', { tenantId, id: order.session_id });
-  if (s?.waiter_user_id && Number(s.waiter_user_id) !== Number(actorId) && !canDeliverAny(req)) {
-    throw new ConflictError('Esa mesa la atiende otro mozo.', { code: 'OTHER_WAITER' });
+  // Pasados LATE_MINUTES de listo (el aviso ya le sonó a todos), cualquier mozo
+  // lo puede llevar y marcar (decisión del dueño 2026-12-11). Queda auditado quién.
+  const [[age]] = await pool.query('SELECT TIMESTAMPDIFF(MINUTE, COALESCE(ready_at, created_at), CURRENT_TIMESTAMP) AS m FROM kitchen_tickets WHERE tenant_id = :tenantId AND id = :id', { tenantId, id: ticketId });
+  const late = Number(age?.m ?? 0) >= LATE_MINUTES;
+  if (s?.waiter_user_id && Number(s.waiter_user_id) !== Number(actorId) && !canDeliverAny(req) && !late) {
+    throw new ConflictError('Esa mesa la atiende otro mozo. Si en 3 minutos no lo lleva, lo podés llevar vos.', { code: 'OTHER_WAITER' });
   }
   const out = await advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED' });
   if (!out.unchanged) {
@@ -191,7 +213,7 @@ async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
 }
 
 module.exports = {
-  deliverReadyTicket,
+  deliverReadyTicket, deliverCounterTicket,
   listStations, createStation, deleteStation,
   listRouting, setRouting, deleteRouting,
   board, advanceTicket,

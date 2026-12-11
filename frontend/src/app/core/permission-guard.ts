@@ -13,7 +13,15 @@ export const permissionGuard: CanActivateFn = async (route) => {
   await currentUser.load();
 
   const required = route.data?.['permission'] as string | undefined;
+  const anyOf = route.data?.['anyPermission'] as string[] | undefined;
   const superadminOnly = route.data?.['superadminOnly'] as boolean | undefined;
+  if (anyOf?.length) {
+    const ok = () => currentUser.profile()?.isSuperadmin === true || anyOf.some((x) => currentUser.hasPermission(x));
+    if (ok()) return true;
+    await currentUser.reload();
+    if (ok()) return true;
+    return router.createUrlTree(['/acceso-denegado'], { queryParams: { required: anyOf[0] } });
+  }
   if (!required && !superadminOnly) return true;
 
   if (superadminOnly) {

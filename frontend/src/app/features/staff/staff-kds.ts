@@ -61,7 +61,7 @@ interface Ticket {
           </ul>
           <div class="tf">
             <span class="badge" [class]="statusBadge(t.status)">{{ statusLabel(t.status) }}</span>
-            @if (t.status !== 'DELIVERED') {
+            @if (t.status !== 'DELIVERED' && canAdvance()) {
               <button class="primary next" [disabled]="busy().has(t.id)" (click)="advance(t)">{{ busy().has(t.id) ? '…' : nextLabel(t.status) }}</button>
             }
           </div>
@@ -171,6 +171,8 @@ export class StaffKds implements OnInit, OnDestroy {
   statusBadge(s: string) { return 'badge ' + (({ QUEUED: 'badge-info', PREPARING: 'badge-warning', READY: 'badge-success' } as Record<string, string>)[s] ?? ''); }
   priorityLabel(p: string) { return ({ URGENT: 'Urgente', VIP: 'VIP', LATE: 'Atrasado' } as Record<string, string>)[p] ?? p; }
 
+  // Sólo quien puede avanzar tickets ve los botones (el mozo ve Cocina pero no avanza: entrega desde «Para entregar»).
+  canAdvance() { return this.currentUser.hasPermission('kitchen:advance_ticket'); }
   nextLabel(s: string) { return { QUEUED: 'Empezar', PREPARING: 'Marcar listo', READY: 'Entregar' }[s] ?? 'Avanzar'; }
 
   // Un toque = un paso: el botón queda bloqueado hasta que responde el

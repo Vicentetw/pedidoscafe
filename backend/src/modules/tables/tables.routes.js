@@ -15,6 +15,8 @@ const openSess = requirePermission('tables:open_session');
 // -------- mesas
 router.get('/', view, asyncHandler(async (req, res) =>
   res.json({ data: await svc.listTables(req.tenantId, req.query.branchId ? +req.query.branchId : null) })));
+// Personal activo de la empresa (para elegir mozo y filtrar «Para entregar»).
+router.get('/staff', view, asyncHandler(async (req, res) => res.json({ data: await svc.listStaff(req.tenantId) })));
 router.get('/:id', view, asyncHandler(async (req, res) => res.json(await svc.getTable(req.tenantId, +req.params.id))));
 router.post('/', manage, asyncHandler(async (req, res) =>
   res.status(201).json(await svc.createTable(req.tenantId, s.createTable.parse(req.body), req))));
@@ -36,7 +38,23 @@ router.post('/sessions', openSess, asyncHandler(async (req, res) => {
   const input = s.openSession.parse(req.body);
   res.status(201).json(await svc.openSessionFromSalon(req.tenantId, input, req));
 }));
-router.put('/sessions/:id/waiter', requirePermission('tables:assign_waiter'), asyncHandler(async (req, res) => {
+// «Tomo yo»: el que atiende se pone como mozo de la mesa.
+router.post('/sessions/:id/claim', openSess, asyncHandler(async (req, res) =>
+  res.json(await svc.claimSession(req.tenantId, +req.params.id, req))));
+// Cambiar mozo: encargado/dueño (tables:assign_waiter); los mozos también si el
+// local lo habilitó (tables.waiters_can_reassign).
+const canAssignWaiter = asyncHandler(async (req, res, next) => {
+  const u = req.appUser;
+  if (!u) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  if (u.isSuperadmin || u.permissions.has('tables:assign_waiter')) return next();
+  if (u.permissions.has('tables:open_session')) {
+    // El setting se lee en la sucursal de LA MESA (no la del usuario).
+    const ses = await require('./tables.repository').findSessionById(req.tenantId, +req.params.id);
+    if (ses && (await require('../platform/settings.repository').get(req.tenantId, 'tables.waiters_can_reassign', ses.branch_id)) === true) return next();
+  }
+  return res.status(403).json({ error: 'Te falta el permiso "tables:assign_waiter".', code: 'FORBIDDEN', details: { permission: 'tables:assign_waiter' } });
+});
+router.put('/sessions/:id/waiter', canAssignWaiter, asyncHandler(async (req, res) => {
   const { waiterUserId } = s.assignWaiter.parse(req.body);
   res.json(await svc.assignWaiter(req.tenantId, +req.params.id, waiterUserId, req));
 }));

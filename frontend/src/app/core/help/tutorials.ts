@@ -81,6 +81,18 @@ export const TUTORIALS: Record<string, Tutorial> = {
     ],
     tip: 'El buscador encuentra el producto en todo el menú mientras escribís, sin importar la categoría ni las tildes ("cafe" encuentra "Café"). Al lado del nombre te dice en qué categoría está.',
   },
+  'staff-entregar': {
+    title: '¿Cómo funciona «Para entregar»?',
+    steps: [
+      'Acá está todo lo que la cocina o la barra marcó <strong>listo</strong> y todavía no se llevó: de las mesas y del mostrador. Lo más viejo arriba: verde (recién), amarillo (más de 3 min) y rojo (más de 7 min).',
+      'Cada fila dice la mesa, qué es, de qué estación salió y qué <strong>mozo</strong> la atiende. Si dice <strong>Sin mozo</strong> en rojo, nadie la tiene asignada.',
+      'Cuando lo llevás, tocá <strong>👍 Ya lo llevo</strong>: sale de la lista para todos. Si la mesa es de otro mozo, podés llevarlo vos pasados 3 minutos de listo. Si la mesa no tiene mozo, tocá <strong>Tomo yo</strong> y queda a tu nombre.',
+      'Lo de <strong>mostrador</strong> lo pueden marcar entregado los mozos, la caja y la cocina (el local puede limitarlo a cocina y encargado).',
+      'Arriba elegís qué ver: <strong>Todo</strong>, <strong>Mesas</strong>, <strong>Mostrador</strong>, <strong>Mías</strong> o <strong>un mozo</strong> en particular.',
+      'El aviso con sonido le llega primero al mozo de la mesa; si en 3 minutos nadie lo llevó, le suena a todos. Si tocás <strong>Después</strong>, el pedido igual sigue acá: no se pierde.',
+      'El encargado y el dueño pueden <strong>Cambiar mozo</strong> de una mesa. (El local puede permitir que los mozos también se pasen mesas.)',
+    ],
+  },
   'admin-mesas': {
     title: '¿Cómo se configuran las mesas?',
     steps: [

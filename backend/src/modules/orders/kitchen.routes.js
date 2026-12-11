@@ -38,6 +38,33 @@ router.delete('/routing/:id', setup, asyncHandler(async (req, res) => {
   res.status(204).end();
 }));
 
+// «Para entregar»: lo listo y no entregado (mesas y mostrador), con el mozo a
+// cargo. Lo ve quien atiende el salón, la cocina o la administración.
+router.get('/to-deliver', (req, res, next) => {
+  const u = req.appUser;
+  if (!u) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  if (u.isSuperadmin || ['kitchen:view', 'tables:view', 'orders:view'].some((p) => u.permissions.has(p))) return next();
+  return res.status(403).json({ error: 'Te falta el permiso "tables:view".', code: 'FORBIDDEN', details: { permission: 'tables:view' } });
+}, asyncHandler(async (req, res) => {
+  const branchId = req.query.branchId ? +req.query.branchId : (req.appUser?.defaultBranchId ?? null);
+  if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
+  res.json({ data: await require('./kitchen.repository').listToDeliver(req.tenantId, branchId) });
+}));
+
+// Mostrador: por defecto lo marcan entregado mozos, caja y cocina; si el local
+// pone kitchen.counter_deliver_staff = false, sólo quien avanza tickets.
+router.post('/tickets/:id/deliver-counter', asyncHandler(async (req, res, next) => {
+  const u = req.appUser;
+  if (!u) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  const open = (await require('../platform/settings.repository').get(req.tenantId, 'kitchen.counter_deliver_staff', u.defaultBranchId ?? null)) !== false;
+  const allowed = u.isSuperadmin || u.permissions.has('kitchen:advance_ticket')
+    || (open && ['orders:amend', 'payments:charge', 'kitchen:view', 'tables:view'].some((p) => u.permissions.has(p)));
+  if (!allowed) return res.status(403).json({ error: 'Te falta el permiso "kitchen:advance_ticket".', code: 'FORBIDDEN', details: { permission: 'kitchen:advance_ticket' } });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Ese ticket no existe.', code: 'NOT_FOUND' });
+  res.json(await svc.deliverCounterTicket(req.tenantId, id, req, u.id ?? null));
+}));
+
 router.get('/tickets', requirePermission('kitchen:view'), asyncHandler(async (req, res) => {
   const branchId = req.query.branchId ? +req.query.branchId : null;
   if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });

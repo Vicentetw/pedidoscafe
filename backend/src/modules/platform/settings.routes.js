@@ -40,6 +40,8 @@ const KEYS = {
   'tables.close_when_paid': z.boolean(),                  // true = se cierra apenas queda paga; default false (sigue abierta)
   'tables.guest_remove_only_without_orders': z.boolean(), // el comensal sólo saca a quien no pidió (default true; 5.14)
   'orders.guest_send_scope': z.enum(['own', 'table']),     // "Ya pedimos todo": sólo lo propio (default 'own') o toda la mesa
+  'kitchen.counter_deliver_staff': z.boolean(),            // mostrador: mozos/caja/cocina marcan entregado (default true)
+  'tables.waiters_can_reassign': z.boolean(),              // los mozos pueden pasarse mesas (default false: sólo encargado/dueño)
   'tables.join_notice': z.boolean(),                       // aviso «Se sumó X» a la mesa (default true; 5.14)
   'tables.claim_same_device': z.boolean(),                // "soy yo" sólo desde el mismo celular (default true; 5.15)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)

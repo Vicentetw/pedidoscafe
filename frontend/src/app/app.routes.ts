@@ -53,6 +53,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/staff/staff-tables').then((m) => m.StaffTables),
       },
       {
+        // «🍽️ Para entregar» (2026-12-11): lo listo y no entregado, con el mozo a cargo.
+        path: 'entregar',
+        canActivate: [permissionGuard],
+        data: { anyPermission: ['tables:view', 'kitchen:view', 'orders:view'] },
+        loadComponent: () => import('./features/staff/to-deliver').then((m) => m.ToDeliver),
+      },
+      {
         path: 'mostrador',
         canActivate: [permissionGuard],
         data: { permission: 'orders:create' },

@@ -1,3 +1,4 @@
+import { parseServerDate } from '../labels';
 import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet, ActivatedRoute, Router, NavigationStart, NavigationEnd } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -122,9 +123,11 @@ interface NavItem {
           <h3>Mesa {{ r.tableCode }}: listo para llevar</h3>
           @if (r.station) { <p class="muted">Lo preparó {{ r.station }}.</p> }
           @if (readies().length > 1) { <p class="muted">Hay {{ readies().length - 1 }} más esperando.</p> }
+          @if (readyError()) { <p class="err" role="alert">{{ readyError() }}</p> }
           <div class="modal-actions">
             <button class="primary" (click)="carryReady(r.ticketId)">👍 Ya lo llevo</button>
             <button (click)="postponeReady(r)">Después</button>
+            <button (click)="openDeliverList(r)">Ver lista</button>
           </div>
         </div>
       </div>
@@ -336,6 +339,7 @@ export class Shell implements OnDestroy {
 
   private readonly staffNav: NavItem[] = [
     { label: 'Mesas', link: '/staff/mesas', permission: 'tables:view' },
+    { label: '🍽️ Para entregar', link: '/staff/entregar', anyPermission: ['tables:view', 'kitchen:view', 'orders:view'] },
     { label: 'Mostrador', link: '/staff/mostrador', permission: 'orders:create' },
     { label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view' },
     // Sólo aparece si la empresa habilitó "el mozo puede cobrar"
@@ -347,6 +351,7 @@ export class Shell implements OnDestroy {
     { label: 'Inicio', link: '/admin/inicio' },
     // Pantallas de trabajo del día (las mismas que usan mozo y cocina).
     { label: 'Salón (mozo)', link: '/staff/mesas', permission: 'tables:view', section: 'Trabajo' },
+    { label: '🍽️ Para entregar', link: '/staff/entregar', anyPermission: ['tables:view', 'kitchen:view', 'orders:view'], section: 'Trabajo' },
     { label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view', section: 'Trabajo' },
     { label: 'Mostrador', link: '/staff/mostrador', permission: 'orders:create', section: 'Trabajo' },
     { label: 'Menú', link: '/admin/menu', permission: 'catalog:view', section: 'Administración' },
@@ -441,15 +446,18 @@ export class Shell implements OnDestroy {
         this.dismissReady(e.data?.ticketId);
       }
     });
+    this.lateTimer = setInterval(() => this.checkLateReady(), 60_000);
     // El sonido sólo puede sonar después de un primer toque en la página.
     document.addEventListener('pointerdown', () => this.alerts.armSound(), { once: true });
   }
 
   // No se corta la vigilancia al salir del shell: el servicio es global y
   // pasar de /admin a /staff (otro shell) no debe perder pedidos.
-  ngOnDestroy() {}
+  ngOnDestroy() { if (this.lateTimer) clearInterval(this.lateTimer); for (const t of this.later.values()) clearTimeout(t); }
+  private lateTimer: ReturnType<typeof setInterval> | null = null;
 
   dismissNewOrders() { this.alerts.dismiss(); }
+  readonly readyError = signal('');
   dismissReady(ticketId: number) { this.forget(`r:${ticketId}`); this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
   // "Después": el aviso se esconde y vuelve en 90 s si nadie lo resolvió
   // (un plato listo no se puede olvidar: se enfría).
@@ -481,14 +489,51 @@ export class Shell implements OnDestroy {
   // "Entregar"). Si falla, el aviso igual se cierra y el ticket queda en
   // "Listo" en Cocina, como antes.
   carryReady(ticketId: number) {
+    const r = this.readies().find((x) => x.ticketId === ticketId);
+    this.readyError.set('');
     this.dismissReady(ticketId);
     if (!this.currentUser.hasPermission('orders:amend')) return;
-    this.api.post(`/api/kitchen/tickets/${ticketId}/deliver`, {}).subscribe({ error: () => { /* queda en Listo en Cocina */ } });
+    this.api.post(`/api/kitchen/tickets/${ticketId}/deliver`, {}).subscribe({
+      // Si el servidor no lo acepta, el aviso vuelve con el motivo (no se pierde en silencio).
+      error: (e) => {
+        if (r) this.readies.update((l) => (l.some((x) => x.ticketId === ticketId) ? l : [r, ...l]));
+        this.readyError.set(e?.error?.error ?? 'No se pudo marcar como entregado. Sigue en «Para entregar».');
+      },
+    });
   }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   attendCall(sessionId: number) {
     this.dismissCall(sessionId);
     this.api.post(`/api/tables/sessions/${sessionId}/waiter-call/clear`, {}).subscribe({ error: () => { /* queda marcada en Mesas */ } });
+  }
+  // «Ver lista»: cierra el aviso (sigue en la lista «Para entregar») y la abre.
+  openDeliverList(r: { ticketId: number }) {
+    this.dismissReady(r.ticketId);
+    this.router.navigateByUrl('/staff/entregar');
+  }
+  // A los 3 min de listo, si nadie lo llevó, el aviso le suena a todos los del
+  // salón (no sólo al mozo de la mesa). Se revisa cada minuto contra el servidor.
+  private readonly escalated = new Set<number>();
+  private checkLateReady() {
+    const p = this.profile();
+    if (!p || !this.currentUser.hasPermission('tables:view')) return;
+    const branchId = p.defaultBranchId;
+    if (!branchId) return;
+    this.api.get<{ data: any[] }>(`/api/kitchen/to-deliver?branchId=${branchId}`).subscribe({
+      next: (r) => {
+        const now = Date.now();
+        for (const t of r.data ?? []) {
+          if (!t.table_code || this.escalated.has(t.id)) continue;
+          const mins = (now - parseServerDate(t.ready_at || t.created_at).getTime()) / 60000;
+          if (mins < 3) continue;
+          this.escalated.add(t.id);
+          if (this.readies().some((x) => x.ticketId === t.id)) continue;
+          this.readies.update((l) => [...l, { ticketId: t.id, sessionId: t.session_id, tableCode: t.table_code, station: t.station_name ?? null }]);
+          this.alerts.ring(`Mesa ${t.table_code}: listo hace ${Math.floor(mins)} min`);
+        }
+      },
+      error: () => { /* sin red: se reintenta en el próximo minuto */ },
+    });
   }
   goToOrders() {
     this.alerts.dismiss();
