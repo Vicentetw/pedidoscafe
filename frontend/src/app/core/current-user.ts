@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth';
+import { setDisplayTimeZone } from './labels';
 
 export interface SelectedTenant { id: number; name: string; }
 
@@ -13,6 +14,7 @@ export interface CurrentUserProfile {
   tenantId: number | null;
   tenantName: string | null;
   defaultBranchId: number | null;
+  timeZone?: string;
   isSuperadmin: boolean;
   permissions: string[];
 }
@@ -70,6 +72,7 @@ export class CurrentUserService {
             .pipe(timeout(ms))
         );
         this.profile.set(profile ?? null);
+        setDisplayTimeZone((profile as any)?.timeZone);
         this.permissionSet = new Set(profile?.permissions ?? []);
         this.httpError.set(null);
         this.connecting.set(false);

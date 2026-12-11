@@ -58,19 +58,40 @@ export function label(domain: LabelDomain, code: string | null | undefined): str
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "hoy 13:02", "ayer 09:15", "05/12 13:02" o "05/12/2025 13:02". */
+// Horas (2026-12-11): la base guarda en UTC y manda 'YYYY-MM-DD HH:MM:SS' sin
+// zona. Antes se leían como hora local y todo se veía 3 h adelantado (y en
+// Cocina los minutos daban 0). Ahora se leen como UTC y se muestran en la zona
+// de la sucursal del usuario (la manda /me; si no hay, la del celular).
+let displayTz: string | undefined;
+export function setDisplayTimeZone(tz: string | null | undefined) {
+  try { if (tz) { new Intl.DateTimeFormat('es-AR', { timeZone: tz }); displayTz = tz; return; } } catch { /* zona inválida */ }
+  displayTz = undefined;
+}
+/** Fecha que viene del servidor: sin zona = UTC. */
+export function parseServerDate(value: string | Date | null | undefined): Date {
+  if (value instanceof Date) return value;
+  const s = String(value ?? '');
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) return new Date(s.replace(' ', 'T') + 'Z');
+  return new Date(s);
+}
+function partsIn(d: Date) {
+  const p = new Intl.DateTimeFormat('es-AR', { timeZone: displayTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).reduce((a, x) => { a[x.type] = x.value; return a; }, {} as Record<string, string>);
+  return { y: Number(p['year']), m: Number(p['month']), d: Number(p['day']), hm: `${p['hour']}:${p['minute']}` };
+}
+
+/** "hoy 13:02", "ayer 09:15", "05/12 13:02" o "05/12/2025 13:02" (hora de la sucursal). */
 export function fecha(value: string | Date | null | undefined): string {
   if (value == null || value === '') return '—';
-  const d = value instanceof Date ? value : new Date(value);
+  const d = parseServerDate(value);
   if (isNaN(d.getTime())) return String(value);
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const now = new Date();
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((day(now) - day(d)) / 86400000);
-  if (diff === 0) return `hoy ${hm}`;
-  if (diff === 1) return `ayer ${hm}`;
-  const dm = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
-  return d.getFullYear() === now.getFullYear() ? `${dm} ${hm}` : `${dm}/${d.getFullYear()} ${hm}`;
+  const a = partsIn(d);
+  const n = partsIn(new Date());
+  const diff = Math.round((Date.UTC(n.y, n.m - 1, n.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000);
+  if (diff === 0) return `hoy ${a.hm}`;
+  if (diff === 1) return `ayer ${a.hm}`;
+  const dm = `${pad(a.d)}/${pad(a.m)}`;
+  return a.y === n.y ? `${dm} ${a.hm}` : `${dm}/${a.y} ${a.hm}`;
 }
 
 /** {{ o.status | es:'order' }} */

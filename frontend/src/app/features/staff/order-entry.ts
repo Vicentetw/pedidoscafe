@@ -6,7 +6,7 @@ import { LiveEvents, debounced } from '../../core/live-events';
 import { CounterCharge } from './counter-charge';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe, PesosPipe } from '../../core/labels';
+import { EsPipe, PesosPipe, parseServerDate } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Pending { id: number; public_id: string; status: string; total: string; currency: string; created_at: string; }
@@ -187,7 +187,7 @@ export class OrderEntry implements OnInit, OnDestroy {
   }
   onPaid() { this.reload(); this.loadPending(); }
   ago(iso: string) {
-    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    const m = Math.max(0, Math.round((Date.now() - parseServerDate(iso).getTime()) / 60000));
     return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h`;
   }
 

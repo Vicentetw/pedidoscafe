@@ -26,4 +26,11 @@ const pool = mysql.createPool({
   charset: 'utf8mb4',
 });
 
+// Cada conexión trabaja en UTC (2026-12-11): las fechas que se guardan con
+// NOW()/CURRENT_TIMESTAMP y las que se devuelven quedan en UTC sin importar
+// cómo esté configurado el servidor MySQL. La pantalla las pasa a la hora de
+// la sucursal (frontend core/labels.ts). Si el servidor ya está en UTC (como
+// producción hoy), esto no cambia nada.
+pool.pool.on('connection', (conn) => { conn.query("SET time_zone = '+00:00'"); });
+
 module.exports = pool;

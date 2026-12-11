@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — Horas en pantalla en la zona de la sucursal (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Reportado por el dueño: Caja mostraba la actividad 3 h adelantada. Causa (HECHO): la base guarda en UTC y manda 'YYYY-MM-DD HH:MM:SS' sin zona; la pantalla lo leía como hora local. Afectaba todas las fechas con `| fecha` (Caja, Pagos, Stock, Clientes, Fiscal) y los minutos transcurridos (Cocina siempre marcaba 0 min y nunca se ponía en rojo; mesas abiertas; «hace X min»).
+- Arreglo sólo de pantalla: `labels.ts parseServerDate` lee esas fechas como UTC y `fecha` las muestra en la zona de la sucursal del usuario (`/api/platform/users/me` suma `timeZone`: la de su sucursal o la primera de la empresa; sin zona válida, la del equipo). Sirve para locales en otros países (cada sucursal tiene su `timezone`).
+- Pruebas: `zona-horaria-me.test.js` (2); conversión verificada con script (UTC 18:38 → AR 15:38, Madrid 19:38).
+
+- Revisado por el auditor (sin críticos ni altos). Para no depender de la configuración del servidor MySQL, cada conexión del pool hace `SET time_zone = '+00:00'` (`backend/src/db.js`; con producción ya en UTC no cambia nada). El superadmin recarga su perfil al elegir empresa (zona de esa empresa).
 ## 2026-12-11 — Envío individual por defecto y estado de la mesa (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Pedido del dueño: por defecto «Ya pedimos todo» manda sólo lo de quien lo toca (botón «✅ Confirmar y enviar mi pedido»); lo de toda la mesa lo cierra el mozo con su botón. Setting `orders.guest_send_scope` ('own' por defecto | 'table' = como antes, manda lo de todos).
 - En modo grupal, si alguien todavía está eligiendo, en vez del aviso del navegador aparece «Todavía están eligiendo: Marta. ¿Qué hacemos?» con «Mandar lo que ya está», «Esperar» y «Que lo cierre el mozo» (llama al mozo). Si algún pedido no salió, se muestra a quién.

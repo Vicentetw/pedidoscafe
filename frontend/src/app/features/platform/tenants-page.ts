@@ -109,6 +109,7 @@ export class TenantsPage implements OnInit {
 
   operate(t: Tenant) {
     this.currentUser.setSelectedTenant({ id: t.id, name: t.name });
+    this.currentUser.reload(); // zona horaria y datos de esa empresa
     this.router.navigateByUrl('/admin/inicio');
   }
   clear() {

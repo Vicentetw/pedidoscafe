@@ -258,7 +258,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 
 ## 6. Base de datos
 
-MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Son 17 migraciones y unas 70 tablas; el detalle está en `DATABASE_SCHEMA.md`.
+MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Cada conexión fija `time_zone = '+00:00'` (db.js). La pantalla lee esas fechas como UTC (`labels.ts parseServerDate`) y las muestra en la zona que manda `/api/platform/users/me` (`timeZone`, la de la sucursal del usuario). Son 17 migraciones y unas 70 tablas; el detalle está en `DATABASE_SCHEMA.md`.
 
 | Migración | Tablas |
 |---|---|

@@ -27,8 +27,21 @@ async function getMe(req) {
     const [[t]] = await pool.query(`SELECT slug FROM tenants WHERE id = :id`, { id: resolveTenantId(req) });
     tenantSlug = t ? t.slug : null;
   }
+  // Zona horaria para mostrar horas: la de su sucursal (o la primera de la
+  // empresa). La base guarda en UTC; la pantalla convierte (2026-12-11).
+  let timeZone = 'America/Argentina/Buenos_Aires';
+  const tz = req.appUser.tenantId ?? resolveTenantId(req);
+  if (tz) {
+    const [[b]] = await pool.query(
+      `SELECT timezone FROM branches WHERE tenant_id = :tid AND deleted_at IS NULL
+        ORDER BY (id = :bid) DESC, id LIMIT 1`,
+      { tid: tz, bid: req.appUser.defaultBranchId ?? 0 }
+    );
+    if (b?.timezone) timeZone = b.timezone;
+  }
   return {
     id: req.appUser.id,
+    timeZone,
     email: req.appUser.email,
     displayName: req.appUser.displayName,
     tenantId: req.appUser.tenantId,

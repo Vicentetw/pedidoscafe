@@ -7,7 +7,7 @@ import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { EsPipe } from '../../core/labels';
+import { EsPipe, parseServerDate } from '../../core/labels';
 
 interface Branch { id: number; code: string; name: string; }
 interface Table {
@@ -185,7 +185,7 @@ export class TablesPage implements OnInit, OnDestroy {
       error: (e) => this.fail(e, 'No se pudo reactivar la mesa.'),
     });
   }
-  openMinutes(s: OpenSession) { return Math.floor((Date.now() - new Date(s.opened_at).getTime()) / 60000); }
+  openMinutes(s: OpenSession) { return Math.floor((Date.now() - parseServerDate(s.opened_at).getTime()) / 60000); }
 
   nc = ''; nn = ''; ns: number | null = null;
 

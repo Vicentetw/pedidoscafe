@@ -1,3 +1,4 @@
+import { parseServerDate } from '../../core/labels';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -214,7 +215,7 @@ export class StaffTables implements OnInit, OnDestroy {
       error: (e) => this.fail(e, 'No se pudo marcar el llamado como atendido.'),
     });
   }
-  openMinutes(s: OpenSession) { return Math.floor((Date.now() - new Date(s.opened_at).getTime()) / 60000); }
+  openMinutes(s: OpenSession) { return Math.floor((Date.now() - parseServerDate(s.opened_at).getTime()) / 60000); }
 
   private poll?: ReturnType<typeof setInterval>;
   // En vivo: cualquier cambio de mesas, pedidos o pagos refresca la lista

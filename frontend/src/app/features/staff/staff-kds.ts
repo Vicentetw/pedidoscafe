@@ -1,3 +1,4 @@
+import { parseServerDate } from '../../core/labels';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
@@ -163,7 +164,7 @@ export class StaffKds implements OnInit, OnDestroy {
     if (t.table_code) return `Mesa ${t.table_code}`;
     return ({ COUNTER: 'Mostrador', TAKEAWAY: 'Para llevar', DELIVERY: 'Delivery' } as Record<string, string>)[t.channel] ?? 'Mostrador';
   }
-  private minutes(t: Ticket) { return t.created_at ? Math.max(0, Math.floor((this.now() - new Date(t.created_at).getTime()) / 60000)) : null; }
+  private minutes(t: Ticket) { return t.created_at ? Math.max(0, Math.floor((this.now() - parseServerDate(t.created_at).getTime()) / 60000)) : null; }
   ageLabel(t: Ticket) { const m = this.minutes(t); return m == null ? '' : m < 1 ? 'recién' : `hace ${m} min`; }
   ageClass(t: Ticket) { const m = this.minutes(t) ?? 0; return t.status === 'READY' ? '' : m >= 20 ? 'late' : m >= 10 ? 'warn' : ''; }
   statusLabel(s: string) { return ({ QUEUED: 'En cola', PREPARING: 'Preparando', READY: 'Listo para servir', DELIVERED: 'Entregado' } as Record<string, string>)[s] ?? s; }
