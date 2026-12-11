@@ -62,9 +62,20 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
         @if (submitAllMsg()) { <p class="ok small">{{ submitAllMsg() }}</p> }
       }
 
+      @if (canRemovePerson() && withoutOrders().length) {
+        <p class="muted small">En la mesa, sin pedir todavía:
+          @for (p of withoutOrders(); track p.id) {
+            <span class="nowrap">{{ p.nickname || p.display_name }} <button type="button" class="link small-link" [disabled]="removingPerson()" (click)="removePerson(p.public_id, p.nickname || p.display_name)">quitar de la mesa</button></span>
+          }
+        </p>
+      }
       @for (g of groups(); track g.participantId) {
         <div class="pgroup">
-          <h4>{{ g.name }}</h4>
+          <h4>{{ g.name }}
+            @if (canRemovePerson() && personPublicId(g.participantId); as pub) {
+              <button type="button" class="link small-link" [disabled]="removingPerson()" (click)="removePerson(pub, g.name)">quitar de la mesa</button>
+            }
+          </h4>
           @for (o of g.orders; track o.id) {
             <div class="ord">
               <div class="ord-head">
@@ -120,6 +131,8 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     }
   `,
   styles: [`
+    .small-link { font-size: .95rem; margin-left: 8px; min-height: 44px; padding: 0 8px; }
+    .nowrap { white-space: nowrap; margin-right: 8px; }
     .totals { margin: 0 0 var(--space-2); }
     .pgroup { margin-bottom: var(--space-3); }
     .pgroup h4 { margin: 0 0 6px; font-size: .95rem; }
@@ -176,6 +189,26 @@ export class SessionOrderDetail implements OnChanges, OnDestroy {
   canCancel() { return this.currentUser.hasPermission('orders:cancel'); }
   canSubmitAll() { return this.currentUser.hasPermission('orders:create'); }
   canAmend() { return this.currentUser.hasPermission('orders:amend_paid'); }
+  // Sacar a alguien de la mesa (5.14): los comensales ya no pueden con quien ya pidió.
+  canRemovePerson() { return this.currentUser.hasPermission('tables:open_session'); }
+  personPublicId(key: string) {
+    const p = this.participants().find((x) => String(x.id) === key);
+    return p && !p.left_at ? p.public_id : null;
+  }
+  // Quien entró a la mesa y no pidió nada no aparece en los grupos de pedidos.
+  withoutOrders() {
+    const withOrders = new Set(this.orders().map((o) => String(o.participant_id)));
+    return this.participants().filter((p) => !p.left_at && !withOrders.has(String(p.id)));
+  }
+  readonly removingPerson = signal(false);
+  removePerson(publicId: string, name: string) {
+    if (!confirm(`¿Sacar a ${name} de la mesa? Lo que pidió queda en la cuenta.`)) return;
+    this.removingPerson.set(true);
+    this.api.post(`/api/tables/sessions/${this.sessionId}/participants/${publicId}/remove`, {}).subscribe({
+      next: () => { this.removingPerson.set(false); this.load(); },
+      error: () => { this.removingPerson.set(false); alert('No se pudo sacar de la mesa. Probá de nuevo.'); },
+    });
+  }
   isAmendable(status: string) { return AMENDABLE.has(status); }
   hasDrafts() { return this.orders().some((o) => o.status === 'DRAFT'); }
   badgeClass(s: string) { return STATUS_BADGE[s] ?? 'badge'; }

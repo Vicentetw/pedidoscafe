@@ -200,3 +200,12 @@ test('después de atendida, pasado un minuto, se puede volver a pedir (vuelve a 
   assert.equal(r.already, false);
   assert.equal(r.billRequest.ackAt, null);
 });
+
+test('personal: sacar a alguien de la mesa exige tables:open_session (403 sólo con ver el salón)', { skip: SKIP_STAFF }, async () => {
+  const [ana, beto] = await sentados('Ana', 'Beto');
+  const [[p]] = await db.query('SELECT public_id FROM session_participants WHERE id = ?', [beto.scope.participantId]);
+  const url = `${srv.baseUrl}/api/tables/sessions/${ana.scope.sessionId}/participants/${p.public_id}/remove`;
+  assert.equal((await fetch(url, { method: 'POST', headers: H.ver })).status, 403);
+  assert.equal((await fetch(url, { method: 'POST', headers: H.mozo })).status, 200);
+  assert.equal((await fetch(url, { method: 'POST', headers: H.otra })).status, 404, 'otra empresa');
+});

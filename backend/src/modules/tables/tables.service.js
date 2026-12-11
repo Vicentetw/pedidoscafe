@@ -607,6 +607,25 @@ async function renameSelf(scope, displayName) {
 // Sacar a alguien de la mesa (agregado de más por error, se fue, etc.) —
 // cualquiera de los presentes lo puede hacer, no hay "admin" entre
 // comensales. Baja lógica: sus pedidos ya cargados quedan intactos.
+// El personal saca a alguien de la mesa (5.14): lo que el comensal ya no
+// puede hacer con quien ya pidió. Sus pedidos quedan (baja lógica). Auditado.
+async function staffRemoveParticipant(tenantId, sessionId, participantPublicId, req) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Esa sesión no existe.');
+  if (TERMINAL.has(s.status)) throw new ConflictError('Esta mesa ya se cerró.', { code: 'SESSION_CLOSED' });
+  const p = await repo.findParticipantByPublicId(tenantId, s.id, participantPublicId);
+  if (!p) throw new NotFoundError('Esa persona no está en la mesa.');
+  const removed = await repo.removeParticipant(tenantId, s.id, p.id);
+  if (removed) {
+    await repo.touchSession(tenantId, s.id);
+    await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: s.id, action: 'remove_participant', before: { participant: p.display_name } });
+    const participants = await repo.listParticipants(tenantId, s.id);
+    publish({ tenantId, branchId: s.branch_id, topic: 'session', event: 'participant_left',
+      data: { sessionId: s.public_id, participantCount: participants.filter((x) => !x.left_at).length } });
+  }
+  return { removed };
+}
+
 async function removeGuestParticipant(scope, participantPublicId) {
   const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
   if (!s) throw new NotFoundError('Tu sesión de mesa ya no existe.');
@@ -621,7 +640,16 @@ async function removeGuestParticipant(scope, participantPublicId) {
   if (p.id === scope.participantId) {
     throw new ConflictError('No podés quitarte a vos mismo de la mesa. "Quitar" es para sacar a otra persona.');
   }
-  const removed = await repo.removeParticipant(scope.tenantId, scope.sessionId, p.id);
+  // 5.14 (2026-12-11): un comensal sólo saca a quien entró por error y todavía
+  // no pidió nada. Si ya pidió (aunque sea un borrador con algo), lo resuelve
+  // el mozo. Así nadie de afuera (p. ej. con una foto del QR) saca a quien está
+  // comiendo. El local lo puede apagar (tables.guest_remove_only_without_orders).
+  if (p.left_at) return { removed: false }; // ya se había ido
+  const onlyWithout = (await settingsRepo.get(scope.tenantId, 'tables.guest_remove_only_without_orders', s.branch_id)) !== false;
+  const hasOrdersMsg = () => new ConflictError(`${p.nickname || p.display_name} ya pidió algo. Si hay que sacar a esa persona de la mesa, pedile al mozo.`, { code: 'HAS_ORDERS' });
+  if (onlyWithout && await repo.participantHasOrders(scope.tenantId, scope.sessionId, p.id)) throw hasOrdersMsg();
+  const removed = await repo.removeParticipant(scope.tenantId, scope.sessionId, p.id, undefined, { onlyWithoutOrders: onlyWithout });
+  if (!removed && onlyWithout && await repo.participantHasOrders(scope.tenantId, scope.sessionId, p.id)) throw hasOrdersMsg();
   if (removed) {
     await repo.touchSession(scope.tenantId, scope.sessionId);
     const participants = await repo.listParticipants(scope.tenantId, scope.sessionId);
@@ -737,7 +765,7 @@ async function ackBillRequest(tenantId, sessionId, req) {
 }
 
 module.exports = {
-  renameSelf,
+  renameSelf, staffRemoveParticipant,
   requestBill, cancelBillRequest, ackBillRequest,
   callWaiter, clearWaiterCall,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,

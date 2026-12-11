@@ -93,7 +93,8 @@ test('RIESGO CONFIRMADO (QR fotografiado): el de afuera puede llamar al mozo y m
   assert.equal(await estado(pedidoAna), 'QUEUED', 'el pedido a medio armar de Ana se fue a cocina (y se le cobra)');
 });
 
-test('RIESGO CONFIRMADO (QR fotografiado): el de afuera puede sacar a Ana de la mesa y Ana pierde el acceso', async () => {
+// Desde 2026-12-11 sólo se puede sacar a quien todavía no pidió (ver pruebas de abajo).
+test('RIESGO QUE QUEDA (QR fotografiado): el de afuera puede sacar a quien todavía NO pidió nada', async () => {
   const qr = await newTable();
   const ana = await entrar(qr, { displayName: 'Ana' });
   const intruso = await entrar(qr, { displayName: 'Desconocido' });
@@ -270,4 +271,62 @@ test('cambiarse el nombre con la mesa cerrada: 409', async () => {
   const [[s]] = await db.query('SELECT id FROM table_sessions WHERE public_id = ?', [ana.sessionPublicId]);
   await tablesSvc.closeSession(T, s.id, {});
   assert.equal((await api(ana.token, 'PATCH', '/api/session/me', { displayName: 'Anita' })).status, 409);
+});
+
+// ------------------------------------------------------------ quitar sólo a quien no pidió (5.14, paso 2)
+test('quitar: a quien entró y todavía no pidió nada, sí; a quien ya pidió, no (lo resuelve el mozo)', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  const caro = await entrar(qr, { displayName: 'Caro' });
+  await borradorCon1Cafe(beto.token); // Beto ya está pidiendo
+  const r = await api(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`);
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).code, 'HAS_ORDERS');
+  assert.equal((await api(beto.token, 'GET', '/api/session')).status, 200, 'Beto sigue en la mesa');
+  assert.equal((await api(ana.token, 'DELETE', `/api/session/participants/${caro.participantPublicId}`)).status, 200, 'a Caro (sin pedidos) sí');
+});
+
+test('quitar: un borrador vacío no cuenta como pedido', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  await api(beto.token, 'POST', '/api/session/orders', {}); // abrió el pedido pero no eligió nada
+  assert.equal((await api(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`)).status, 200);
+});
+
+test('quitar: si el local apaga la regla, se puede sacar a cualquiera como antes', async () => {
+  await settingsRepo.set(T, 'tables.guest_remove_only_without_orders', false, { branchId: ctx.branchId });
+  try {
+    const qr = await newTable();
+    const ana = await entrar(qr, { displayName: 'Ana' });
+    const beto = await entrar(qr, { displayName: 'Beto' });
+    await borradorCon1Cafe(beto.token);
+    assert.equal((await api(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`)).status, 200);
+  } finally {
+    await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'tables.guest_remove_only_without_orders'", [T]);
+  }
+});
+
+test('el personal sí puede sacar a quien ya pidió; sus pedidos quedan y queda auditado', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  const pedidoBeto = await borradorCon1Cafe(beto.token);
+  const [[s]] = await db.query('SELECT id FROM table_sessions WHERE public_id = ?', [ana.sessionPublicId]);
+  const r = await tablesSvc.staffRemoveParticipant(T, s.id, beto.participantPublicId, {});
+  assert.equal(r.removed, true);
+  assert.equal((await api(beto.token, 'GET', '/api/session')).status, 401);
+  assert.equal(await estado(pedidoBeto), 'DRAFT', 'el pedido queda');
+  const [[a]] = await db.query("SELECT COUNT(*) n FROM audit_log WHERE tenant_id = ? AND action = 'remove_participant'", [T]);
+  assert.ok(a.n >= 1);
+});
+
+test('quitar: quien canceló todo lo suyo vuelve a poder ser sacado por otro comensal', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  const p = await borradorCon1Cafe(beto.token);
+  assert.equal((await api(beto.token, 'POST', `/api/session/orders/${p}/cancel`, {})).status, 200);
+  assert.equal((await api(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`)).status, 200);
 });

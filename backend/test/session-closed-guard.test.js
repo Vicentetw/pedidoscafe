@@ -159,8 +159,10 @@ test('quitado de la mesa: su token deja de servir, para leer y para escribir', a
   const ana = await join(qr, 'Ana');
   const beto = await join(qr, 'Beto');
   const d = await draft(beto);
-  const rm = await g(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`);
-  assert.equal(rm.status, 200);
+  // Beto ya pidió: desde 2026-12-11 (5.14) lo saca el personal, no otro comensal.
+  assert.equal((await g(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`)).status, 409);
+  const rm = await tablesSvc.staffRemoveParticipant(T, beto.sessionId, beto.participantPublicId, {});
+  assert.equal(rm.removed, true);
 
   for (const [method, path, body] of [
     ['GET', '/api/session'],

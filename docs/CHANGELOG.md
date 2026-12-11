@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — Seguridad 5.14 (paso 2): quitar de la mesa sólo a quien no pidió (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Un comensal sólo puede sacar de la mesa a quien todavía no pidió nada (un borrador vacío no cuenta). Si ya pidió: 409 `HAS_ORDERS` «Ana ya pidió. Si hay que sacarla de la mesa, pedile al mozo.» Así alguien de afuera (foto del QR) no saca a quien está comiendo. Setting `tables.guest_remove_only_without_orders` (default true). `tables.repository.participantHasOrders`.
+- La regla va en el mismo UPDATE (no se cuela un primer producto entre el chequeo y la baja); quien ya se había ido devuelve `{removed:false}` como antes.
+- Personal: nuevo `POST /api/tables/sessions/:id/participants/:publicId/remove` [tables:open_session], auditado (`remove_participant`); en el detalle de la mesa (Salón y Mesas) aparece «quitar de la mesa» al lado de cada cliente, también de quien entró y todavía no pidió («En la mesa, sin pedir todavía»). Lo que pidió queda en la cuenta. Con la mesa cerrada: 409. Revisado por auditor y seguridad (sin críticos ni altos); prueba HTTP de permisos (403 sólo con ver el salón, 404 otra empresa). Tutoriales staff-mesas, admin-mesas y cliente-mesa.
+- Arreglo de paso: «Anotar a alguien sin celular» ya no se traga el error (con un nombre repetido ahora avisa).
+- Contrato: `session-closed-guard.test.js` («quitado de la mesa…») ahora saca a Beto (que ya pidió) por el personal; la prueba sigue verificando que su pase deja de servir.
+- Pruebas: 3 nuevas en `mesa-acceso-qr-suplantacion.test.js`. Tutorial del comensal.
+
 ## 2026-12-11 — Seguridad 5.15: «soy yo» sólo desde el mismo celular (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Pedido del dueño: sin registro ni pasos que traben pedir. Al entrar a la mesa el servidor le da al celular una llave firmada (`issueClaimKey`, JWT `table-claim`, vence a las 12 h o el ttl del pase) que el celular guarda (`pc.claim.<qr>`, no se borra al vencer el acceso por inactividad). «Sí, soy yo» recupera a la persona sólo con esa llave. Desde otro celular, con un nombre que ya está, se entra como persona nueva («Ana 2»; con nombres automáticos, la siguiente «Persona N») y no se ve ni toca lo de la otra.
 - Aviso al comensal: «Ya había alguien con ese nombre… entraste como Ana 2», con cambio de nombre en el momento (`PATCH /api/session/me`, no deja tomar un nombre activo).

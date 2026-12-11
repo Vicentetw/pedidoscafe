@@ -16,6 +16,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Cada mesa dice quién es su mozo (o "sin mozo"). Si la abrió el cliente con el QR, queda anotado el primero que la atiende: carga un pedido, toca <strong>Ya voy</strong> o la cambia de mesa.',
       'Si un cliente toca <strong>🙋 Llamar al mozo</strong> en su celular, suena el aviso y arriba de todo aparece <strong>Mesa 5 te llama</strong>. Tocá <strong>Ya voy</strong>: el aviso se apaga y en el celular del cliente deja de decir que te llamó.',
       'Si un cliente toca <strong>🧾 Pedir la cuenta</strong>, suena el aviso <strong>Mesa 5 pide la cuenta</strong>. Si podés cobrar, tocá <strong>Voy a cobrar</strong> (se abre Caja); si no, <strong>Ya voy</strong>. <strong>Después</strong> lo vuelve a mostrar en un minuto y medio. En Mesas la mesa dice <strong>🧾 Pide la cuenta</strong> y, cuando alguien la atiende, <strong>Cuenta en camino</strong>. Pedir la cuenta no cobra nada: el cobro se hace como siempre.',
+      'En el detalle de la mesa, al lado del nombre de cada cliente (también de quien entró y todavía no pidió) está <strong>quitar de la mesa</strong>: sirve para sacar a alguien que no corresponde (por ejemplo, alguien de afuera que entró con una foto del QR). Lo que pidió queda en la cuenta. Los clientes sólo pueden sacar a quien todavía no pidió nada.',
       'Cuando cocina avisa <strong>listo para llevar</strong>, tocá <strong>👍 Ya lo llevo</strong>. Si justo estás ocupado, <strong>Después</strong>: el aviso vuelve en un minuto y medio para que el plato no se enfríe.',
       'Cuando la cocina o la barra marca algo <strong>Listo</strong>, suena el aviso y aparece <strong>🍽️ Mesa 5: listo para llevar</strong>. Llevalo y tocá <strong>👍 Ya lo llevo</strong>: queda como entregado y la cocina no tiene que marcarlo. Si la mesa tiene mozo asignado, el aviso le llega sólo a ese mozo.',
       '¿Se quieren cambiar de mesa (les da el sol, hace frío afuera)? Tocá la mesa, <strong>🔀 Cambiar de mesa</strong>, elegí una libre y confirmá. Se pasa todo: pedidos, pagos y personas; la cocina entrega en la mesa nueva y la vieja queda libre.',
@@ -82,6 +83,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-mesas': {
     title: '¿Cómo se configuran las mesas?',
     steps: [
+      'Al abrir una mesa ocupada ves lo que pidió cada cliente. <strong>quitar de la mesa</strong> saca a alguien que no corresponde (por ejemplo, alguien que entró con una foto del QR); lo que pidió queda en la cuenta.',
       'Si tenés más de una sucursal, elegila arriba. Agregá cada mesa con su <strong>código</strong> (el número que ve el cliente) y los lugares.',
       'Tocá <strong>Imprimir para la mesa</strong> para sacar el QR. El cliente lo escanea y pide desde su celular.',
       'Si un QR se filtró o lo quieren cambiar, tocá <strong>Rotar</strong>: el viejo deja de andar y hay que imprimir el nuevo.',
@@ -202,6 +204,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para entrar tocá <strong>👉 Empezar a pedir</strong>. Tu nombre es opcional: si no lo escribís, te anotamos como "Persona 1", "Persona 2"…',
       'Si ya hay gente en la mesa, al entrar te avisamos quiénes están y qué pidieron. Piden juntos: todo va a la misma cuenta de la mesa, pero en <strong>Mis pedidos</strong> ves sólo lo tuyo.',
       'Si se te cerró la página, volvé a escanear el código desde <strong>tu mismo celular</strong> (y el mismo navegador) y tocá <strong>Sí, soy yo</strong>: seguís con tu pedido. Desde otro celular entrás como persona nueva (por ejemplo "Ana 2") y podés cambiarte el nombre; así nadie puede tocar tu pedido usando tu nombre.',
+      'En <strong>La mesa</strong> podés <strong>quitar</strong> a alguien que entró por error, mientras no haya pedido nada. Si ya pidió, pedile al mozo.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños). Tocá el producto para ver de qué es y su foto, si tiene. Para buscar, escribí en <strong>🔎 Buscar</strong>: encuentra por nombre o por lo que tiene (por ejemplo "nueces").',
       '¿Te cuesta leer? Tocá <strong>Aa</strong> arriba y toda la pantalla se agranda. Queda así en tu celular; para volver a la letra normal, tocá <strong>Aa</strong> otra vez.',
       '¿Necesitás algo? Tocá <strong>🙋 Llamar al mozo</strong> (arriba, debajo del número de mesa). Le llega un aviso y viene; mientras tanto vas a ver "Ya llamaste al mozo".',

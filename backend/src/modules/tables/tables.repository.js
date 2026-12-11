@@ -326,11 +326,23 @@ async function findParticipant(tenantId, sessionId, id, conn = pool) {
 }
 async function findParticipantByPublicId(tenantId, sessionId, publicId, conn = pool) {
   const [[row]] = await conn.query(
-    `SELECT id, public_id, display_name, nickname, seat_no, session_id
+    `SELECT id, public_id, display_name, nickname, seat_no, session_id, left_at
        FROM session_participants WHERE tenant_id = :tenantId AND session_id = :sessionId AND public_id = :publicId`,
     { tenantId, sessionId, publicId }
   );
   return row || null;
+}
+// ¿Pidió algo? (pedido no cancelado con al menos un producto; un borrador vacío no cuenta).
+async function participantHasOrders(tenantId, sessionId, participantId, conn = pool) {
+  const [[r]] = await conn.query(
+    `SELECT 1 AS x FROM orders o
+      WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId AND o.participant_id = :participantId
+        AND o.status NOT IN ('CANCELLED')
+        AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id)
+      LIMIT 1`,
+    { tenantId, sessionId, participantId }
+  );
+  return !!r;
 }
 // Cambio de nombre del comensal (5.15). Borra el apodo para que se vea el nombre nuevo.
 async function renameParticipant(tenantId, sessionId, id, displayName, conn = pool) {
@@ -343,10 +355,15 @@ async function renameParticipant(tenantId, sessionId, id, displayName, conn = po
 // Baja lógica (left_at) — la fila y sus pedidos quedan intactos, sólo deja
 // de listarse como alguien presente en la mesa. Idempotente: si ya se había
 // ido, no vuelve a tocar la fila.
-async function removeParticipant(tenantId, sessionId, id, conn = pool) {
+async function removeParticipant(tenantId, sessionId, id, conn = pool, { onlyWithoutOrders = false } = {}) {
+  // onlyWithoutOrders (5.14): la regla "sólo si no pidió" va en el mismo
+  // UPDATE, así no se cuela un primer producto entre el chequeo y la baja.
   const [r] = await conn.query(
-    `UPDATE session_participants SET left_at = NOW()
-      WHERE tenant_id = :tenantId AND session_id = :sessionId AND id = :id AND left_at IS NULL`,
+    `UPDATE session_participants sp SET sp.left_at = NOW()
+      WHERE sp.tenant_id = :tenantId AND sp.session_id = :sessionId AND sp.id = :id AND sp.left_at IS NULL
+        ${onlyWithoutOrders ? `AND NOT EXISTS (
+          SELECT 1 FROM orders o WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId AND o.participant_id = :id
+             AND o.status NOT IN ('CANCELLED') AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id))` : ''}`,
     { tenantId, sessionId, id }
   );
   return r.affectedRows > 0;
@@ -378,6 +395,6 @@ module.exports = {
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
   findActiveSessionByTable, findSessionById, lockSession, moveSessionToTable, setSessionAmounts, findSessionByPublicId, createSession, setSessionStatus,
   assignWaiter, claimWaiterIfEmpty, touchSession, listOpenSessions, listHousekeepingCandidates, housekeepingFacts, sessionIdleMinutes,
-  addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant, renameParticipant,
+  addParticipant, listParticipants, findParticipant, findParticipantByPublicId, removeParticipant, renameParticipant, participantHasOrders,
   findActiveParticipantByName, findGuestAccess,
 };

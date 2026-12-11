@@ -51,6 +51,10 @@ router.post('/sessions/:id/move', openSess, asyncHandler(async (req, res) => {
 // con ver el salón (cualquier mozo puede atender el llamado).
 router.post('/sessions/:id/waiter-call/clear', view, asyncHandler(async (req, res) =>
   res.json(await svc.clearWaiterCall(req.tenantId, +req.params.id, req))));
+// Sacar a alguien de la mesa (5.14): el comensal sólo puede con quien no pidió;
+// con quien ya pidió lo hace el personal. Sus pedidos quedan.
+router.post('/sessions/:id/participants/:publicId/remove', openSess, asyncHandler(async (req, res) =>
+  res.json(await svc.staffRemoveParticipant(req.tenantId, +req.params.id, req.params.publicId, req))));
 // «🧾 Pedir la cuenta»: el personal la atiende ("Voy a cobrar"/"Ya voy").
 // Ver el salón NO alcanza (lo tiene el rol de sólo lectura): hace falta poder
 // abrir mesas (mozo) o cobrar (caja).

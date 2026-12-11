@@ -647,7 +647,8 @@ export class TableSession implements OnInit, OnDestroy {
     const n = this.extraName.trim();
     if (!n) return;
     this.extraName = '';
-    await this.svc.addParticipant(n).catch(() => {});
+    this.actionError.set('');
+    await this.svc.addParticipant(n).catch((e: any) => this.actionError.set(e?.error?.error ?? 'No se pudo anotar. Probá de nuevo.'));
   }
 
   async removePerson(p: { id: string; name: string }) {
