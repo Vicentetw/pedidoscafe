@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — Envío individual por defecto y estado de la mesa (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Pedido del dueño: por defecto «Ya pedimos todo» manda sólo lo de quien lo toca (botón «✅ Confirmar y enviar mi pedido»); lo de toda la mesa lo cierra el mozo con su botón. Setting `orders.guest_send_scope` ('own' por defecto | 'table' = como antes, manda lo de todos).
+- En modo grupal, si alguien todavía está eligiendo, en vez del aviso del navegador aparece «Todavía están eligiendo: Marta. ¿Qué hacemos?» con «Mandar lo que ya está», «Esperar» y «Que lo cierre el mozo» (llama al mozo). Si algún pedido no salió, se muestra a quién.
+- «Mis pedidos» muestra cómo va la mesa: «✅ Ana · ya pidió», «⏳ Marta · está eligiendo», «Beto · todavía nada» (`GET /api/session/orders` suma `sendScope` y `tableStatus`).
+- Seguridad: con el envío individual, alguien de afuera (foto del QR) ya no manda lo que otros arman. La prueba de ese riesgo pasa a verificar la protección.
+- Pruebas: 3 nuevas + 1 invertida en `mesa-acceso-qr-suplantacion.test.js`. Tutorial del comensal.
+- Nota: un corte de la sesión dejó vacío `order-panel.ts` (todo en ceros); se restauró del último commit y se reaplicaron los cambios.
+
 ## 2026-12-11 — Seguridad 5.14 (paso 3): aviso «Se sumó Juan» con «No lo conozco» (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Cuando entra alguien nuevo a la mesa (no quien vuelve con su llave), los demás ven «👋 Se sumó Juan a la mesa.» con «Ok» y «No lo conozco». «No lo conozco» (`POST /api/session/participants/:publicId/report`) avisa al personal con sonido: «🚨 Mesa 5: no conocen a Juan · Avisó Ana», y el mozo lo saca con «quitar de la mesa» si no es del grupo. Un aviso por persona (en memoria). No funciona sobre otra mesa ni sobre uno mismo.
 - Evento `participant_joined` suma `participantPublicId` y `notice`; evento nuevo `unknown_guest` (tema tables). Setting `tables.join_notice` (default true). `http/sse.js` suma `_tap` sólo para pruebas.

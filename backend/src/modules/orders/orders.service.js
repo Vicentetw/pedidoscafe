@@ -17,6 +17,7 @@ const catalogRepo = require('../catalog/catalog.repository');
 const crmRepo = require('../crm/crm.repository');
 const promotionsService = require('../promotions/promotions.service');
 const tablesRepo = require('../tables/tables.repository');
+const settingsRepo = require('../platform/settings.repository');
 const branchRepo = require('../platform/branches.repository');
 const { TERMINAL: SESSION_TERMINAL } = require('../tables/tableSession.stateMachine');
 async function validateAndReserveStock(tenantId, branchId, items, conn, orderId) {
@@ -668,6 +669,13 @@ async function getOrderEvents(tenantId, orderId) {
 }
 
 // -------- vista del comensal
+// Envío del comensal: 'own' (por defecto: "Ya pedimos todo" manda sólo lo
+// propio; lo de toda la mesa lo cierra el mozo) o 'table' (manda lo de todos).
+async function guestSendScope(tenantId, branchId) {
+  const v = await settingsRepo.get(tenantId, 'orders.guest_send_scope', branchId).catch(() => null);
+  return v === 'table' ? 'table' : 'own';
+}
+
 async function listGuestOrders(scope) {
   const { tenantId, sessionId, participantId } = scope;
   const all = await repo.listOrders(tenantId, { sessionId });
@@ -690,10 +698,22 @@ async function listGuestOrders(scope) {
   const someoneElseOrdering = drafts.filter((d) => d.participant_id !== participantId && Number(d.item_count) > 0);
 
   const [[session]] = await pool.query(
-    `SELECT total_amount, currency, order_mode, status FROM table_sessions WHERE tenant_id = :tenantId AND id = :sessionId`,
+    `SELECT total_amount, currency, order_mode, status, branch_id FROM table_sessions WHERE tenant_id = :tenantId AND id = :sessionId`,
     { tenantId, sessionId }
   );
+  // Quién ya pidió, quién está eligiendo y quién todavía nada (envío individual).
+  const sent = new Set(all.filter((o) => !['DRAFT', 'CANCELLED', 'REJECTED_STOCK'].includes(o.status)).map((o) => o.participant_id));
+  const choosing = new Set(drafts.filter((d) => Number(d.item_count) > 0).map((d) => d.participant_id));
+  const people = (await tablesRepo.listParticipants(tenantId, sessionId)).filter((p) => !p.left_at);
+  const tableStatus = people.map((p) => ({
+    name: p.nickname || p.display_name,
+    isYou: p.id === participantId,
+    state: choosing.has(p.id) ? 'choosing' : sent.has(p.id) ? 'sent' : 'nothing',
+  }));
+  const sendScope = await guestSendScope(tenantId, scope.branchId ?? session?.branch_id ?? null); // misma fuente que close-all
   return {
+    sendScope,
+    tableStatus,
     mine,
     tableTotal: session ? session.total_amount : '0.00',
     currency: session ? session.currency : 'ARS',
@@ -709,8 +729,10 @@ async function listGuestOrders(scope) {
 // pueden servir en vez de esperar a que cada persona confirme por separado.
 // Un borrador vacío (alguien abrió "agregar" y no llegó a sumar nada) se
 // salta en vez de romper todo el lote.
-async function submitAllDraftsInSession(tenantId, sessionId, actor) {
-  const drafts = await repo.draftOrdersInSession(tenantId, sessionId);
+async function submitAllDraftsInSession(tenantId, sessionId, actor, { participantId = null } = {}) {
+  // participantId: sólo los borradores de esa persona (envío individual del comensal).
+  const drafts = (await repo.draftOrdersInSession(tenantId, sessionId))
+    .filter((d) => participantId == null || d.participant_id === participantId);
   const submitted = [];
   const skipped = [];
   for (const d of drafts) {
@@ -738,7 +760,7 @@ async function sessionPublicId(sessionId) {
 }
 
 module.exports = {
-  createOrder, getOrder, addItem, updateItem, removeItem, submitOrder, submitAllDraftsInSession,
+  createOrder, getOrder, addItem, updateItem, removeItem, submitOrder, submitAllDraftsInSession, guestSendScope,
   cancelOrder, setPriority, verifyAge, completeOrder,
   listOrders, getOrderEvents, listGuestOrders,
   // seams para la Fase 5

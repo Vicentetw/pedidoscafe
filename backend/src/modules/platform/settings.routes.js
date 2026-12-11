@@ -39,6 +39,7 @@ const KEYS = {
   'payments.mp_pending_expire_minutes': z.number().int().min(5).max(1440), // pago de MP a medias → vence (default 30)
   'tables.close_when_paid': z.boolean(),                  // true = se cierra apenas queda paga; default false (sigue abierta)
   'tables.guest_remove_only_without_orders': z.boolean(), // el comensal sólo saca a quien no pidió (default true; 5.14)
+  'orders.guest_send_scope': z.enum(['own', 'table']),     // "Ya pedimos todo": sólo lo propio (default 'own') o toda la mesa
   'tables.join_notice': z.boolean(),                       // aviso «Se sumó X» a la mesa (default true; 5.14)
   'tables.claim_same_device': z.boolean(),                // "soy yo" sólo desde el mismo celular (default true; 5.15)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)

@@ -82,7 +82,9 @@ test('RIESGO CONFIRMADO (QR fotografiado): con el mismo código, alguien de afue
   assert.equal(intruso.sessionPublicId, ana.sessionPublicId, 'queda en la MISMA cuenta que Ana');
 });
 
-test('RIESGO CONFIRMADO (QR fotografiado): el de afuera puede llamar al mozo y mandar a cocina el pedido que Ana todavía está armando', async () => {
+// Desde 2026-12-11 (envío individual por defecto) "Ya pedimos todo" manda
+// sólo lo propio: el de afuera ya no manda lo que Ana está armando.
+test('QR fotografiado: el de afuera puede llamar al mozo, pero ya NO manda a cocina el pedido que Ana está armando', async () => {
   const qr = await newTable();
   const ana = await entrar(qr, { displayName: 'Ana' });
   const pedidoAna = await borradorCon1Cafe(ana.token);
@@ -90,7 +92,7 @@ test('RIESGO CONFIRMADO (QR fotografiado): el de afuera puede llamar al mozo y m
   assert.equal((await api(intruso.token, 'POST', '/api/session/call-waiter')).status, 200, 'hace sonar el aviso del mozo');
   const r = await api(intruso.token, 'POST', '/api/session/orders/close-all');
   assert.equal(r.status, 200);
-  assert.equal(await estado(pedidoAna), 'QUEUED', 'el pedido a medio armar de Ana se fue a cocina (y se le cobra)');
+  assert.equal(await estado(pedidoAna), 'DRAFT', 'el pedido de Ana sigue siendo de Ana, sin mandar');
 });
 
 // Desde 2026-12-11 sólo se puede sacar a quien todavía no pidió (ver pruebas de abajo).
@@ -404,4 +406,48 @@ test('«No lo conozco»: tope de 3 avisos por mesa (que no se pueda hacer sonar 
     for (const o of otros) await api(ana.token, 'POST', `/api/session/participants/${o.participantPublicId}/report`);
   } finally { e.stop(); }
   assert.equal(e.got.filter((x) => x.event === 'unknown_guest').length, 3);
+});
+
+// ------------------------------------------------------------ envío individual (paso del dueño 2026-12-11)
+test('envío individual (por defecto): "Ya pedimos todo" manda sólo lo mío', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  const pa = await borradorCon1Cafe(ana.token);
+  const pb = await borradorCon1Cafe(beto.token);
+  const r = await (await api(ana.token, 'POST', '/api/session/orders/close-all')).json();
+  assert.deepEqual(r.submitted, [pa]);
+  assert.equal(await estado(pa), 'QUEUED');
+  assert.equal(await estado(pb), 'DRAFT');
+});
+
+test('envío grupal (si el local lo elige): "Ya pedimos todo" manda lo de toda la mesa, como antes', async () => {
+  await settingsRepo.set(T, 'orders.guest_send_scope', 'table', { branchId: ctx.branchId });
+  try {
+    const qr = await newTable();
+    const ana = await entrar(qr, { displayName: 'Ana' });
+    const beto = await entrar(qr, { displayName: 'Beto' });
+    const pa = await borradorCon1Cafe(ana.token);
+    const pb = await borradorCon1Cafe(beto.token);
+    await api(ana.token, 'POST', '/api/session/orders/close-all');
+    assert.equal(await estado(pa), 'QUEUED');
+    assert.equal(await estado(pb), 'QUEUED');
+  } finally {
+    await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'orders.guest_send_scope'", [T]);
+  }
+});
+
+test('la mesa muestra quién ya pidió, quién está eligiendo y quién todavía nada', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const beto = await entrar(qr, { displayName: 'Beto' });
+  await entrar(qr, { displayName: 'Caro' });
+  const pa = await borradorCon1Cafe(ana.token);
+  await api(ana.token, 'POST', `/api/session/orders/${pa}/submit`);
+  await borradorCon1Cafe(beto.token);
+  const j = await (await api(ana.token, 'GET', '/api/session/orders')).json();
+  assert.equal(j.sendScope, 'own');
+  const st = Object.fromEntries(j.tableStatus.map((x) => [x.name, x.state]));
+  assert.deepEqual(st, { Ana: 'sent', Beto: 'choosing', Caro: 'nothing' });
+  assert.equal(j.tableStatus.find((x) => x.name === 'Ana').isYou, true);
 });

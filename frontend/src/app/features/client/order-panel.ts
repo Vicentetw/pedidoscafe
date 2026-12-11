@@ -157,17 +157,29 @@ const STATUS_BADGE: Record<string, string> = {
             }
           </div>
         }
-        @if (orders()?.someoneElseOrdering?.length) {
-          <p class="muted small">Hay otra persona armando un pedido en esta mesa.</p>
+        @if (orders()?.tableStatus?.length > 1) {
+          <!-- Quién ya pidió, quién está eligiendo y quién todavía nada (envío individual). -->
+          <ul class="table-status" aria-label="Cómo va la mesa">
+            @for (p of orders().tableStatus; track $index) {
+              <li [class]="'ts-' + p.state">{{ stateIcon(p.state) }} <strong>{{ p.isYou ? 'Vos' : p.name }}</strong> · {{ stateLabel(p.state, p.isYou) }}</li>
+            }
+          </ul>
         }
         @if (othersOrders(); as oo) {
           <p class="muted small">Los demás de la mesa pidieron {{ oo.n }} pedido(s) · {{ oo.total | pesos }}</p>
         }
         <p class="muted small total-line">Total de la mesa: <strong>{{ orders()?.tableTotal | pesos }}</strong></p>
         @if (closeAllMsg()) { <p class="ok small">{{ closeAllMsg() }}</p> }
-        @if (hasSomethingToSend()) {
+        @if (groupAsk() && missingNames().length) {
+          <div class="group-ask" role="alertdialog" aria-live="polite">
+            <p>Todavía están eligiendo: <strong>{{ missingNames().join(', ') }}</strong>. ¿Qué hacemos?</p>
+            <button class="primary block" [disabled]="closingAll()" (click)="doCloseAll()">Mandar todo, también lo de {{ missingNames().join(', ') }}</button>
+            <button class="block" (click)="groupAsk.set(false)">Esperar</button>
+            <button class="block" (click)="askWaiterToClose()">Que lo cierre el mozo</button>
+          </div>
+        } @else if (hasSomethingToSend()) {
           <button class="block close-all-btn" [disabled]="closingAll()" (click)="closeAll()">
-            ✅ Ya pedimos todo — avisar a cocina
+            {{ orders()?.sendScope === 'table' ? '✅ Ya pedimos todo — avisar a cocina' : '✅ Confirmar y enviar mi pedido' }}
           </button>
         }
       </div>
@@ -223,6 +235,10 @@ const STATUS_BADGE: Record<string, string> = {
     .err { color: var(--danger); font-size: 1rem; }
     .ok { color: var(--success); font-size: 1rem; }
     .close-all-btn { margin-top: 4px; }
+    .table-status { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 1rem; }
+    .table-status li { display: block; text-align: left; padding: 0; border: 0; }
+    .table-status .ts-nothing { color: var(--muted); }
+    .group-ask { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px; font-size: 1.05rem; }
     .confirm-msg { margin: 6px 0; }
     .small { font-size: .95rem; margin: 0; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -424,7 +440,16 @@ export class OrderPanel implements OnInit {
   }
   /** "Ya pedimos todo" sólo si hay algo sin confirmar con productos (mío o de otra persona). */
   hasSomethingToSend(): boolean {
-    return this.visibleMine().some((o: any) => o.status === 'DRAFT') || !!this.orders()?.someoneElseOrdering?.length;
+    const mine = this.visibleMine().some((o: any) => o.status === 'DRAFT' && o.items?.length);
+    // Envío individual (por defecto): el botón manda sólo lo mío.
+    if (this.orders()?.sendScope !== 'table') return mine;
+    return mine || !!this.orders()?.someoneElseOrdering?.length;
+  }
+  stateIcon(s: string) { return s === 'sent' ? '✅' : s === 'choosing' ? '⏳' : '·'; }
+  stateLabel(s: string, isYou: boolean) {
+    if (s === 'sent') return isYou ? 'ya pediste' : 'ya pidió';
+    if (s === 'choosing') return 'está eligiendo';
+    return 'todavía nada';
   }
 
   badgeClass(status: string) { return STATUS_BADGE[status] ?? 'badge'; }
@@ -542,14 +567,29 @@ export class OrderPanel implements OnInit {
     } finally { this.busy.set(false); }
   }
 
-  // "Ya pedimos todo" — confirma de una vez los pedidos sin confirmar de
-  // TODA la mesa (no sólo los míos), para que quede claro para cocina que
-  // ya pueden empezar a servir.
+  // "Ya pedimos todo" / "Confirmar y enviar mi pedido": por defecto manda
+  // sólo lo mío; si el local eligió envío grupal, lo de toda la mesa.
+  // Envío grupal: si alguien todavía está eligiendo, se pregunta qué hacer
+  // (mandar lo que ya está, esperar, o que lo cierre el mozo).
+  readonly groupAsk = signal(false);
+  // Se recalcula con cada actualización de la mesa (si alguien termina, sale de la lista).
+  missingNames(): string[] {
+    return (this.orders()?.tableStatus ?? []).filter((p: any) => !p.isYou && p.state === 'choosing').map((p: any) => p.name);
+  }
   async closeAll() {
-    const warn = this.orders()?.someoneElseOrdering?.length
-      ? 'Ojo: alguien más todavía está armando su pedido — igual se va a confirmar todo lo que haya cargado hasta ahora. '
-      : '';
-    if (!confirm(`${warn}¿Confirmamos y avisamos a cocina que ya terminamos de pedir?`)) return;
+    if (this.orders()?.sendScope === 'table') {
+      if (this.missingNames().length) { this.groupAsk.set(true); return; }
+      if (!confirm('¿Confirmamos y avisamos a cocina que ya terminamos de pedir?')) return;
+    } else if (!confirm('¿Mandamos tu pedido a la cocina?')) return;
+    await this.doCloseAll();
+  }
+  async askWaiterToClose() {
+    this.groupAsk.set(false);
+    try { await this.svc.callWaiter(); this.closeAllMsg.set('Le avisamos al mozo: él cierra el pedido de la mesa.'); }
+    catch { this.error.set('No pudimos avisarle al mozo. Probá de nuevo o hacele señas.'); }
+  }
+  async doCloseAll() {
+    this.groupAsk.set(false);
     this.closeAllMsg.set('');
     this.closingAll.set(true);
     try {
@@ -557,6 +597,9 @@ export class OrderPanel implements OnInit {
       this.closeAllMsg.set(
         r.submitted.length ? `Listo — se avisó a cocina (${r.submitted.length} pedido(s)).` : 'Ya estaba todo confirmado.'
       );
+      // Un borrador vacío se saltea a propósito: no es un pedido que "no salió".
+      const fallidos = (r.skipped ?? []).filter((x: any) => !/ningún ítem/i.test(x.reason || ''));
+      if (fallidos.length) this.error.set(`No salió: ${fallidos.map((x: any) => x.participant || 'un pedido').join(', ')}. Pedile ayuda al mozo.`);
       await this.refreshOrders();
       await this.refreshBalance();
     } catch (e: any) {

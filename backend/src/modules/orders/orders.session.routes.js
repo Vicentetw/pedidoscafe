@@ -61,11 +61,14 @@ router.post('/orders/:id/submit', asyncHandler(async (req, res) => {
   res.json(await svc.submitOrder(req.tableSession.tenantId, +req.params.id, guestActor(req)));
 }));
 
-// "Ya terminamos de pedir" — confirma TODOS los pedidos sin confirmar de
-// la mesa (no sólo los míos), para avisarle a cocina de una vez.
+// "Ya pedimos todo". Por defecto (envío individual, 2026-12-11) manda sólo lo
+// de quien lo toca; si el local eligió envío grupal (orders.guest_send_scope
+// = 'table'), manda lo de toda la mesa, como antes.
 router.post('/orders/close-all', asyncHandler(async (req, res) => {
   const ts = req.tableSession;
-  res.json(await svc.submitAllDraftsInSession(ts.tenantId, ts.sessionId, guestActor(req)));
+  const scope = await svc.guestSendScope(ts.tenantId, ts.branchId);
+  res.json(await svc.submitAllDraftsInSession(ts.tenantId, ts.sessionId, guestActor(req),
+    scope === 'own' ? { participantId: ts.participantId } : {}));
 }));
 
 router.post('/orders/:id/cancel', asyncHandler(async (req, res) => {
