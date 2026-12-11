@@ -15,6 +15,11 @@ const { TERMINAL } = require('../modules/tables/tableSession.stateMachine');
 const ISSUER = 'pedidoscofee';
 const AUDIENCE = 'table-session';
 
+// Escrituras que el comensal puede hacer aunque su acceso haya vencido por
+// inactividad: pedir ayuda y pedir la cuenta. Comparación EXACTA (nunca
+// startsWith): una ruta parecida no queda exceptuada.
+const IDLE_EXEMPT = new Set(['/api/session/call-waiter', '/api/session/request-bill']);
+
 /**
  * @param {{ sessionId:number, sessionPublicId:string, tenantId:number, branchId:number, tableId:number, participantId:number }} claims
  */
@@ -119,7 +124,7 @@ async function tableSessionMiddleware(req, res, next) {
     // mozo también (2026-12-07): quien se quedó un rato con el café tiene
     // que poder pedir ayuda sin volver a escanear.
     const path = `${req.baseUrl}${req.path}`;
-    if (isWrite && !path.startsWith('/api/session/payments') && path !== '/api/session/call-waiter') {
+    if (isWrite && !path.startsWith('/api/session/payments') && !IDLE_EXEMPT.has(path)) {
       const limitMin = await guestIdleMinutes(scope.tenantId, scope.branchId);
       const sinceJoinSec = Math.max(0, Math.floor(Date.now() / 1000) - Number(scope.issuedAt || 0));
       const idleSec = access.sinceOrderSec == null ? sinceJoinSec : Math.min(sinceJoinSec, access.sinceOrderSec);

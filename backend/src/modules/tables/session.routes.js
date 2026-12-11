@@ -52,6 +52,15 @@ router.post(
   })
 );
 
+// «🧾 Pedir la cuenta»: sin body; el alcance sale del token.
+router.post('/request-bill', asyncHandler(async (req, res) => {
+  res.json(await svc.requestBill(req.tableSession));
+}));
+// "Ya no, gracias" (sólo quien la pidió).
+router.delete('/request-bill', asyncHandler(async (req, res) => {
+  res.json(await svc.cancelBillRequest(req.tableSession));
+}));
+
 router.put(
   '/order-mode',
   asyncHandler(async (req, res) => {

@@ -16,6 +16,7 @@ interface OpenSession {
   order_mode: string; participant_count: number; opened_at: string;
   stale?: boolean; idleMinutes?: number; // "mesa colgada" (backend: tables.housekeeping.js)
   waiter_call?: { at: string; by: string | null } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
+  bill_request?: { at: string; by: string | null; ackAt: string | null } | null; // «🧾 Pedir la cuenta» (backend: billRequests.js)
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
 }
 
@@ -71,7 +72,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
         @for (s of sessions(); track s.id) {
           <li>
             <button class="srow" [class.sel]="selected()?.id === s.id" (click)="select(s)">
-              <span>@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'Mozo: ' + s.waiter_name : 'sin mozo' }}
+              <span>@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }@if (s.bill_request; as br) { <span class="badge" [class.badge-warning]="!br.ackAt">{{ br.ackAt ? '🧾 Cuenta en camino' : '🧾 Pide la cuenta' }}</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'Mozo: ' + s.waiter_name : 'sin mozo' }}
                 @if (s.status === 'PAID') { <span class="badge badge-success">✅ Pagada</span> }
                 @if (isStale(s)) { <span class="badge badge-warning">⏱ hace {{ openMinutes(s) }} min</span> }
                 @if (s.stale) { <span class="badge badge-danger" title="Tiene saldo sin cobrar y nadie la movió hace rato. Nadie nuevo puede sumarse por QR hasta que la revises.">⚠ Cuenta colgada · sin movimiento hace {{ idleLabel(s) }}</span> }

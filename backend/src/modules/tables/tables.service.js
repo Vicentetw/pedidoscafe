@@ -12,6 +12,7 @@ const { writeAudit } = require('../../audit/audit');
 const { NotFoundError, ConflictError, ValidationError, ForbiddenError, DomainError } = require('../../errors');
 
 const waiterCalls = require('./waiterCalls');
+const billRequests = require('./billRequests');
 
 const actorOf = (req) => req?.appUser?.id ?? null;
 
@@ -97,7 +98,13 @@ async function listOpenSessions(tenantId, branchId) {
   const rows = await repo.listOpenSessions(tenantId, branchId || null);
   const out = await attachStale(tenantId, rows);
   // "🙋 Llamar al mozo": campo nuevo, null si nadie llamó (ver waiterCalls.js).
-  return out.map((r) => ({ ...r, waiter_call: waiterCalls.view(waiterCalls.get(tenantId, r.id)) }));
+  return out.map((r) => ({
+    ...r,
+    waiter_call: waiterCalls.view(waiterCalls.get(tenantId, r.id)),
+    // «🧾 Pedir la cuenta»: null si nadie la pidió (ver billRequests.js).
+    // Mesa ya paga: el pedido de cuenta quedó resuelto, no se muestra.
+    bill_request: r.status === 'PAID' ? null : billRequests.view(billRequests.get(tenantId, r.id)),
+  }));
 }
 
 // Agrega `idleMinutes` y `stale` ("mesa colgada", ver tables.housekeeping.js)
@@ -505,6 +512,8 @@ async function getGuestSession(scope) {
     // "🙋 Llamar al mozo": si hay un llamado pendiente de esta mesa (lo vea
     // quien lo haya hecho), para mostrar "Ya llamaste al mozo".
     waiterCall: waiterCalls.view(waiterCalls.get(scope.tenantId, scope.sessionId)),
+    // «🧾 Pedir la cuenta»: "Ya pediste la cuenta" / "Ya vienen con la cuenta".
+    billRequest: s.status === 'PAID' ? null : billRequests.view(billRequests.get(scope.tenantId, scope.sessionId)),
     you: scope.participantId,
     allowIndividualPayment: await allowsIndividualPayment(scope.tenantId, scope.branchId),
     participants: participants
@@ -620,7 +629,56 @@ async function clearWaiterCall(tenantId, sessionId, req) {
   return { waiterCall: null };
 }
 
+// «🧾 Pedir la cuenta» (Fase 1, autorizada 2026-12-10). Aviso al personal,
+// separado del llamado: no cobra ni cambia la mesa. Ver billRequests.js.
+async function openSessionOr409(tenantId, sessionId) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s || TERMINAL.has(s.status)) {
+    throw new ConflictError('Esta mesa ya se cerró. Si volviste a la mesa, escaneá el código de nuevo.', { code: 'SESSION_CLOSED' });
+  }
+  return s;
+}
+async function requestBill(scope) {
+  const s = await openSessionOr409(scope.tenantId, scope.sessionId);
+  const p = await repo.findParticipant(scope.tenantId, scope.sessionId, scope.participantId);
+  const by = p ? (p.nickname || p.display_name) : null;
+  const { bill, isNew, cooldown } = billRequests.request(scope.tenantId, s.id, { by, participantId: scope.participantId });
+  if (isNew) {
+    const table = await repo.findTable(scope.tenantId, s.table_id);
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'tables', event: 'bill_requested',
+      data: { sessionId: s.id, tableId: s.table_id, tableCode: table?.code ?? null, by } });
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'session', event: 'bill_request',
+      data: { sessionId: s.public_id, pending: true } });
+  }
+  return { billRequest: billRequests.view(bill), already: !isNew && !cooldown, cooldown };
+}
+/** "Ya no, gracias": sólo quien la pidió y antes de que la atiendan. */
+async function cancelBillRequest(scope) {
+  const s = await openSessionOr409(scope.tenantId, scope.sessionId);
+  const r = billRequests.cancel(scope.tenantId, s.id, scope.participantId);
+  if (r === 'not_mine') throw new ForbiddenError('La cuenta la pidió otra persona de la mesa.');
+  if (r === 'acked') throw new ConflictError('Ya vienen con la cuenta.', { code: 'BILL_ACKED' });
+  if (r === 'ok') {
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'tables', event: 'bill_request_cancelled', data: { sessionId: s.id } });
+    publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'session', event: 'bill_request', data: { sessionId: s.public_id, pending: false } });
+  }
+  return { billRequest: null };
+}
+/** El personal la atiende: queda "atendida" (no se borra). No asigna mozo. */
+async function ackBillRequest(tenantId, sessionId, req) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Esa sesión no existe.');
+  if (billRequests.ack(tenantId, s.id)) {
+    // Rastro de quién la atendió (sólo el id de usuario, sin escribir en la base).
+    logger.info('bill_request_acked', { tenantId, sessionId: s.id, userId: actorOf(req) });
+    publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'bill_request_acked', data: { sessionId: s.id } });
+    publish({ tenantId, branchId: s.branch_id, topic: 'session', event: 'bill_request', data: { sessionId: s.public_id, pending: false, acked: true } });
+  }
+  return { billRequest: billRequests.view(billRequests.get(tenantId, s.id)) };
+}
+
 module.exports = {
+  requestBill, cancelBillRequest, ackBillRequest,
   callWaiter, clearWaiterCall,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,

@@ -112,6 +112,21 @@ interface NavItem {
           @if (readies().length > 1) { <p class="muted">Hay {{ readies().length - 1 }} más esperando.</p> }
           <div class="modal-actions">
             <button class="primary" (click)="carryReady(r.ticketId)">👍 Ya lo llevo</button>
+            <button (click)="postponeReady(r)">Después</button>
+          </div>
+        </div>
+      </div>
+    } @else if (bills()[0]; as b) {
+      <!-- «🧾 Pedir la cuenta»: un comensal la pidió desde su celular. -->
+      <div class="modal-scrim" (click)="postponeBill(b)">
+        <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
+          <p class="modal-icon">🧾</p>
+          <h3>Mesa {{ b.tableCode }} pide la cuenta</h3>
+          @if (b.by) { <p class="muted">La pidió {{ b.by }}.</p> }
+          <div class="modal-actions">
+            @if (canCharge()) { <button class="primary" (click)="attendBill(b, true)">Voy a cobrar</button> }
+            @else if (canAttendBill()) { <button class="primary" (click)="attendBill(b, false)">Ya voy</button> }
+            <button (click)="postponeBill(b)">Después</button>
           </div>
         </div>
       </div>
@@ -297,6 +312,9 @@ export class Shell implements OnDestroy {
   // "Listo para llevar" (R16): tickets de mesa que la cocina marcó listos.
   // Le llega a quien atiende el salón; si la mesa tiene mozo asignado, sólo
   // a ese mozo. Se saca solo cuando el ticket se entrega o la mesa se cierra.
+  // «🧾 Pedir la cuenta» (2026-12-10). "Después" la vuelve a mostrar en 90 s.
+  readonly bills = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
+  private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   readonly readies = signal<{ ticketId: number; sessionId: number; tableCode: string; station: string | null }[]>([]);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
@@ -372,9 +390,24 @@ export class Shell implements OnDestroy {
         const code = d.tableCode ?? '?';
         this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null }]);
         this.alerts.ring(`Mesa ${code} te llama`);
+      } else if (e.event === 'bill_requested' && this.currentUser.hasPermission('tables:view') && this.canAttendBill()) {
+        const d = e.data ?? {};
+        const code = d.tableCode ?? '?';
+        this.forget(`b:${d.sessionId}`);
+        this.bills.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null }]);
+        this.alerts.ring(`Mesa ${code} pide la cuenta`);
+      } else if (e.event === 'bill_request_acked' || e.event === 'bill_request_cancelled') {
+        this.forget(`b:${e.data?.sessionId}`);
+        this.bills.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
       } else if (e.event === 'waiter_call_cleared' || e.event === 'session_closed') {
         this.calls.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
-        if (e.event === 'session_closed') this.readies.update((l) => l.filter((x) => x.sessionId !== e.data?.sessionId));
+        if (e.event === 'session_closed') {
+          const sid = e.data?.sessionId;
+          for (const r of this.readies()) if (r.sessionId === sid) this.forget(`r:${r.ticketId}`);
+          this.readies.update((l) => l.filter((x) => x.sessionId !== sid));
+          this.forget(`b:${sid}`);
+          this.bills.update((l) => l.filter((x) => x.sessionId !== sid));
+        }
       } else if (e.event === 'ticket_ready' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const me = this.profile()?.id;
@@ -395,7 +428,33 @@ export class Shell implements OnDestroy {
   ngOnDestroy() {}
 
   dismissNewOrders() { this.alerts.dismiss(); }
-  dismissReady(ticketId: number) { this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
+  dismissReady(ticketId: number) { this.forget(`r:${ticketId}`); this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
+  // "Después": el aviso se esconde y vuelve en 90 s si nadie lo resolvió
+  // (un plato listo no se puede olvidar: se enfría).
+  private forget(k: string) { const t = this.later.get(k); if (t) { clearTimeout(t); this.later.delete(k); } }
+  private snooze(k: string, back: () => void) {
+    this.forget(k);
+    this.later.set(k, setTimeout(() => { this.later.delete(k); back(); }, 90_000));
+  }
+  postponeReady(r: { ticketId: number; sessionId: number; tableCode: string; station: string | null }) {
+    this.readies.update((l) => l.filter((x) => x.ticketId !== r.ticketId));
+    this.snooze(`r:${r.ticketId}`, () => this.readies.update((l) => (l.some((x) => x.ticketId === r.ticketId) ? l : [...l, r])));
+  }
+  postponeBill(b: { sessionId: number; tableCode: string; by: string | null }) {
+    this.bills.update((l) => l.filter((x) => x.sessionId !== b.sessionId));
+    this.snooze(`b:${b.sessionId}`, () => this.bills.update((l) => (l.some((x) => x.sessionId === b.sessionId) ? l : [...l, b])));
+  }
+  canCharge() { return this.currentUser.hasPermission('payments:charge') && this.currentUser.hasPermission('payments:view'); }
+  // Mismo criterio que el servidor (tables:open_session o payments:charge): a quien no puede atenderla no le suena.
+  canAttendBill() { return this.currentUser.hasPermission('tables:open_session') || this.currentUser.hasPermission('payments:charge'); }
+  // "Voy a cobrar" / "Ya voy": queda atendida (el comensal ve "Ya vienen con
+  // la cuenta"). "Voy a cobrar" además abre Caja; el cobro se confirma ahí.
+  attendBill(b: { sessionId: number }, toCash: boolean) {
+    this.forget(`b:${b.sessionId}`);
+    this.bills.update((l) => l.filter((x) => x.sessionId !== b.sessionId));
+    this.api.post(`/api/tables/sessions/${b.sessionId}/bill-request/ack`, {}).subscribe({ error: () => { /* queda marcada en Mesas */ } });
+    if (toCash) this.router.navigateByUrl(this.router.url.startsWith('/admin') ? '/admin/caja' : '/staff/caja');
+  }
   // "Ya lo llevo" marca el ticket como entregado (cocina no tiene que tocar
   // "Entregar"). Si falla, el aviso igual se cierra y el ticket queda en
   // "Listo" en Cocina, como antes.

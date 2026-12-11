@@ -51,6 +51,17 @@ router.post('/sessions/:id/move', openSess, asyncHandler(async (req, res) => {
 // con ver el salón (cualquier mozo puede atender el llamado).
 router.post('/sessions/:id/waiter-call/clear', view, asyncHandler(async (req, res) =>
   res.json(await svc.clearWaiterCall(req.tenantId, +req.params.id, req))));
+// «🧾 Pedir la cuenta»: el personal la atiende ("Voy a cobrar"/"Ya voy").
+// Ver el salón NO alcanza (lo tiene el rol de sólo lectura): hace falta poder
+// abrir mesas (mozo) o cobrar (caja).
+const canAttendBill = (req, res, next) => {
+  if (!req.appUser) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  const p = req.appUser.permissions;
+  if (req.appUser.isSuperadmin || p.has('tables:open_session') || p.has('payments:charge')) return next();
+  return res.status(403).json({ error: 'Te falta el permiso "tables:open_session" o "payments:charge".', code: 'FORBIDDEN', details: { permission: 'tables:open_session' } });
+};
+router.post('/sessions/:id/bill-request/ack', canAttendBill, asyncHandler(async (req, res) =>
+  res.json(await svc.ackBillRequest(req.tenantId, +req.params.id, req))));
 // "Sigue ocupada": saca la marca de mesa colgada (ver tables.housekeeping.js).
 router.post('/sessions/:id/reactivate', openSess, asyncHandler(async (req, res) =>
   res.json(await svc.reactivateSession(req.tenantId, +req.params.id, req))));

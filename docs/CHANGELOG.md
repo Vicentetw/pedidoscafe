@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — «🧾 Pedir la cuenta» (Fase 1 del análisis; rama `feat/ola1-ux`; publicado 2026-12-10)
+- Comensal: botón «🧾 Pedir la cuenta» debajo de «🙋 Llamar al mozo» (no aparece si la mesa ya está paga). Después: «Ya pediste la cuenta. En un momento te atienden.» y, cuando el personal la atiende, «Ya vienen con la cuenta.». Si falla: «No pudimos pedir la cuenta. Probá de nuevo…». Funciona aunque el acceso haya vencido por inactividad.
+- Personal: aviso con sonido «🧾 Mesa X pide la cuenta» (después de llamados y platos listos), con «Voy a cobrar» (si puede cobrar: la marca atendida y abre Caja), «Ya voy» (mozo) y «Después» (vuelve en 90 s). En Mesas: «🧾 Pide la cuenta» / «🧾 Cuenta en camino».
+- Aviso «listo para llevar»: suma «Después» (vuelve en 90 s; antes sólo se cerraba con «Ya lo llevo»).
+- Backend: `tables/billRequests.js` (en memoria, separado de waiterCalls), `POST/DELETE /api/session/request-bill`, `POST /api/tables/sessions/:id/bill-request/ack` [tables:open_session o payments:charge; no asigna mozo]; campos `billRequest` (GET /api/session) y `bill_request` (mesas abiertas); eventos `bill_requested`, `bill_request_acked`, `bill_request_cancelled` (tables) y `bill_request` (session). Excepción de inactividad con lista exacta (`IDLE_EXEMPT`). No cobra, no crea pagos, no cambia estado ni montos de la mesa (nunca BILL_REQUESTED).
+- Revisado por auditor y seguridad (sin críticos ni altos). Corregido: con la mesa paga el pedido de cuenta deja de mostrarse; atendida hace más de 5 min vuelve el botón (el servidor la acepta pasado 1 min); el aviso suena sólo a quien puede atenderla (tables:open_session o payments:charge); limpieza de memoria; queda en el log quién la atendió (sólo id).
+- Pruebas: `pedir-cuenta.test.js` (11). Tutoriales cliente-mesa y staff-mesas.
+
 ## 2026-12-10 — Falla 5.13 arreglada: agregar/sacar mientras se manda a cocina (rama `feat/ola1-ux`; publicado 2026-12-10; motor de dinero, autorizado por el dueño)
 - `orders.service.js`: nueva `lockEditableOrder` — `addItem`, `updateItem` y `removeItem` vuelven a mirar el estado con la mesa y el pedido BLOQUEADOS (mesa → pedido). Si el pedido se mandó recién: el comensal recibe el 409 de siempre; el personal "se acaba de enviar a cocina… probá de nuevo"; si se canceló, "se canceló recién". `updateItem` relee la cantidad adentro.
 - `submitOrder`: la cuenta (`session_id`) se lee antes de la transacción; la primera lectura común ocurre con mesa y pedido ya bloqueados, así el envío ve los productos al día.

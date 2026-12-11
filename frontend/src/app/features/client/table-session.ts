@@ -135,6 +135,17 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
         } @else {
           <button type="button" class="call-btn" [disabled]="calling()" (click)="callWaiter()">{{ calling() ? 'Llamando…' : '🙋 Llamar al mozo' }}</button>
         }
+        @if (billShown(); as b) {
+          @if (b.ackAt) {
+            <p class="call-done" role="status">🧾 <span><strong>Ya vienen con la cuenta.</strong></span></p>
+          } @else {
+            <p class="call-done" role="status">🧾 <span><strong>Ya pediste la cuenta.</strong> En un momento te atienden.</span></p>
+          }
+        } @else if (state()?.session?.status !== 'PAID') {
+          <button type="button" class="call-btn" [disabled]="billing()" (click)="requestBill()">{{ billing() ? 'Pidiendo…' : '🧾 Pedir la cuenta' }}</button>
+          @if (billWait()) { <p class="muted" role="status">Hace un momento pidieron la cuenta. En un ratito podés volver a pedirla.</p> }
+        }
+        @if (billError()) { <p class="err" role="alert">{{ billError() }}</p> }
         @if (state()?.session?.status === 'PAID') {
           <p class="paid-note" role="status">✅ <span><strong>Ya está todo pagado.</strong> Si quieren algo más, pídanlo acá: se suma a la cuenta de la mesa.</span></p>
         }
@@ -364,6 +375,32 @@ export class TableSession implements OnInit, OnDestroy {
       if (e?.error?.code === 'SESSION_CLOSED') this.handleGone(e);
       else this.callError.set(e?.error?.error ?? 'No se pudo llamar al mozo. Probá de nuevo o hacele señas.');
     } finally { this.calling.set(false); }
+  }
+
+  // «🧾 Pedir la cuenta» (2026-12-10): aviso al personal, como el llamado
+  // pero propio. No cobra nada: pagar sigue siendo "Pagar". Si recién la
+  // pidieron (espera de 1 minuto) se avisa sin mostrarlo como error.
+  // Atendida hace más de 5 minutos y nadie vino: vuelve el botón para pedirla de nuevo.
+  billShown() {
+    const b = this.state()?.billRequest;
+    if (!b || this.state()?.session?.status === 'PAID') return null;
+    if (b.ackAt && Date.now() - new Date(b.ackAt).getTime() > 5 * 60 * 1000) return null;
+    return b;
+  }
+  readonly billing = signal(false);
+  readonly billError = signal('');
+  readonly billWait = signal(false);
+  async requestBill() {
+    this.billing.set(true);
+    this.billError.set('');
+    this.billWait.set(false);
+    try {
+      const r = await this.svc.requestBill();
+      this.billWait.set(r.cooldown);
+    } catch (e: any) {
+      if (e?.error?.code === 'SESSION_CLOSED') this.handleGone(e);
+      else this.billError.set('No pudimos pedir la cuenta. Probá de nuevo o hacele señas al mozo.');
+    } finally { this.billing.set(false); }
   }
 
   // Letra extra grande ("Aa", pedido del dueño 2026-12-07, personas mayores):
