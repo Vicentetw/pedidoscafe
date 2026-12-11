@@ -73,8 +73,11 @@ async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk
   // una vez; la transacción vuelve a leer el ticket con bloqueo.
   const out = await retryOnDeadlock(() => withTransaction(async (conn) => {
     // Lectura CON bloqueo: dos avances del mismo ticket quedan en fila y el
-    // segundo ve el estado que dejó el primero. Mismo orden de bloqueos que
-    // antes (ticket → pedido), para no cruzarse con cambiar cantidad/quitar.
+    // segundo ve el estado que dejó el primero. Orden: ticket → ítems de
+    // cocina → pedido. Desde 5.13 el personal que cambia cantidad/quita un
+    // producto bloquea mesa → pedido → ítems de cocina: si coinciden en el
+    // mismo instante MySQL corta uno ("Deadlock") y los dos lados se repiten
+    // una vez (retryOnDeadlock). Ver KNOWN_ISSUES 5.13.
     const ticket = await kitchenRepo.findTicket(tenantId, ticketId, conn, { forUpdate: true });
     if (!ticket) throw new NotFoundError('Ese ticket no existe.');
     if (alreadyOk && ticket.status === alreadyOk) {

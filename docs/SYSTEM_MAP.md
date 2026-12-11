@@ -318,7 +318,7 @@ DRAFT ─► SUBMITTED ─► VALIDATING_STOCK ─► CONFIRMED ─► QUEUED �
 DRAFT/SUBMITTED/VALIDATING_STOCK ─► CANCELLED
 ```
 
-`submitOrder` (`orders.service.js`) hace todo en una sola transacción:
+`submitOrder` (`orders.service.js`) hace todo en una sola transacción (desde 2026-12-10 lee la cuenta del pedido ANTES de la transacción y la repite una vez ante deadlock):
 1. Lock de la sesión, después del pedido.
 2. `validateAndReserveStock`, que reserva las recetas.
 3. `validateAndDecrementSimpleStock`.
@@ -328,6 +328,8 @@ DRAFT/SUBMITTED/VALIDATING_STOCK ─► CANCELLED
 7. Rutea cada ítem a su estación y crea un ticket por estación.
 8. Pasa a QUEUED.
 9. Recalcula el total de la mesa y la pasa a SERVING. Si estaba PAID y aparece saldo nuevo, vuelve a PARTIALLY_PAID.
+
+**Orden de bloqueos (5.13, 2026-12-10):** agregar/cambiar/sacar (`lockEditableOrder`), enviar, cancelar y cobrar bloquean **mesa → pedido**; agregar/cambiar/sacar revalidan el estado con el pedido bloqueado (si se mandó recién: 409 `ORDER_NOT_EDITABLE`). Cocina (`advanceTicket`) va ticket → ítems de cocina → pedido; los cruces con cocina se resuelven con un reintento (`retryOnDeadlock`) de cada lado.
 10. Encola `OrderConfirmed` y `KitchenTicketQueued`.
 
 Después del commit, el SSE publica `ticket_new`, `order_confirmed` y `session_updated`.

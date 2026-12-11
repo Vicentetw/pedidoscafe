@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-10 — Falla 5.13 arreglada: agregar/sacar mientras se manda a cocina (rama `feat/ola1-ux`; publicado 2026-12-10; motor de dinero, autorizado por el dueño)
+- `orders.service.js`: nueva `lockEditableOrder` — `addItem`, `updateItem` y `removeItem` vuelven a mirar el estado con la mesa y el pedido BLOQUEADOS (mesa → pedido). Si el pedido se mandó recién: el comensal recibe el 409 de siempre; el personal "se acaba de enviar a cocina… probá de nuevo"; si se canceló, "se canceló recién". `updateItem` relee la cantidad adentro.
+- `submitOrder`: la cuenta (`session_id`) se lee antes de la transacción; la primera lectura común ocurre con mesa y pedido ya bloqueados, así el envío ve los productos al día.
+- `cancelOrder`: bloquea mesa → pedido (antes al revés): se van los ciclos cancelar↔enviar y cancelar↔cobrar. `lockSession` sin exigir mesa abierta (cancelar en mesa cerrada sigue).
+- Reintento único ante deadlock (`retryOnDeadlock`) en enviar, agregar, cambiar y sacar; auditoría y avisos corren una sola vez, después del intento que se guardó.
+- Pruebas: `mesa-carrera-envio.test.js` pasa de 2+3 `todo` a 11 normales (escenarios 1, 1b, 2, 3 con carrera real, choques en enviar/agregar/cambiar/sacar, personal sin duplicar ticket/stock/auditoría, mostrador). Suite 507/507 y con 1 conexión 506 + 1 salteada.
+- Revisado por auditor y seguridad (independientes): sin críticos/altos/medios de seguridad; corregido lo marcado (mensajes por estado/actor, prueba de carrera real, cobertura de reintentos, comentario de kitchen.service.js).
+
 ## 2026-12-10 — Fase 0 de pedidos de mesa: pruebas de diagnóstico (rama `feat/ola1-ux`; sin publicar, sólo pruebas)
 - Autorizado por el dueño: sólo pruebas, sin tocar código de producción. Análisis previo en `docs/analisis-mejoras-pedidos-mesa.md` (10 rondas).
 - `backend/test/mesa-carrera-envio.test.js` (T 998430): 2 controles (pasan) y 3 pruebas de la carrera agregar/sacar vs. enviar, marcadas `todo` porque hoy FALLAN (reproducidas sin azar): (1) el comensal agrega mientras el mozo manda todo → el producto queda en un pedido ya en cocina SIN línea de cocina, sin descontar stock, y "mi parte" lo cobra (1500 vs 1000 en cocina); (1b) el comensal saca un producto mientras se manda → se borra de un pedido ya en cocina, cocina pierde la línea sin aviso y el stock queda descontado; (2) el envío ya empezó y el comensal agrega → el producto queda "en cola" sin línea en cocina y FUERA del total (se regala). El escenario 2 necesita 2 conexiones (se salta con DB_CONNECTION_LIMIT=1).

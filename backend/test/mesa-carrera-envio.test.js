@@ -2,11 +2,9 @@
 // pruebas de DIAGNÓSTICO de la carrera "un comensal agrega (o saca) un
 // producto mientras el mozo manda los pedidos de la mesa a cocina".
 //
-// Sólo pruebas: no se tocó código de producción. Las que describen el
-// comportamiento CORRECTO y hoy fallan van marcadas `todo` (node:test las
-// muestra como falladas pero no rompen la suite) hasta que el dueño
-// autorice el arreglo (Fase 2, motor de dinero). Las de control (sin
-// carrera) tienen que pasar.
+// Primero entraron como `todo` (fallaban: carrera reproducida). Con el
+// arreglo de la Fase 2 (5.13, autorizado por el dueño 2026-12-10) pasan a
+// ser pruebas normales: tienen que pasar siempre.
 //
 // La carrera se fuerza sin azar reemplazando un momento `repo.findOrder`
 // (mismo patrón que payments-mp-expire.test.js con el proveedor de MP):
@@ -33,7 +31,6 @@ const ctx = {};
 let n = 0;
 const realFindOrder = ordersRepo.findOrder;
 const TWO_CONNS = config.db.connectionLimit >= 2;
-const FALLA = 'FALLA CONOCIDA (carrera agregar/enviar) — sin arreglar hasta que el dueño autorice la Fase 2';
 
 before(async () => {
   await resetTenant(T);
@@ -105,7 +102,7 @@ function enElMedio(orderId, { dentroDeTransaccion }, mientras) {
   let armed = true;
   ordersRepo.findOrder = async (tenantId, id, conn) => {
     const row = await realFindOrder(tenantId, id, conn);
-    if (armed && Number(id) === Number(orderId) && (!!conn === dentroDeTransaccion)) {
+    if (armed && Number(id) === Number(orderId) && (dentroDeTransaccion == null || !!conn === dentroDeTransaccion)) {
       armed = false;
       await mientras();
     }
@@ -137,7 +134,7 @@ test('control: después de mandado, el comensal ya no puede agregar (409 ORDER_N
 // ------------------------------------------------------------ escenario 1
 // El comensal toca "+" y, entre que su celular ve el pedido como borrador
 // y se guarda el producto, el mozo manda todo a cocina.
-test('escenario 1: el comensal agrega mientras el mozo manda todo — el producto NO debe quedar cobrado sin llegar a cocina', { todo: FALLA }, async () => {
+test('escenario 1: el comensal agrega mientras el mozo manda todo — el producto NO debe quedar cobrado sin llegar a cocina', async () => {
   const m = await mesaConBorrador();
   const stockAntes = await stockMedialuna();
   let envio;
@@ -157,7 +154,7 @@ test('escenario 1: el comensal agrega mientras el mozo manda todo — el product
   assert.equal(parte, cocina, `"mi parte" cobra algo que cocina no recibió. ${diag}`);
 });
 
-test('escenario 1 (sacar): el comensal saca un producto mientras el mozo manda todo — no debe borrarse de un pedido ya en cocina', { todo: FALLA }, async () => {
+test('escenario 1 (sacar): el comensal saca un producto mientras el mozo manda todo — no debe borrarse de un pedido ya en cocina', async () => {
   const m = await mesaConBorrador();
   await orderSvc.addItem(T, m.orderId, { productCode: 'medialuna', qty: 1 }, guest);
   const [[med]] = await db.query("SELECT id FROM order_items WHERE order_id = ? AND name_snapshot = 'Medialuna'", [m.orderId]);
@@ -177,10 +174,14 @@ test('escenario 1 (sacar): el comensal saca un producto mientras el mozo manda t
 // ------------------------------------------------------------ escenario 2
 // El envío ya leyó el pedido y, antes de tomar los bloqueos, el comensal
 // guarda un producto (otra conexión). Con 1 sola conexión esto se colgaría.
-test('escenario 2: el comensal agrega mientras el envío ya empezó — todo producto del pedido enviado debe llegar a cocina y estar en el total', { skip: !TWO_CONNS && 'necesita DB_CONNECTION_LIMIT >= 2', todo: TWO_CONNS && FALLA }, async () => {
+// Guardia: con la lectura de la cuenta FUERA de la transacción, un agregado
+// en ese instante entra antes del envío y llega a cocina. Si alguien vuelve
+// a leer el pedido adentro antes de los bloqueos, esta prueba vuelve a fallar.
+test('escenario 2: el comensal agrega mientras el envío ya empezó — todo producto del pedido enviado debe llegar a cocina y estar en el total', { skip: !TWO_CONNS && 'necesita DB_CONNECTION_LIMIT >= 2' }, async () => {
   const m = await mesaConBorrador();
   let agregado = null;
-  enElMedio(m.orderId, { dentroDeTransaccion: true }, async () => {
+  // Se dispara en la PRIMERA lectura que haga el envío (dentro o fuera de su transacción).
+  enElMedio(m.orderId, { dentroDeTransaccion: null }, async () => {
     try { await orderSvc.addItem(T, m.orderId, { productCode: 'medialuna', qty: 1 }, guest); agregado = 'ok'; } catch (e) { agregado = e.code || e.message; }
   });
   await orderSvc.submitOrder(T, m.orderId, staff);
@@ -192,4 +193,90 @@ test('escenario 2: el comensal agrega mientras el envío ya empezó — todo pro
   const diag = `agregado=${agregado} | pedido=${JSON.stringify(p)} | items=${JSON.stringify(items)} | sinCocina=${JSON.stringify(huerfanos)}`;
   assert.deepEqual(huerfanos, [], `hay productos marcados para cocina sin línea en cocina. ${diag}`);
   assert.equal(Number(p.total), suma, `el total del pedido no incluye todo lo que tiene. ${diag}`);
+});
+
+// ------------------------------------------------------------ choque (deadlock)
+// MySQL corta una de dos transacciones que se bloquean mutuamente (error
+// 1213). Se simula una vez y se espera que la operación se repita sola en
+// vez de devolverle un error 500 al mozo o al comensal.
+function chocaUnaVez(nombre) {
+  const real = ordersRepo[nombre];
+  let veces = 0;
+  ordersRepo[nombre] = async (...a) => {
+    if (veces++ === 0) { const e = new Error('Deadlock found when trying to get lock'); e.errno = 1213; e.code = 'ER_LOCK_DEADLOCK'; throw e; }
+    return real(...a);
+  };
+  return () => { ordersRepo[nombre] = real; };
+}
+
+test('choque: si MySQL corta el envío por deadlock, se repite solo y el pedido llega a cocina', async () => {
+  const m = await mesaConBorrador();
+  const restore = chocaUnaVez('lockOrder');
+  try { await orderSvc.submitOrder(T, m.orderId, staff); } finally { restore(); }
+  assert.equal((await pedido(m.orderId)).status, 'QUEUED');
+  assert.deepEqual(await sinCocina(m.sessionId), []);
+});
+
+test('choque: si MySQL corta un agregado por deadlock, se repite solo', async () => {
+  const m = await mesaConBorrador();
+  const restore = chocaUnaVez('addItem');
+  try { await orderSvc.addItem(T, m.orderId, { productCode: 'medialuna', qty: 1 }, guest); } finally { restore(); }
+  assert.equal((await itemsDe(m.orderId)).length, 2);
+});
+
+// Carrera real: el envío ya tiene la mesa bloqueada y el comensal toca "+".
+// El agregado tiene que esperar y, como el pedido ya salió, recibir 409.
+test('escenario 3: el envío tiene la mesa bloqueada y el comensal agrega — espera y recibe 409, nada queda sin cocina', { skip: !TWO_CONNS && 'necesita DB_CONNECTION_LIMIT >= 2' }, async () => {
+  const m = await mesaConBorrador();
+  const realLockOrder = ordersRepo.lockOrder;
+  let agregado = null;
+  let pendiente = null;
+  ordersRepo.lockOrder = async (...a) => {
+    if (!pendiente) {
+      pendiente = orderSvc.addItem(T, m.orderId, { productCode: 'medialuna', qty: 1 }, guest)
+        .then(() => { agregado = 'ok'; }, (e) => { agregado = e.code || e.message; });
+      await new Promise((r) => setTimeout(r, 200)); // el agregado queda esperando el bloqueo de la mesa
+    }
+    return realLockOrder(...a);
+  };
+  try { await orderSvc.submitOrder(T, m.orderId, staff); } finally { ordersRepo.lockOrder = realLockOrder; }
+  await pendiente;
+  assert.equal(agregado, 'ORDER_NOT_EDITABLE');
+  assert.deepEqual(await sinCocina(m.sessionId), []);
+  assert.equal((await itemsDe(m.orderId)).length, 1);
+});
+
+test('choque: cambiar cantidad y sacar también se repiten solos', async () => {
+  const m = await mesaConBorrador();
+  const [[it]] = await db.query('SELECT id FROM order_items WHERE order_id = ?', [m.orderId]);
+  let restore = chocaUnaVez('updateItemQty');
+  try { await orderSvc.updateItem(T, m.orderId, it.id, { qty: 3 }, guest); } finally { restore(); }
+  assert.equal((await db.query('SELECT qty FROM order_items WHERE id = ?', [it.id]))[0][0].qty, 3);
+  restore = chocaUnaVez('deleteItem');
+  try { await orderSvc.removeItem(T, m.orderId, it.id, guest); } finally { restore(); }
+  assert.equal((await itemsDe(m.orderId)).length, 0);
+});
+
+test('choque: un agregado del personal a un pedido ya en cocina se repite sin duplicar ticket, stock ni auditoría', async () => {
+  const m = await mesaConBorrador();
+  await orderSvc.submitOrder(T, m.orderId, staff);
+  const stockAntes = await stockMedialuna();
+  const encargado = { kind: 'staff', actorId: null, canAmendPaid: true, canCancelAfterPrep: false };
+  const restore = chocaUnaVez('addItem');
+  try { await orderSvc.addItem(T, m.orderId, { productCode: 'medialuna', qty: 1 }, encargado); } finally { restore(); }
+  assert.deepEqual(await sinCocina(m.sessionId), []);
+  assert.equal(await stockMedialuna(), stockAntes - 1, 'el stock baja una sola vez');
+  const [[tk]] = await db.query('SELECT COUNT(*) n FROM kitchen_tickets WHERE order_id = ?', [m.orderId]);
+  assert.equal(tk.n, 2, 'el ticket original y uno solo por el agregado');
+  const [[au]] = await db.query("SELECT COUNT(*) n FROM audit_log WHERE tenant_id = ? AND action = 'amend_add' AND entity_id = ?", [T, String(m.orderId)]);
+  assert.equal(au.n, 1, 'una sola auditoría');
+});
+
+test('mostrador (sin mesa): agregar y mandar siguen funcionando', async () => {
+  const o = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, staff);
+  await orderSvc.addItem(T, o.id, { productCode: 'cafe', qty: 2 }, staff);
+  await orderSvc.submitOrder(T, o.id, staff);
+  const p = await pedido(o.id);
+  assert.equal(p.status, 'QUEUED');
+  assert.equal(p.total, '2000.00');
 });

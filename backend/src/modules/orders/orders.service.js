@@ -84,6 +84,30 @@ async function lockOpenSession(tenantId, sessionId, conn) {
   if (sessionId) assertSessionOpen(await tablesRepo.lockSession(tenantId, sessionId, conn));
 }
 
+// 5.13 (2026-12-10): agregar/cambiar/sacar validaba el estado del pedido
+// ANTES de la transacción; si en el medio el mozo (o "Ya pedimos todo") lo
+// mandaba a cocina, el cambio caía en un pedido ya enviado: producto
+// cobrado sin llegar a cocina, o borrado de cocina sin aviso. Ahora se
+// vuelve a mirar con la mesa y el pedido BLOQUEADOS (mesa → pedido, el
+// mismo orden que submitOrder y el cobro). Si el pedido se mandó recién,
+// el comensal recibe el 409 de siempre.
+async function lockEditableOrder(tenantId, order, actor, staffAmend, conn) {
+  await lockOpenSession(tenantId, order.session_id, conn);
+  const fresh = await repo.lockOrder(tenantId, order.id, conn);
+  if (!fresh) throw new NotFoundError('Ese pedido no existe.');
+  const freshAmend = !['DRAFT', 'REJECTED_STOCK'].includes(fresh.status);
+  if (freshAmend !== staffAmend) {
+    if (fresh.status === 'CANCELLED') {
+      throw new ConflictError('Este pedido se canceló recién; no se puede editar.', { code: 'ORDER_NOT_EDITABLE' });
+    }
+    // El comensal recibe el mensaje de siempre ("Pedile al mozo…").
+    if (actor.kind !== 'staff') assertEditable(fresh, actor);
+    throw new ConflictError('Este pedido se acaba de enviar a cocina; no se puede editar así. Mirá cómo quedó y probá de nuevo.', { code: 'ORDER_NOT_EDITABLE' });
+  }
+  assertEditable(fresh, actor);
+  return fresh;
+}
+
 async function resolvePricedItem(tenantId, branchId, input, conn = pool) {
   const [[product]] = await conn.query(
     `SELECT id, category_id, name, base_price, currency, requires_age_verification
@@ -257,8 +281,8 @@ async function addItem(tenantId, orderId, input, actor) {
   const staffAmend = !['DRAFT', 'REJECTED_STOCK'].includes(order.status);
   const priced = await resolvePricedItem(tenantId, order.branch_id, input, pool);
 
-  await withTransaction(async (conn) => {
-    await lockOpenSession(tenantId, order.session_id, conn);
+  await retryOnDeadlock(() => withTransaction(async (conn) => {
+    await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
     const itemId = await repo.addItem(tenantId, orderId, {
       ...priced,
       participantId: order.participant_id,
@@ -291,7 +315,7 @@ async function addItem(tenantId, orderId, input, actor) {
       await enqueue(conn, { tenantId, branchId: order.branch_id, type: 'OrderAmended', payload: { orderId, itemId, kind: 'add' } });
     }
     return itemId;
-  });
+  }));
 
   if (staffAmend) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_add', after: { productCode: input.productCode, qty: input.qty ?? 1 } });
@@ -309,13 +333,18 @@ async function updateItem(tenantId, orderId, itemId, { qty }, actor) {
   if (!order) throw new NotFoundError('Ese pedido no existe.');
   assertEditable(order, actor);
   const staffAmend = !['DRAFT', 'REJECTED_STOCK'].includes(order.status);
-  const item = await repo.findItem(tenantId, orderId, itemId);
-  if (!item) throw new NotFoundError('Ese ítem no existe en el pedido.');
+  const before = await repo.findItem(tenantId, orderId, itemId);
+  if (!before) throw new NotFoundError('Ese ítem no existe en el pedido.');
   const q = Math.max(1, Math.trunc(qty));
-  const unitCents = toCents(item.unit_price) + toCents(item.modifiers_total);
-  const delta = q - item.qty;
-  await withTransaction(async (conn) => {
-    await lockOpenSession(tenantId, order.session_id, conn);
+  let item = before;
+  let delta = q - before.qty;
+  await retryOnDeadlock(() => withTransaction(async (conn) => {
+    await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
+    // Con el pedido bloqueado: la cantidad de ahora (otro pudo cambiarla recién).
+    item = await repo.findItem(tenantId, orderId, itemId, conn);
+    if (!item) throw new NotFoundError('Ese ítem no existe en el pedido.');
+    delta = q - item.qty;
+    const unitCents = toCents(item.unit_price) + toCents(item.modifiers_total);
     if (staffAmend && delta !== 0) {
       // Pedido ya confirmado: el stock simple ya se descontó por la
       // cantidad vieja — se ajusta sólo la diferencia (igual que
@@ -340,7 +369,7 @@ async function updateItem(tenantId, orderId, itemId, { qty }, actor) {
       await repo.recomputeSessionTotal(tenantId, order.session_id, conn);
       await resyncSessionStatus(tenantId, order.session_id, conn);
     }
-  });
+  }));
   if (staffAmend && delta !== 0) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_qty', before: { itemId, qty: item.qty }, after: { itemId, qty: q } });
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_new', data: { orderId } });
@@ -354,9 +383,10 @@ async function removeItem(tenantId, orderId, itemId, actor) {
   if (!order) throw new NotFoundError('Ese pedido no existe.');
   assertEditable(order, actor);
   const staffAmend = !['DRAFT', 'REJECTED_STOCK'].includes(order.status);
-  const removedItem = staffAmend ? await repo.findItem(tenantId, orderId, itemId) : null;
-  await withTransaction(async (conn) => {
-    await lockOpenSession(tenantId, order.session_id, conn);
+  let removedItem = null;
+  await retryOnDeadlock(() => withTransaction(async (conn) => {
+    await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
+    removedItem = staffAmend ? await repo.findItem(tenantId, orderId, itemId, conn) : null;
     // ON DELETE CASCADE se lleva puesto el kitchen_ticket_item si ya
     // había uno (sólo pasa en staffAmend) — seguro porque assertEditable
     // sólo deja tocar CONFIRMED/QUEUED, nunca algo ya en PREPARING.
@@ -382,7 +412,7 @@ async function removeItem(tenantId, orderId, itemId, actor) {
     if (staffAmend) {
       await enqueue(conn, { tenantId, branchId: order.branch_id, type: 'OrderAmended', payload: { orderId, itemId, kind: 'remove' } });
     }
-  });
+  }));
   if (staffAmend && removedItem) {
     await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_remove', before: { itemId, productId: removedItem.product_id, qty: removedItem.qty } });
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_updated', data: { orderId } });
@@ -393,9 +423,17 @@ async function removeItem(tenantId, orderId, itemId, actor) {
 
 // ============================================================ submit
 async function submitOrder(tenantId, orderId, actor) {
-  const result = await withTransaction(async (conn) => {
+  // 5.13: la cuenta del pedido (session_id) se lee ANTES de la transacción:
+  // un pedido nunca cambia de cuenta (cambiar de mesa mueve la cuenta entera).
+  // Leerla adentro sin bloqueo fijaba la "foto" de la transacción antes de
+  // los bloqueos, y un producto agregado en ese instante quedaba "en cola"
+  // sin llegar a cocina y fuera del total. Ahora la primera lectura común
+  // (listItems) ocurre con mesa y pedido ya bloqueados.
+  const current = await repo.findOrder(tenantId, orderId);
+  // Si MySQL corta por deadlock, se repite entera una vez (lo de después
+  // del commit corre una sola vez).
+  const result = await retryOnDeadlock(() => withTransaction(async (conn) => {
     // Sesión antes que pedido: el mismo orden de locks que chargeSession.
-    const current = await repo.findOrder(tenantId, orderId, conn);
     const session = current?.session_id ? await tablesRepo.lockSession(tenantId, current.session_id, conn) : null;
     const order = await repo.lockOrder(tenantId, orderId, conn);
     if (!order) throw new NotFoundError('Ese pedido no existe.');
@@ -473,7 +511,7 @@ async function submitOrder(tenantId, orderId, actor) {
       await enqueue(conn, { tenantId, branchId: order.branch_id, type: 'KitchenTicketQueued', payload: { orderId, ticketId: t.id, stationId: t.stationId } });
     }
     return { order: await repo.findOrder(tenantId, orderId, conn), ticketIds };
-  });
+  }));
 
   if (result.rejected) {
     // avisar a las pantallas que la disponibilidad cambió (caso obligatorio 8)
@@ -553,6 +591,10 @@ async function cancelOrderOnce(tenantId, orderId, { reason } = {}, actor) {
   }
 
   await withTransaction(async (conn) => {
+    // 5.13: mesa antes que pedido, como el envío y el cobro (antes era al
+    // revés y podía trabarse con ellos). lockSession no exige mesa abierta:
+    // cancelar en una mesa cerrada sigue funcionando.
+    if (order.session_id) await tablesRepo.lockSession(tenantId, order.session_id, conn);
     const fresh = await repo.lockOrder(tenantId, orderId, conn);
     if (TERMINAL.has(fresh.status)) return;
     // Re-chequeo con el pedido bloqueado: cocina pudo avanzar un ticket recién.
