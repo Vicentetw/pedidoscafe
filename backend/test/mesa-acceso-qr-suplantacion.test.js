@@ -330,3 +330,78 @@ test('quitar: quien canceló todo lo suyo vuelve a poder ser sacado por otro com
   assert.equal((await api(beto.token, 'POST', `/api/session/orders/${p}/cancel`, {})).status, 200);
   assert.equal((await api(ana.token, 'DELETE', `/api/session/participants/${beto.participantPublicId}`)).status, 200);
 });
+
+// ------------------------------------------------------------ aviso «Se sumó X» y «No lo conozco» (5.14, paso 3)
+const sse = require('../src/http/sse');
+function escuchar() {
+  const got = [];
+  const stop = sse._tap((ev) => { if (ev.tenantId === T) got.push(ev); });
+  return { got, stop };
+}
+
+test('se suma alguien nuevo: la mesa recibe el aviso con su nombre; quien vuelve con su llave no dispara aviso', async () => {
+  const qr = await newTable();
+  const ana = await (await api(null, 'POST', '/api/public/table-sessions', { qrToken: qr, displayName: 'Ana' })).json();
+  const e = escuchar();
+  try {
+    await entrar(qr, { displayName: 'Juan' });
+    await api(null, 'POST', '/api/public/table-sessions', { qrToken: qr, displayName: 'Ana', claim: true, claimKeys: [ana.claimKey] });
+  } finally { e.stop(); }
+  const joins = e.got.filter((x) => x.event === 'participant_joined');
+  assert.equal(joins.length, 2);
+  assert.equal(joins[0].data.displayName, 'Juan');
+  assert.equal(joins[0].data.notice, true);
+  assert.equal(joins[1].data.notice, false, 'Ana volviendo no es "alguien nuevo"');
+});
+
+test('«No lo conozco»: le llega al personal (con mesa y nombre), una sola vez por persona', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const juan = await entrar(qr, { displayName: 'Juan' });
+  const e = escuchar();
+  let r1, r2;
+  try {
+    r1 = await (await api(ana.token, 'POST', `/api/session/participants/${juan.participantPublicId}/report`)).json();
+    r2 = await (await api(ana.token, 'POST', `/api/session/participants/${juan.participantPublicId}/report`)).json();
+  } finally { e.stop(); }
+  assert.equal(r1.already, false);
+  assert.equal(r2.already, true);
+  const avisos = e.got.filter((x) => x.event === 'unknown_guest');
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].topic, 'tables', 'sólo al personal');
+  assert.equal(avisos[0].data.name, 'Juan');
+  assert.equal(avisos[0].data.by, 'Ana');
+});
+
+test('«No lo conozco»: no sirve sobre alguien de otra mesa ni sobre uno mismo', async () => {
+  const ana = await entrar(await newTable(), { displayName: 'Ana' });
+  const otro = await entrar(await newTable(), { displayName: 'Beto' });
+  assert.equal((await api(ana.token, 'POST', `/api/session/participants/${otro.participantPublicId}/report`)).status, 404);
+  assert.equal((await api(ana.token, 'POST', `/api/session/participants/${ana.participantPublicId}/report`)).status, 409);
+});
+
+test('si el local apaga el aviso de ingreso, no se avisa a la mesa', async () => {
+  await settingsRepo.set(T, 'tables.join_notice', false, { branchId: ctx.branchId });
+  const e = escuchar();
+  try {
+    const qr = await newTable();
+    await entrar(qr, { displayName: 'Ana' });
+    await entrar(qr, { displayName: 'Juan' });
+  } finally {
+    e.stop();
+    await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'tables.join_notice'", [T]);
+  }
+  assert.ok(e.got.filter((x) => x.event === 'participant_joined').every((x) => x.data.notice === false));
+});
+
+test('«No lo conozco»: tope de 3 avisos por mesa (que no se pueda hacer sonar al personal sin parar)', async () => {
+  const qr = await newTable();
+  const ana = await entrar(qr, { displayName: 'Ana' });
+  const otros = [];
+  for (const n of ['B1', 'B2', 'B3', 'B4']) otros.push(await entrar(qr, { displayName: n }));
+  const e = escuchar();
+  try {
+    for (const o of otros) await api(ana.token, 'POST', `/api/session/participants/${o.participantPublicId}/report`);
+  } finally { e.stop(); }
+  assert.equal(e.got.filter((x) => x.event === 'unknown_guest').length, 3);
+});

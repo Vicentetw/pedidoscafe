@@ -183,6 +183,11 @@ export class TableSessionService {
     try { localStorage.setItem('pc.claims', JSON.stringify(list)); } catch { /* sin storage */ }
   }
 
+  /** «No lo conozco»: avisa al personal que alguien que se sumó no es del grupo. */
+  reportUnknown(participantPublicId: string) {
+    return this.w(firstValueFrom(this.http.post(`${this.base}/api/session/participants/${encodeURIComponent(participantPublicId)}/report`, {}, { headers: this.authHeaders() })));
+  }
+
   /** Cambiarse el nombre (p. ej. quien entró como "Ana 2"). */
   async renameSelf(displayName: string) {
     await this.w(firstValueFrom(this.http.patch(`${this.base}/api/session/me`, { displayName }, { headers: this.authHeaders() })));

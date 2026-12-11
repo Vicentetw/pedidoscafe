@@ -30,6 +30,12 @@ router.post(
   })
 );
 
+// «No lo conozco»: avisa al personal que alguien que se sumó no es del grupo.
+router.post('/participants/:publicId/report', asyncHandler(async (req, res) => {
+  if (String(req.params.publicId).length > 40) return res.status(404).json({ error: 'Esa persona no está en la mesa.', code: 'NOT_FOUND' });
+  res.json(await svc.reportUnknownGuest(req.tableSession, req.params.publicId));
+}));
+
 // Cambiarse el nombre (p. ej. quien entró como "Ana 2").
 router.patch('/me', asyncHandler(async (req, res) => {
   const { displayName } = s.renameSelf.parse(req.body);

@@ -134,7 +134,12 @@ function handleOrderTrackingStream(req, res) {
  * Empuja un evento a las conexiones que correspondan.
  * @param {{ tenantId: number, branchId?: number|null, topic: string, event: string, data: any }} msg
  */
+// Sólo para pruebas: ver qué se publicó sin abrir conexiones.
+const taps = new Set();
+function _tap(fn) { taps.add(fn); return () => taps.delete(fn); }
+
 function publish({ tenantId, branchId = null, topic, event, data }) {
+  for (const t of taps) { try { t({ tenantId, branchId, topic, event, data }); } catch { /* prueba */ } }
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   let sent = 0;
   for (const c of clients) {
@@ -172,4 +177,4 @@ function closeAll() {
   logger.info('sse_closed_all');
 }
 
-module.exports = { handleStream, handleGuestStream, handleOrderTrackingStream, publish, connectionCount, closeAll };
+module.exports = { handleStream, handleGuestStream, handleOrderTrackingStream, publish, connectionCount, closeAll, _tap };

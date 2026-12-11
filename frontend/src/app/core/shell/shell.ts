@@ -102,6 +102,18 @@ interface NavItem {
           </div>
         </div>
       </div>
+    } @else if (unknowns()[0]; as u) {
+      <!-- «No lo conozco»: un cliente avisa que alguien que se sumó a su mesa no es del grupo. -->
+      <div class="modal-scrim" (click)="dismissUnknown(u)">
+        <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
+          <p class="modal-icon">🚨</p>
+          <h3>Mesa {{ u.tableCode }}: no conocen a {{ u.name }}</h3>
+          @if (u.by) { <p class="muted">Avisó {{ u.by }}. Si no es del grupo, sacalo desde la mesa con «quitar de la mesa».</p> }
+          <div class="modal-actions">
+            <button class="primary" (click)="dismissUnknown(u)">Ya voy</button>
+          </div>
+        </div>
+      </div>
     } @else if (readies()[0]; as r) {
       <!-- Aviso de "listo" (R16): cocina o barra marcó listo algo de una mesa. -->
       <div class="modal-scrim">
@@ -309,12 +321,15 @@ export class Shell implements OnDestroy {
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
   readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
-  // "Listo para llevar" (R16): tickets de mesa que la cocina marcó listos.
-  // Le llega a quien atiende el salón; si la mesa tiene mozo asignado, sólo
-  // a ese mozo. Se saca solo cuando el ticket se entrega o la mesa se cierra.
+  // «No lo conozco» (2026-12-11).
+  readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
+  dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
   // «🧾 Pedir la cuenta» (2026-12-10). "Después" la vuelve a mostrar en 90 s.
   readonly bills = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
+  // "Listo para llevar" (R16): tickets de mesa que la cocina marcó listos.
+  // Le llega a quien atiende el salón; si la mesa tiene mozo asignado, sólo
+  // a ese mozo. Se saca solo cuando el ticket se entrega o la mesa se cierra.
   readonly readies = signal<{ ticketId: number; sessionId: number; tableCode: string; station: string | null }[]>([]);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
@@ -390,6 +405,12 @@ export class Shell implements OnDestroy {
         const code = d.tableCode ?? '?';
         this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null }]);
         this.alerts.ring(`Mesa ${code} te llama`);
+      } else if (e.event === 'unknown_guest' && this.currentUser.hasPermission('tables:view')) {
+        const d = e.data ?? {};
+        const code = d.tableCode ?? '?';
+        const name = d.name ?? 'alguien';
+        this.unknowns.update((l) => [...l.filter((x) => !(x.sessionId === d.sessionId && x.name === name)), { sessionId: d.sessionId, tableCode: code, name, by: d.by ?? null }]);
+        this.alerts.ring(`Mesa ${code}: no conocen a ${d.name ?? 'alguien'}`);
       } else if (e.event === 'bill_requested' && this.currentUser.hasPermission('tables:view') && this.canAttendBill()) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -407,6 +428,7 @@ export class Shell implements OnDestroy {
           this.readies.update((l) => l.filter((x) => x.sessionId !== sid));
           this.forget(`b:${sid}`);
           this.bills.update((l) => l.filter((x) => x.sessionId !== sid));
+          this.unknowns.update((l) => l.filter((x) => x.sessionId !== sid));
         }
       } else if (e.event === 'ticket_ready' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};

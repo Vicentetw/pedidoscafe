@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — Seguridad 5.14 (paso 3): aviso «Se sumó Juan» con «No lo conozco» (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Cuando entra alguien nuevo a la mesa (no quien vuelve con su llave), los demás ven «👋 Se sumó Juan a la mesa.» con «Ok» y «No lo conozco». «No lo conozco» (`POST /api/session/participants/:publicId/report`) avisa al personal con sonido: «🚨 Mesa 5: no conocen a Juan · Avisó Ana», y el mozo lo saca con «quitar de la mesa» si no es del grupo. Un aviso por persona (en memoria). No funciona sobre otra mesa ni sobre uno mismo.
+- Evento `participant_joined` suma `participantPublicId` y `notice`; evento nuevo `unknown_guest` (tema tables). Setting `tables.join_notice` (default true). `http/sse.js` suma `_tap` sólo para pruebas.
+- Pruebas: 4 nuevas en `mesa-acceso-qr-suplantacion.test.js`. Tutoriales cliente-mesa y staff-mesas.
+- Revisado por auditor y seguridad (sin críticos ni altos). Corregido: tope de 3 avisos por mesa y por persona que avisa (2 h) y tope de memoria; el aviso se marca recién después de enviarlo; el cartel del personal no se repite y se borra al cerrarse la mesa; en el celular, el aviso se va si esa persona ya no está; si el setting no se puede leer, se avisa igual.
+
 ## 2026-12-11 — Seguridad 5.14 (paso 2): quitar de la mesa sólo a quien no pidió (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Un comensal sólo puede sacar de la mesa a quien todavía no pidió nada (un borrador vacío no cuenta). Si ya pidió: 409 `HAS_ORDERS` «Ana ya pidió. Si hay que sacarla de la mesa, pedile al mozo.» Así alguien de afuera (foto del QR) no saca a quien está comiendo. Setting `tables.guest_remove_only_without_orders` (default true). `tables.repository.participantHasOrders`.
 - La regla va en el mismo UPDATE (no se cuela un primer producto entre el chequeo y la baja); quien ya se había ido devuelve `{removed:false}` como antes.

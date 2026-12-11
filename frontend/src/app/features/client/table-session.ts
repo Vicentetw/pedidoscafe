@@ -130,6 +130,20 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
           </div>
         </header>
 
+        @if (joinNotice(); as jn) {
+          <div class="card join-notice" role="status">
+            @if (joinReported()) {
+              <p>👍 <strong>Listo, le avisamos al mozo.</strong> Él se ocupa.</p>
+              <button type="button" class="block" (click)="joinNotice.set(null)">Cerrar</button>
+            } @else {
+              <p>👋 <strong>Se sumó {{ jn.name }} a la mesa.</strong></p>
+              <div class="jn-actions">
+                <button type="button" class="primary" (click)="joinNotice.set(null)">Ok</button>
+                <button type="button" (click)="reportJoin()">No lo conozco</button>
+              </div>
+            }
+          </div>
+        }
         @if (renamedTo()) {
           <div class="card renamed" role="status">
             <p>Ya había alguien con ese nombre en la mesa, así que entraste como <strong>{{ renamedTo() }}</strong>.</p>
@@ -306,6 +320,9 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
     .closed-screen h1 { margin: 0; font-size: 1.6rem; }
     .closed-text { margin: 0; font-size: 1.1rem; line-height: 1.5; }
     .paid-note { display: flex; align-items: center; gap: 10px; background: var(--success-soft, var(--surface-2)); padding: 12px 14px; border-radius: var(--radius-sm); font-size: 1.05rem; margin: 0 0 var(--space-3); }
+    .join-notice { margin: 0 0 var(--space-3); font-size: 1.1rem; }
+    .jn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .jn-actions button { flex: 1; min-height: 52px; font-size: 1.05rem; }
     .renamed { margin: 0 0 var(--space-3); font-size: 1.05rem; }
     .renamed label { display: block; font-weight: 600; margin: 8px 0 4px; }
     .rename-row { display: flex; gap: 8px; }
@@ -343,6 +360,19 @@ export class TableSession implements OnInit, OnDestroy {
   readonly joined = signal(false);
   readonly othersPresent = signal(0);
   readonly nameTaken = signal(false);
+  // «Se sumó Juan a la mesa» (5.14).
+  readonly joinNotice = signal<{ id: string; name: string } | null>(null);
+  readonly joinReported = signal(false);
+  async reportJoin() {
+    const n = this.joinNotice();
+    if (!n) return;
+    try { await this.svc.reportUnknown(n.id); this.joinReported.set(true); }
+    catch (e: any) {
+      if (e?.error?.code === 'SESSION_CLOSED') this.handleGone(e);
+      else if (e?.status === 404) this.joinNotice.set(null); // ya no está en la mesa
+      else this.actionError.set('No pudimos avisarle al mozo. Probá de nuevo o hacele señas.');
+    }
+  }
   // "Ana 2": aviso con cambio rápido de nombre.
   readonly renamedTo = signal('');
   newName = '';
@@ -566,11 +596,24 @@ export class TableSession implements OnInit, OnDestroy {
   }
 
   private subscribe() {
-    this.closeStream = this.svc.openStream((type) => this.onLive(type));
+    this.closeStream = this.svc.openStream((type, data) => this.onLive(type, data));
   }
 
-  private onLive(type: string) {
+  private onLive(type: string, data?: any) {
     if (this.closed()) { if (type.startsWith('order_')) this.loadClosedOrders(); return; }
+    // «Se sumó Juan a la mesa» (5.14), con «No lo conozco» por si no es del grupo.
+    if (type === 'participant_joined' && data?.notice && data.participantPublicId) {
+      const me = this.state()?.participants?.find((p: any) => p.isYou)?.id;
+      if (data.participantPublicId !== me) { this.joinNotice.set({ id: data.participantPublicId, name: data.displayName || 'Alguien' }); this.joinReported.set(false); }
+    }
+    // Si la persona del aviso ya no está (la sacaron o se fue), el aviso se va.
+    if (type === 'participant_left' && this.joinNotice() && !this.joinReported()) {
+      this.svc.refresh().then((st: any) => {
+        const jn = this.joinNotice();
+        if (jn && !(st?.participants ?? []).some((p: any) => p.id === jn.id)) this.joinNotice.set(null);
+      }).catch((e: any) => this.handleGone(e));
+      return;
+    }
     if (type === 'session_closed') { this.showClosed(); return; }
     this.svc.refresh().catch((e: any) => this.handleGone(e));
   }

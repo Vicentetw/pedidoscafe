@@ -483,14 +483,18 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
       tenantId, branchId, type: 'SessionParticipantJoined',
       payload: { sessionId: session.id, participantId: participant.id, displayName },
     });
-    return { session, participant, isNew };
+    return { session, participant, isNew, reused: !!reuse };
   });
 
   const participants = await repo.listParticipants(tenantId, result.session.id);
+  // 5.14: aviso «Se sumó Juan» a los de la mesa (sólo si es una persona nueva,
+  // no quien vuelve con su llave). El local lo puede apagar (tables.join_notice).
+  const notice = !result.reused && (await settingsRepo.get(tenantId, 'tables.join_notice', branchId).catch(() => true)) !== false;
   publish({
     tenantId, branchId, topic: 'session',
     event: 'participant_joined',
-    data: { sessionId: result.session.public_id, participantCount: participants.filter((p) => !p.left_at).length, displayName },
+    data: { sessionId: result.session.public_id, participantCount: participants.filter((p) => !p.left_at).length, displayName,
+      participantPublicId: result.participant.publicId, notice },
   });
 
   const jwt = issueTableSessionToken({
@@ -725,6 +729,37 @@ async function openSessionOr409(tenantId, sessionId) {
   }
   return s;
 }
+// «No lo conozco» (5.14): un comensal avisa al personal que alguien que se
+// sumó a su mesa no es del grupo (p. ej. entró con una foto del QR). Sólo
+// avisa: lo resuelve el mozo ("quitar de la mesa"). Un aviso por persona.
+const reported = new Map(); // `${tenantId}:${sessionId}:${participantId}` -> ms
+async function reportUnknownGuest(scope, participantPublicId) {
+  const s = await openSessionOr409(scope.tenantId, scope.sessionId);
+  const p = await repo.findParticipantByPublicId(scope.tenantId, s.id, participantPublicId);
+  if (!p || p.left_at) throw new NotFoundError('Esa persona ya no está en la mesa.');
+  if (p.id === scope.participantId) throw new ConflictError('No podés avisar sobre vos mismo.');
+  const k = `${scope.tenantId}:${s.id}:${p.id}`;
+  const now = Date.now();
+  for (const [kk, v] of reported) if (now - v.at > 2 * 60 * 60 * 1000) reported.delete(kk); // limpieza
+  if (reported.size > 5000) reported.clear(); // tope de memoria
+  if (reported.has(k)) return { already: true };
+  // Tope: hasta 3 avisos por mesa y por persona que avisa en 2 h (que nadie
+  // haga sonar al personal sin parar sumando y denunciando gente).
+  let perTable = 0; let perReporter = 0;
+  for (const v of reported.values()) {
+    if (v.table === `${scope.tenantId}:${s.id}`) perTable += 1;
+    if (v.by === `${scope.tenantId}:${s.id}:${scope.participantId}`) perReporter += 1;
+  }
+  if (perTable >= 3 || perReporter >= 3) return { already: true };
+  const me = await repo.findParticipant(scope.tenantId, s.id, scope.participantId);
+  const table = await repo.findTable(scope.tenantId, s.table_id);
+  publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'tables', event: 'unknown_guest',
+    data: { sessionId: s.id, tableCode: table?.code ?? null, name: p.nickname || p.display_name, by: me ? (me.nickname || me.display_name) : null } });
+  reported.set(k, { at: now, table: `${scope.tenantId}:${s.id}`, by: `${scope.tenantId}:${s.id}:${scope.participantId}` });
+  logger.info('unknown_guest_reported', { tenantId: scope.tenantId, sessionId: s.id, participantId: p.id });
+  return { already: false };
+}
+
 async function requestBill(scope) {
   const s = await openSessionOr409(scope.tenantId, scope.sessionId);
   const p = await repo.findParticipant(scope.tenantId, scope.sessionId, scope.participantId);
@@ -765,7 +800,7 @@ async function ackBillRequest(tenantId, sessionId, req) {
 }
 
 module.exports = {
-  renameSelf, staffRemoveParticipant,
+  renameSelf, staffRemoveParticipant, reportUnknownGuest,
   requestBill, cancelBillRequest, ackBillRequest,
   callWaiter, clearWaiterCall,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
