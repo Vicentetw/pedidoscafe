@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
-import { PesosPipe, pesos } from '../../core/labels';
+import { PesosPipe, pesos, FechaPipe } from '../../core/labels';
 
 interface Participant { id: number; public_id: string; display_name: string; nickname: string | null; left_at: string | null; }
 interface OrderItem { id: number; qty: number; name_snapshot: string; variant_snapshot: string | null; line_total: string; }
@@ -42,7 +42,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
 // aceptación: "no he podido ver el pedido" desde administración).
 @Component({
   selector: 'app-session-order-detail',
-  imports: [FormsModule, PesosPipe],
+  imports: [FormsModule, PesosPipe, FechaPipe],
   template: `
     @if (loading()) { <p class="muted small">Cargando…</p> }
     @if (error()) { <p class="err">{{ error() }}</p> }
@@ -82,6 +82,9 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                 <span class="badge" [class]="badgeClass(o.status)">{{ statusLabel(o.status) }}</span>
                 <span class="ord-total">{{ o.total | pesos }}</span>
               </div>
+              @for (d of deliveredFor(o.id); track d.id) {
+                <p class="delivered small">✅ Entregado {{ d.delivered_at | fecha }}@if (d.delivered_by) { · {{ d.delivered_by }} }@if (d.station_name) { <span class="muted">({{ d.station_name }})</span> }</p>
+              }
               <ul>
                 @for (it of o.items; track it.id) {
                   <li>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}
@@ -132,6 +135,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
   `,
   styles: [`
     .small-link { font-size: .95rem; margin-left: 8px; min-height: 44px; padding: 0 8px; }
+    .delivered { margin: 2px 0 4px; color: var(--success); }
     .nowrap { white-space: nowrap; margin-right: 8px; }
     .totals { margin: 0 0 var(--space-2); }
     .pgroup { margin-bottom: var(--space-3); }
@@ -168,6 +172,8 @@ export class SessionOrderDetail implements OnChanges, OnDestroy {
   readonly error = signal('');
   readonly participants = signal<Participant[]>([]);
   readonly orders = signal<Order[]>([]);
+  readonly delivered = signal<{ id: number; order_id: number; delivered_at: string; delivered_by: string | null; station_name: string | null }[]>([]);
+  deliveredFor(orderId: number) { return this.delivered().filter((d) => d.order_id === orderId); }
   readonly balance = signal<Balance | null>(null);
   readonly cancelling = signal<number | null>(null);
   readonly submittingAll = signal(false);
@@ -234,6 +240,11 @@ export class SessionOrderDetail implements OnChanges, OnDestroy {
     this.api.get<{ data: Order[] }>(`/api/orders?sessionId=${this.sessionId}`).subscribe({
       next: (r) => this.orders.set(r.data),
       error: () => this.orders.set([]),
+    });
+    // Quién entregó cada parte del pedido (2026-12-11).
+    this.api.get<{ data: { id: number; order_id: number; delivered_at: string; delivered_by: string | null; station_name: string | null }[] }>(`/api/kitchen/delivered?sessionId=${this.sessionId}`).subscribe({
+      next: (r) => this.delivered.set(r.data ?? []),
+      error: () => this.delivered.set([]),
     });
     if (this.currentUser.hasPermission('payments:view')) {
       this.api.get<Balance>(`/api/payments/sessions/${this.sessionId}/balance`).subscribe({

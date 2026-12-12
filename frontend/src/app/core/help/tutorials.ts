@@ -9,6 +9,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'staff-mesas': {
     title: '¿Cómo se usa Salón?',
     steps: [
+      'Una mesa con algo listo para llevar muestra <strong>🍽️ N listos</strong>. Lo ves todo junto en <strong>🍽️ Para entregar</strong>. En el detalle de la mesa, cada pedido dice cuándo se entregó y quién.',
       'Arriba ves las mesas abiertas con su estado ("Sirviendo", "Pago parcial", "Pagada"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
       'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',
       'Para agregar algo a una mesa ya abierta: tocala y usá <strong>+ Nuevo pedido para esta mesa</strong>.',
@@ -40,6 +41,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'staff-cocina': {
     title: '¿Cómo se usa Cocina?',
     steps: [
+      'Arriba aparece <strong>Listo, esperando mozo</strong>: lo que ya terminaste y nadie llevó, con la mesa, hace cuánto y el mozo. Se pone en rojo a los 7 minutos.',
       'Cada tarjeta es un pedido para preparar: dice la mesa (o "Mostrador") y hace cuántos minutos llegó. Los nuevos aparecen solos.',
       'Al empezarlo tocá <strong>Empezar</strong>; cuando está hecho, <strong>Marcar listo</strong>.',
       'Al marcar listo, al mozo de la mesa le llega el aviso "listo para llevar". Cuando lo lleva y toca <strong>Ya lo llevo</strong>, la tarjeta desaparece sola. Si lo entregás vos (o es de mostrador), tocá <strong>Entregar</strong>.',
@@ -91,11 +93,13 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Arriba elegís qué ver: <strong>Todo</strong>, <strong>Mesas</strong>, <strong>Mostrador</strong>, <strong>Mías</strong> o <strong>un mozo</strong> en particular.',
       'El aviso con sonido le llega primero al mozo de la mesa; si en 3 minutos nadie lo llevó, le suena a todos. Si tocás <strong>Después</strong>, el pedido igual sigue acá: no se pierde.',
       'El encargado y el dueño pueden <strong>Cambiar mozo</strong> de una mesa. (El local puede permitir que los mozos también se pasen mesas.)',
+      'Abajo, en <strong>Entregados hoy</strong>, ves qué se llevó, a qué hora y quién lo llevó. En el detalle de cada mesa también dice «Entregado 21:40 · Juan». En Mesas, cada mesa con algo listo muestra <strong>🍽️ N listos</strong>, y en Cocina aparece arriba <strong>Listo, esperando mozo</strong>.',
     ],
   },
   'admin-mesas': {
     title: '¿Cómo se configuran las mesas?',
     steps: [
+      'En el detalle de una mesa abierta, cada pedido entregado dice <strong>Entregado</strong>, la hora y quién lo llevó.',
       'Al abrir una mesa ocupada ves lo que pidió cada cliente. <strong>quitar de la mesa</strong> saca a alguien que no corresponde (por ejemplo, alguien que entró con una foto del QR); lo que pidió queda en la cuenta.',
       'Si tenés más de una sucursal, elegila arriba. Agregá cada mesa con su <strong>código</strong> (el número que ve el cliente) y los lugares.',
       'Tocá <strong>Imprimir para la mesa</strong> para sacar el QR. El cliente lo escanea y pide desde su celular.',

@@ -208,6 +208,46 @@ async function listToDeliver(tenantId, branchId, conn = pool) {
   }
   return tickets.map((t) => ({ ...t, items: byTicket.get(t.id) || [] }));
 }
+// Entregados en las últimas 24 h (la pantalla muestra los de hoy en la hora de
+// la sucursal), con quién lo entregó (auditoría 'deliver'). sessionId: sólo esa mesa.
+async function listDelivered(tenantId, branchId, { sessionId = null } = {}, conn = pool) {
+  const [tickets] = await conn.query(
+    `SELECT t.id, t.order_id, t.delivered_at, t.ready_at, o.channel, o.session_id, t.sequence_no,
+            st.name AS station_name, tb.code AS table_code,
+            COALESCE(NULLIF(du.display_name, ''), IF(du.id IS NULL, NULL, CONCAT('Usuario ', du.id))) AS delivered_by,
+            a.actor_user_id AS delivered_by_id,
+            JSON_UNQUOTE(JSON_EXTRACT(a.after_json, '$.by')) AS delivered_via
+       FROM kitchen_tickets t
+       JOIN orders o ON o.id = t.order_id AND o.tenant_id = t.tenant_id
+       LEFT JOIN kitchen_stations st ON st.id = t.station_id
+       LEFT JOIN table_sessions ts ON ts.id = o.session_id AND ts.tenant_id = o.tenant_id
+       LEFT JOIN tables tb ON tb.id = ts.table_id AND tb.tenant_id = o.tenant_id
+       LEFT JOIN audit_log a ON a.id = (SELECT MAX(a2.id) FROM audit_log a2
+              WHERE a2.tenant_id = t.tenant_id AND a2.entity_type = 'kitchen_ticket'
+                AND a2.entity_id = CAST(t.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_ai_ci AND a2.action = 'deliver')
+       LEFT JOIN app_users du ON du.id = a.actor_user_id AND du.tenant_id = t.tenant_id
+      WHERE t.tenant_id = :tenantId AND t.branch_id = :branchId AND t.status = 'DELIVERED'
+        AND t.delivered_at > CURRENT_TIMESTAMP - INTERVAL 24 HOUR
+        ${sessionId ? 'AND o.session_id = :sessionId' : ''}
+      ORDER BY t.delivered_at DESC
+      LIMIT 300`,
+    { tenantId, branchId, sessionId }
+  );
+  if (!tickets.length) return [];
+  const ids = tickets.map((t) => t.id);
+  const [tItems] = await conn.query(
+    `SELECT kti.ticket_id, kti.qty, oi.name_snapshot, oi.variant_snapshot
+       FROM kitchen_ticket_items kti JOIN order_items oi ON oi.id = kti.order_item_id
+      WHERE kti.ticket_id IN (${ids.map(() => '?').join(',')})`,
+    ids
+  );
+  const byTicket = new Map();
+  for (const it of tItems) {
+    if (!byTicket.has(it.ticket_id)) byTicket.set(it.ticket_id, []);
+    byTicket.get(it.ticket_id).push({ name: it.name_snapshot, variant: it.variant_snapshot, qty: it.qty });
+  }
+  return tickets.map((t) => ({ ...t, items: byTicket.get(t.id) || [] }));
+}
 // forUpdate: lectura con bloqueo (ve el último estado confirmado, no la foto
 // del inicio de la transacción) — la usa advanceTicket.
 async function findTicket(tenantId, id, conn = pool, { forUpdate = false } = {}) {
@@ -243,5 +283,5 @@ module.exports = {
   setTicketItemQty,
   listStations, findStation, findStationByCode, createStation, deleteStation,
   listRouting, upsertRouting, deleteRouting, resolveStationFor,
-  nextTicketNo, createTicket, listBoard, listToDeliver, findTicket, setTicketStatus, ticketsForOrder,
+  nextTicketNo, createTicket, listBoard, listToDeliver, listDelivered, findTicket, setTicketStatus, ticketsForOrder,
 };

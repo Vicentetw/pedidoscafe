@@ -178,3 +178,27 @@ test('la lista no trae lo de mesas ya cerradas', { skip: SKIP }, async () => {
   const data = (await (await lista(H.mozo)).json()).data;
   assert.ok(!data.find((x) => x.order_id === a.orderId));
 });
+
+test('entregados: la lista dice quién lo entregó (también si lo marcó Cocina) y sirve por mesa', { skip: SKIP }, async () => {
+  const a = await mesaLista();
+  await tablesSvc.assignWaiter(T, a.sessionId, ID.mozo, {});
+  const tk = await ticketDe(a.orderId);
+  assert.equal((await entregar(H.mozo, tk.id)).status, 200);
+  const b = await mesaLista();
+  const tk2 = await ticketDe(b.orderId);
+  const kitchenSvc = require('../src/modules/orders/kitchen.service');
+  await kitchenSvc.advanceTicket(T, tk2.id, { appUser: { id: ID.enc } }, ID.enc, { from: 'READY' });
+  const r = await (await fetch(`${srv.baseUrl}/api/kitchen/delivered?branchId=${ctx.branchId}`, { headers: H.mozo })).json();
+  const x = r.data.find((d) => d.id === tk.id);
+  assert.equal(x.delivered_by, 'Juan');
+  assert.equal(x.table_code, a.tableCode);
+  assert.ok(r.data.find((d) => d.id === tk2.id), 'lo marcado por Cocina también aparece');
+  const porMesa = await (await fetch(`${srv.baseUrl}/api/kitchen/delivered?branchId=${ctx.branchId}&sessionId=${a.sessionId}`, { headers: H.mozo })).json();
+  assert.deepEqual(porMesa.data.map((d) => d.id), [tk.id]);
+});
+
+test('Salón: cada mesa trae cuántos platos listos tiene sin entregar', { skip: SKIP }, async () => {
+  const a = await mesaLista();
+  const fila = (await tablesSvc.listOpenSessions(T, ctx.branchId)).find((s) => s.id === a.sessionId);
+  assert.equal(Number(fila.ready_count), 1);
+});

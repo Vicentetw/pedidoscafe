@@ -5,7 +5,7 @@ import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
-import { parseServerDate } from '../../core/labels';
+import { parseServerDate, fecha, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Ready {
@@ -15,6 +15,7 @@ interface Ready {
   items: { name: string; variant: string | null; qty: number }[];
 }
 interface Staff { id: number; name: string; }
+interface Done { id: number; order_id: number; delivered_at: string; table_code: string | null; delivered_by: string | null; delivered_by_id: number | null; delivered_via?: string | null; items: { name: string; variant: string | null; qty: number }[]; }
 type View = 'all' | 'tables' | 'counter' | 'mine' | 'waiter';
 
 // «🍽️ Para entregar» (2026-12-11, pedido del dueño): todo lo que cocina marcó
@@ -23,7 +24,7 @@ type View = 'all' | 'tables' | 'counter' | 'mine' | 'waiter';
 // La ven mozo, encargado, dueño (y cocina si tiene el permiso de salón).
 @Component({
   selector: 'app-to-deliver',
-  imports: [FormsModule, ScreenHelp],
+  imports: [FormsModule, ScreenHelp, FechaPipe],
   template: `
     <div class="page-head"><h1>🍽️ Para entregar @if (list().length) { ({{ list().length }}) }</h1><app-screen-help id="staff-entregar" /></div>
 
@@ -84,6 +85,14 @@ type View = 'all' | 'tables' | 'counter' | 'mine' | 'waiter';
     } @empty {
       <p class="empty">{{ loading() ? 'Cargando…' : '✅ No hay nada esperando para entregar.' }}</p>
     }
+
+    <details class="done" (toggle)="onDoneToggle($event)">
+      <summary>Entregados hoy @if (doneShown().length) { ({{ doneShown().length }}) }</summary>
+      @for (d of doneShown(); track d.id) {
+        <p class="done-row"><strong>{{ d.delivered_at | fecha }}</strong> · {{ d.table_code ? 'Mesa ' + d.table_code : 'Mostrador' }} · {{ itemsLabel(d) }}
+          · <span class="by">{{ whoLabel(d) }}</span></p>
+      } @empty { <p class="muted">Todavía no se entregó nada hoy.</p> }
+    </details>
   `,
   styles: [`
     .branch { display: block; margin-bottom: 10px; }
@@ -105,6 +114,10 @@ type View = 'all' | 'tables' | 'counter' | 'mine' | 'waiter';
     .actions button { min-height: 52px; font-size: 1.05rem; padding: 0 16px; }
     .actions select { min-height: 52px; font-size: 1rem; }
     .empty { font-size: 1.15rem; padding: 24px 0; }
+    .done { margin-top: 16px; font-size: 1rem; }
+    .done summary { font-size: 1.1rem; font-weight: 700; min-height: 44px; cursor: pointer; }
+    .done-row { margin: 6px 0; }
+    .done .by { font-weight: 600; }
   `],
 })
 export class ToDeliver implements OnInit, OnDestroy {
@@ -137,11 +150,36 @@ export class ToDeliver implements OnInit, OnDestroy {
     });
   });
 
+  // «Entregados hoy»: quién llevó qué y a qué hora (filtra por la vista y el mozo elegido).
+  readonly done = signal<Done[]>([]);
+  private doneOpen = false;
+  readonly doneShown = computed(() => {
+    const v = this.view();
+    const w = this.waiterFilter();
+    return this.done().filter((d) => fecha(d.delivered_at).startsWith('hoy')).filter((d) => {
+      if (v === 'tables') return !!d.table_code;
+      if (v === 'counter') return !d.table_code;
+      if (v === 'mine') return d.delivered_by_id === this.me();
+      if (v === 'waiter') return w === 0 ? !d.delivered_by_id : d.delivered_by_id === w;
+      return true;
+    });
+  });
+  whoLabel(d: Done) {
+    if (!d.delivered_by) return 'sin registro de quién';
+    return d.delivered_via === 'kitchen' ? `marcó Cocina (${d.delivered_by})` : `llevó ${d.delivered_by}`;
+  }
+  onDoneToggle(ev: Event) { this.doneOpen = (ev.target as HTMLDetailsElement).open; if (this.doneOpen) this.loadDone(); }
+  loadDone() {
+    const b = this.branchId();
+    if (!b) return;
+    this.api.get<{ data: Done[] }>(`/api/kitchen/delivered?branchId=${b}`).subscribe({ next: (r) => this.done.set(r.data ?? []), error: () => {} });
+  }
   private poll: ReturnType<typeof setInterval> | null = null;
   private tick: ReturnType<typeof setInterval> | null = null;
   private readonly reloadSoon = debounced(() => this.load());
   private readonly offLive = this.live.on((e) => {
     if (['ticket_ready', 'ticket_ready_cleared', 'ticket_updated', 'order_cancelled', 'session_updated', 'session_closed'].includes(e.event)) this.reloadSoon();
+    if (e.event === 'ticket_advanced' && e.data?.status === 'DELIVERED' && this.doneOpen) this.loadDone();
   });
   private readonly onVisible = () => { if (document.visibilityState === 'visible') this.load(); };
 
@@ -178,7 +216,7 @@ export class ToDeliver implements OnInit, OnDestroy {
   minutes(t: Ready) { return Math.max(0, Math.floor((this.now() - parseServerDate(t.ready_at || t.created_at).getTime()) / 60000)); }
   ageLabel(t: Ready) { const m = this.minutes(t); return m < 1 ? 'recién' : `hace ${m} min`; }
   ageClass(t: Ready) { const m = this.minutes(t); return m >= 7 ? 'late' : m >= 3 ? 'mid' : 'ok'; }
-  itemsLabel(t: Ready) {
+  itemsLabel(t: { items: { name: string; variant: string | null; qty: number }[] }) {
     const parts = t.items.map((i) => `${i.qty}× ${i.name}${i.variant ? ' ' + i.variant : ''}`);
     return parts.length > 3 ? `${parts.slice(0, 3).join(', ')} +${parts.length - 3} más` : parts.join(', ');
   }

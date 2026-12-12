@@ -68,7 +68,7 @@ const stampFor = (s) => (s === 'PREPARING' ? { started_at: 'now' } : s === 'READ
 // de avanzar otro paso. Sin `from` se comporta como siempre.
 // `alreadyOk`: si el ticket ya está en ese estado, devuelve sin hacer nada
 // (lo usa "Ya lo llevo" del mozo: si cocina ya lo entregó, no es un error).
-async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk } = {}) {
+async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk, by = 'kitchen' } = {}) {
   // 5.9: si choca con una cancelación del mismo pedido ("Deadlock"), se repite
   // una vez; la transacción vuelve a leer el ticket con bloqueo.
   const out = await retryOnDeadlock(() => withTransaction(async (conn) => {
@@ -125,6 +125,11 @@ async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk
   }));
 
   if (out.unchanged) return out;
+  // Quién entregó (2026-12-11): queda en la auditoría venga de donde venga
+  // (Cocina, «Ya lo llevo» del mozo o la lista «Para entregar»).
+  if (out.ticketStatus === 'DELIVERED') {
+    await writeAudit({ req, tenantId, branchId: out.branchId, entityType: 'kitchen_ticket', entityId: ticketId, action: 'deliver', after: { orderId: out.orderId, by } });
+  }
   publish({ tenantId, branchId: out.branchId, topic: 'kitchen', event: 'ticket_advanced', data: { ticketId, status: out.ticketStatus } });
   publish({ tenantId, branchId: out.branchId, topic: 'orders', event: 'order_status', data: { orderId: out.orderId, status: out.orderStatus } });
   if (out.sessionId) {
@@ -179,11 +184,7 @@ async function deliverCounterTicket(tenantId, ticketId, req, actorId) {
   if (t.status !== 'READY' && t.status !== 'DELIVERED') {
     throw new ConflictError('Cocina todavía no lo marcó como listo.', { code: 'TICKET_NOT_READY' });
   }
-  const out = await advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED' });
-  if (!out.unchanged) {
-    await writeAudit({ req, tenantId, branchId: t.branch_id, entityType: 'kitchen_ticket', entityId: ticketId, action: 'deliver', after: { orderId: t.order_id, by: 'counter_list' } });
-  }
-  return out;
+  return advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED', by: 'counter_list' });
 }
 
 async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
@@ -205,11 +206,7 @@ async function deliverReadyTicket(tenantId, ticketId, req, actorId) {
   if (s?.waiter_user_id && Number(s.waiter_user_id) !== Number(actorId) && !canDeliverAny(req) && !late) {
     throw new ConflictError('Esa mesa la atiende otro mozo. Si en 3 minutos no lo lleva, lo podés llevar vos.', { code: 'OTHER_WAITER' });
   }
-  const out = await advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED' });
-  if (!out.unchanged) {
-    await writeAudit({ req, tenantId, branchId: t.branch_id, entityType: 'kitchen_ticket', entityId: ticketId, action: 'deliver', after: { orderId: t.order_id, by: 'waiter_ready_notice' } });
-  }
-  return out;
+  return advanceTicket(tenantId, ticketId, req, actorId, { from: 'READY', alreadyOk: 'DELIVERED', by: 'waiter_ready_notice' });
 }
 
 module.exports = {

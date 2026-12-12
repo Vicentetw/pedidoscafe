@@ -271,6 +271,10 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
             t.code AS table_code,
             COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS waiter_name,
             (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS participant_count,
+            -- «🍽️ N listos»: tickets listos y sin entregar de esta mesa
+            (SELECT COUNT(*) FROM kitchen_tickets kt JOIN orders ko ON ko.id = kt.order_id
+              WHERE ko.tenant_id = s.tenant_id AND ko.session_id = s.id AND kt.status = 'READY'
+                AND ko.status <> 'CANCELLED' AND COALESCE(kt.ready_at, kt.created_at) > CURRENT_TIMESTAMP - INTERVAL 12 HOUR) AS ready_count,
             TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) AS idle_minutes
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
        LEFT JOIN app_users u ON u.id = s.waiter_user_id

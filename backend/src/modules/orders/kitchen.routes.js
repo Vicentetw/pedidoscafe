@@ -40,15 +40,31 @@ router.delete('/routing/:id', setup, asyncHandler(async (req, res) => {
 
 // «Para entregar»: lo listo y no entregado (mesas y mostrador), con el mozo a
 // cargo. Lo ve quien atiende el salón, la cocina o la administración.
-router.get('/to-deliver', (req, res, next) => {
+const canSeeDeliveries = (req, res, next) => {
   const u = req.appUser;
   if (!u) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
   if (u.isSuperadmin || ['kitchen:view', 'tables:view', 'orders:view'].some((p) => u.permissions.has(p))) return next();
   return res.status(403).json({ error: 'Te falta el permiso "tables:view".', code: 'FORBIDDEN', details: { permission: 'tables:view' } });
-}, asyncHandler(async (req, res) => {
+};
+router.get('/to-deliver', canSeeDeliveries, asyncHandler(async (req, res) => {
   const branchId = req.query.branchId ? +req.query.branchId : (req.appUser?.defaultBranchId ?? null);
   if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
   res.json({ data: await require('./kitchen.repository').listToDeliver(req.tenantId, branchId) });
+}));
+
+// Entregados (últimas 24 h) con quién lo entregó; ?sessionId= para una mesa.
+router.get('/delivered', canSeeDeliveries, asyncHandler(async (req, res) => {
+  if (req.query.sessionId !== undefined && !(Number.isInteger(+req.query.sessionId) && +req.query.sessionId > 0)) {
+    return res.status(422).json({ error: 'Mesa inválida.', code: 'VALIDATION' });
+  }
+  let branchId = req.query.branchId ? +req.query.branchId : null;
+  if (!branchId && req.query.sessionId) {
+    const ses = await require('../tables/tables.repository').findSessionById(req.tenantId, +req.query.sessionId);
+    branchId = ses?.branch_id ?? null;
+  }
+  branchId = branchId ?? req.appUser?.defaultBranchId ?? null;
+  if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
+  res.json({ data: await require('./kitchen.repository').listDelivered(req.tenantId, branchId, { sessionId: req.query.sessionId ? +req.query.sessionId : null }) });
 }));
 
 // Mostrador: por defecto lo marcan entregado mozos, caja y cocina; si el local

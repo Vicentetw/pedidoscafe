@@ -37,6 +37,15 @@ interface Ticket {
       <button (click)="load()">Actualizar</button>
     </div>
 
+    @if (waiting().length) {
+      <!-- «Listo, esperando mozo» (2026-12-11): lo que cocina ya terminó y nadie llevó. -->
+      <div class="waiting" role="status">
+        <strong>Listo, esperando mozo ({{ waiting().length }}):</strong>
+        @for (w of waiting(); track w.id) {
+          <span class="wchip" [class.late]="waitMin(w) >= 7">{{ w.table_code ? 'Mesa ' + w.table_code : 'Mostrador' }} · {{ waitMin(w) }} min · {{ w.table_code ? (w.waiter_name || 'SIN MOZO') : 'mostrador' }}</span>
+        }
+      </div>
+    }
     <div class="board">
       @for (t of tickets(); track t.id) {
         <div class="ticket p-{{ t.priority }} s-{{ t.status }}">
@@ -70,6 +79,9 @@ interface Ticket {
     </div>
   `,
   styles: [`
+    .waiting { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border: 2px solid var(--warning); border-radius: var(--radius-sm); font-size: 1.05rem; }
+    .wchip { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-2); font-weight: 600; }
+    .wchip.late { background: var(--danger); color: #fff; }
     .bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .bar select { width: auto; }
     .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
@@ -154,7 +166,13 @@ export class StaffKds implements OnInit, OnDestroy {
       next: (r) => { this.tickets.set(r.data); this.error.set(''); },
       error: (e) => this.error.set(e?.error?.error ?? 'No se pudo cargar el tablero.'),
     });
+    this.api.get<{ data: any[] }>(`/api/kitchen/to-deliver?branchId=${this.branchId()}`).subscribe({
+      next: (r) => this.waiting.set(r.data ?? []),
+      error: () => {},
+    });
   }
+  readonly waiting = signal<any[]>([]);
+  waitMin(w: any) { return Math.max(0, Math.floor((this.now() - parseServerDate(w.ready_at || w.created_at).getTime()) / 60000)); }
 
   // Para "hace N min": se recalcula cada 30 s sin pedir nada al servidor.
   readonly now = signal(Date.now());

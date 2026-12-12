@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — «Para entregar» paso 2: quién entregó, Salón y Cocina (rama `feat/ola1-ux`; publicado 2026-12-11)
+- Quién entregó: toda entrega (Cocina, «Ya lo llevo», lista, mostrador) queda en la auditoría con quién y desde dónde (`advanceTicket` escribe `deliver` con `by`; antes Cocina no dejaba registro). `GET /api/kitchen/delivered?branchId=|sessionId=` (últimas 24 h, con `delivered_by`).
+- «Para entregar» suma **Entregados hoy** (plegado): hora · mesa o mostrador · qué · «llevó Juan»; respeta las vistas y el mozo elegido.
+- Detalle de la mesa (Salón y Mesas): «✅ Entregado 21:40 · Juan» en cada pedido.
+- Salón: cada mesa con algo listo muestra «🍽️ N listos» (lleva a la lista); `listOpenSessions` suma `ready_count`.
+- Cocina: franja «Listo, esperando mozo (N)»: Mesa 4 · 8 min · Juan / SIN MOZO (rojo a los 7 min).
+- Pruebas: 2 más en `para-entregar.test.js`. Tutorial staff-entregar.
+
+- Revisado por el auditor (sin graves); corregido: «marcó Cocina (Ana)» cuando lo marcó Cocina (no «llevó»); «N listos» usa los mismos filtros que la lista; el badge ya no es un link dentro de un botón; `?sessionId=` inválido da 422; «Entregados hoy» se recarga sólo al abrirla o cuando algo se entrega; tutoriales de Cocina, Salón y Mesas.
 ## 2026-12-11 — «🍽️ Para entregar»: lista de lo listo con el mozo a cargo (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Pedido del dueño: un pedido listo se perdía si se tocaba «Después» (el aviso vivía sólo en el celular). Ahora hay una pantalla **Para entregar** (`/staff/entregar`, menú del personal y de administración) que sale siempre del servidor: todo lo LISTO y no entregado, de mesas y de mostrador, con mesa, qué es, estación, hace cuánto (verde / amarillo 3 min / rojo 7 min), mozo a cargo («Sin mozo» en rojo) y quién pidió. Vistas: Todo, Mesas, Mostrador, Mías y un mozo en particular (o «Sin mozo»).
 - Acciones: «👍 Ya lo llevo» (mesa: entrega del mozo; mostrador: quien puede avanzar tickets), «Tomo yo» (`POST /api/tables/sessions/:id/claim` [tables:open_session]; si la mesa ya tiene otro mozo, 409 salvo el setting `tables.waiters_can_reassign`) y «Cambiar mozo» (`PUT /sessions/:id/waiter`: encargado/dueño con tables:assign_waiter, o mozos si el setting lo permite; ahora valida que el mozo sea un usuario activo de la empresa).
