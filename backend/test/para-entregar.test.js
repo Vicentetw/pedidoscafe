@@ -202,3 +202,21 @@ test('Salón: cada mesa trae cuántos platos listos tiene sin entregar', { skip:
   const fila = (await tablesSvc.listOpenSessions(T, ctx.branchId)).find((s) => s.id === a.sessionId);
   assert.equal(Number(fila.ready_count), 1);
 });
+
+test('QR de la mesa: el mozo lo ve; sólo lo cambia si el local eligió que lo muestra el mozo', { skip: SKIP }, async () => {
+  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'QRM']);
+  const token = await tablesRepo.createQrToken(T, ctx.branchId, t.insertId);
+  const ver = await (await fetch(`${srv.baseUrl}/api/tables/${t.insertId}/qr`, { headers: H.mozo })).json();
+  assert.equal(ver.qr_token, token);
+  assert.equal(ver.mode, 'print');
+  const rotar = (h) => fetch(`${srv.baseUrl}/api/tables/${t.insertId}/qr/rotate`, { method: 'POST', headers: h });
+  assert.equal((await rotar(H.mozo)).status, 403, 'QR impreso: el mozo no lo cambia');
+  await settingsRepo.set(T, 'tables.qr_mode', 'show', {});
+  try {
+    assert.equal((await rotar(H.mozo)).status, 200);
+    const nuevo = await (await fetch(`${srv.baseUrl}/api/tables/${t.insertId}/qr`, { headers: H.mozo })).json();
+    assert.notEqual(nuevo.qr_token, token);
+    assert.equal(nuevo.mode, 'show');
+    assert.equal((await fetch(`${srv.baseUrl}/api/tables/${t.insertId}/qr`, { headers: H.otra })).status, 404, 'otra empresa');
+  } finally { await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'tables.qr_mode'", [T]); }
+});

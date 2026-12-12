@@ -17,6 +17,15 @@ router.get('/', view, asyncHandler(async (req, res) =>
   res.json({ data: await svc.listTables(req.tenantId, req.query.branchId ? +req.query.branchId : null) })));
 // Personal activo de la empresa (para elegir mozo y filtrar «Para entregar»).
 router.get('/staff', view, asyncHandler(async (req, res) => res.json({ data: await svc.listStaff(req.tenantId) })));
+// QR de la mesa para que el mozo lo muestre desde su celular (2026-12-11).
+// mode: 'print' (impreso, por defecto: el mozo sólo lo muestra) | 'show' (lo
+// muestra el mozo: también puede cambiarlo). Setting tables.qr_mode.
+router.get('/:id/qr', view, asyncHandler(async (req, res) => {
+  const t = await svc.getTable(req.tenantId, +req.params.id);
+  const [[q]] = await require('../../db').query(`SELECT token FROM qr_tokens WHERE tenant_id = :tid AND table_id = :id AND status = 'ACTIVE' LIMIT 1`, { tid: req.tenantId, id: t.id });
+  const mode = (await require('../platform/settings.repository').get(req.tenantId, 'tables.qr_mode', t.branch_id)) === 'show' ? 'show' : 'print';
+  res.json({ tableId: t.id, code: t.code, qr_token: q?.token ?? null, mode });
+}));
 router.get('/:id', view, asyncHandler(async (req, res) => res.json(await svc.getTable(req.tenantId, +req.params.id))));
 router.post('/', manage, asyncHandler(async (req, res) =>
   res.status(201).json(await svc.createTable(req.tenantId, s.createTable.parse(req.body), req))));
@@ -26,7 +35,19 @@ router.delete('/:id', manage, asyncHandler(async (req, res) => {
   await svc.deleteTable(req.tenantId, +req.params.id, req);
   res.status(204).end();
 }));
-router.post('/:id/qr/rotate', manage, asyncHandler(async (req, res) =>
+// Cambiar QR: quien configura mesas; el mozo también si el local eligió que el
+// QR lo muestra el mozo (tables.qr_mode = 'show').
+const canRotate = asyncHandler(async (req, res, next) => {
+  const u = req.appUser;
+  if (!u) return res.status(401).json({ error: 'Necesitás iniciar sesión.', code: 'UNAUTHORIZED' });
+  if (u.isSuperadmin || u.permissions.has('tables:manage')) return next();
+  if (u.permissions.has('tables:open_session')) {
+    const t = await require('./tables.repository').findTable(req.tenantId, +req.params.id);
+    if (t && (await require('../platform/settings.repository').get(req.tenantId, 'tables.qr_mode', t.branch_id)) === 'show') return next();
+  }
+  return res.status(403).json({ error: 'Te falta el permiso "tables:manage".', code: 'FORBIDDEN', details: { permission: 'tables:manage' } });
+});
+router.post('/:id/qr/rotate', canRotate, asyncHandler(async (req, res) =>
   res.json(await svc.rotateQr(req.tenantId, +req.params.id, req))));
 
 // -------- sesiones desde el salón

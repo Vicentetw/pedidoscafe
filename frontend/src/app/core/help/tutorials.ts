@@ -9,6 +9,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'staff-mesas': {
     title: '¿Cómo se usa Salón?',
     steps: [
+      'Tocando una mesa podés <strong>📱 Mostrar QR de la mesa</strong> para que el cliente lo escanee de tu celular. Si el local eligió que el QR lo muestra el mozo, también podés <strong>Cambiar QR</strong> (el anterior deja de servir).',
       'Una mesa con algo listo para llevar muestra <strong>🍽️ N listos</strong>. Lo ves todo junto en <strong>🍽️ Para entregar</strong>. En el detalle de la mesa, cada pedido dice cuándo se entregó y quién.',
       'Arriba ves las mesas abiertas con su estado ("Sirviendo", "Pago parcial", "Pagada"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
       'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',

@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-11 — El mozo muestra el QR de la mesa (rama `feat/ola1-ux`; publicado 2026-12-12)
+- Salón: al tocar una mesa, «📱 Mostrar QR de la mesa» (QR grande para que el cliente lo escanee del celular del mozo). `GET /api/tables/:id/qr` [tables:view] → `{ qr_token, mode }`.
+- Setting `tables.qr_mode`: 'print' (por defecto: QR impreso fijo, el mozo sólo lo muestra) | 'show' (lo muestra el mozo: también puede «Cambiar QR»; `POST /:id/qr/rotate` acepta tables:open_session en ese modo, si no sigue pidiendo tables:manage).
+- Pruebas: 1 en `para-entregar.test.js`. Tutorial staff-mesas.
+
 ## 2026-12-11 — «Para entregar» paso 2: quién entregó, Salón y Cocina (rama `feat/ola1-ux`; publicado 2026-12-11)
 - Quién entregó: toda entrega (Cocina, «Ya lo llevo», lista, mostrador) queda en la auditoría con quién y desde dónde (`advanceTicket` escribe `deliver` con `by`; antes Cocina no dejaba registro). `GET /api/kitchen/delivered?branchId=|sessionId=` (últimas 24 h, con `delivered_by`).
 - «Para entregar» suma **Entregados hoy** (plegado): hora · mesa o mostrador · qué · «llevó Juan»; respeta las vistas y el mozo elegido.

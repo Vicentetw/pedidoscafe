@@ -42,6 +42,7 @@ const KEYS = {
   'orders.guest_send_scope': z.enum(['own', 'table']),     // "Ya pedimos todo": sólo lo propio (default 'own') o toda la mesa
   'kitchen.counter_deliver_staff': z.boolean(),            // mostrador: mozos/caja/cocina marcan entregado (default true)
   'tables.waiters_can_reassign': z.boolean(),              // los mozos pueden pasarse mesas (default false: sólo encargado/dueño)
+  'tables.qr_mode': z.enum(['print', 'show']),             // QR impreso (default) o lo muestra el mozo (puede cambiarlo)
   'tables.join_notice': z.boolean(),                       // aviso «Se sumó X» a la mesa (default true; 5.14)
   'tables.claim_same_device': z.boolean(),                // "soy yo" sólo desde el mismo celular (default true; 5.15)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)

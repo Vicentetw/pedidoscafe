@@ -1,3 +1,4 @@
+import * as QRCode from 'qrcode';
 import { parseServerDate } from '../../core/labels';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +20,7 @@ interface OpenSession {
   waiter_call?: { at: string; by: string | null } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
   bill_request?: { at: string; by: string | null; ackAt: string | null } | null; // «🧾 Pedir la cuenta» (backend: billRequests.js)
   ready_count?: number; // «🍽️ N listos» sin entregar
+  table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
 }
 
@@ -96,6 +98,18 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                 @if (canOrder()) {
                   <button class="primary block new-order" (click)="compose(s, null)">+ Nuevo pedido para esta mesa</button>
                 }
+                <button class="block" (click)="showQr(s)">📱 Mostrar QR de la mesa</button>
+                @if (qr(); as q) {
+                  @if (q.sessionId === s.id) {
+                    <div class="qr-show">
+                      @if (q.img) { <img [src]="q.img" [attr.alt]="'QR de la mesa ' + q.code" width="280" height="280" /> }
+                      <p>Mesa {{ q.code }} · que el cliente lo escanee</p>
+                      @if (q.mode === 'show') { <button (click)="rotateQr(s)" [disabled]="q.busy">Cambiar QR</button> }
+                      <button (click)="qr.set(null)">Cerrar</button>
+                      @if (q.error) { <p class="err">{{ q.error }}</p> }
+                    </div>
+                  }
+                }
                 <app-session-order-detail [sessionId]="s.id" [allowCompose]="canOrder()" (continueDraft)="compose(s, $event)" (changed)="loadSessions()" />
                 <div class="row">
                   @if (canCharge()) {
@@ -133,6 +147,10 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     }
   `,
   styles: [`
+    .qr-show { text-align: center; padding: 12px; margin: 8px 0; background: #fff; color: #111; border-radius: var(--radius-sm); }
+    .qr-show img { width: min(280px, 80vw); height: auto; }
+    .qr-show p { font-size: 1.1rem; font-weight: 700; }
+    .qr-show button { margin: 4px; min-height: 48px; }
     .card { margin-bottom: var(--space-4); }
     .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .live { color: var(--success); font-size: .85rem; font-weight: 600; }
@@ -168,6 +186,28 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
   `],
 })
 export class StaffTables implements OnInit, OnDestroy {
+  // «📱 Mostrar QR» (2026-12-11): el mozo muestra el QR de la mesa en su celular.
+  // Si el local eligió que lo muestra el mozo (tables.qr_mode = 'show'), puede cambiarlo.
+  readonly qr = signal<{ sessionId: number; code: string; img: string | null; mode: string; busy?: boolean; error?: string } | null>(null);
+  showQr(s: OpenSession) {
+    if (!s.table_id) return;
+    this.api.get<{ code: string; qr_token: string | null; mode: string }>(`/api/tables/${s.table_id}/qr`).subscribe({
+      next: (r) => {
+        this.qr.set({ sessionId: s.id, code: r.code, img: null, mode: r.mode });
+        if (r.qr_token) QRCode.toDataURL(`${location.origin}/t/${r.qr_token}`, { width: 560, margin: 1 }).then((img: string) => { const c = this.qr(); if (c?.sessionId === s.id) this.qr.set({ ...c, img }); });
+      },
+      error: () => this.qr.set({ sessionId: s.id, code: s.table_code, img: null, mode: 'print', error: 'No se pudo cargar el QR.' }),
+    });
+  }
+  rotateQr(s: OpenSession) {
+    if (!s.table_id || !confirm('¿Cambiar el QR? El anterior deja de servir (también uno impreso).')) return;
+    const c = this.qr(); if (c) this.qr.set({ ...c, busy: true });
+    this.api.post(`/api/tables/${s.table_id}/qr/rotate`, {}).subscribe({
+      next: () => this.showQr(s),
+      error: (e) => { const x = this.qr(); if (x) this.qr.set({ ...x, busy: false, error: e?.error?.error ?? 'No se pudo cambiar.' }); },
+    });
+  }
+
   private readonly api = inject(Api);
   private readonly currentUser = inject(CurrentUserService);
 
