@@ -171,7 +171,7 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
           } @else {
             <p class="call-done" role="status">🧾 <span><strong>Ya pediste la cuenta.</strong> En un momento te atienden.</span></p>
           }
-        } @else if (state()?.session?.status !== 'PAID') {
+        } @else if (state()?.session?.status !== 'PAID' && +(state()?.session?.total ?? 0) > 0) {
           <button type="button" class="call-btn" [disabled]="billing()" (click)="requestBill()">{{ billing() ? 'Pidiendo…' : '🧾 Pedir la cuenta' }}</button>
           @if (billWait()) { <p class="muted" role="status">Hace un momento pidieron la cuenta. En un ratito podés volver a pedirla.</p> }
         }

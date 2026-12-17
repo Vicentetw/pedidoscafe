@@ -113,7 +113,6 @@ const STATUS_BADGE: Record<string, string> = {
         @for (o of visibleMine(); track o.public_id) {
           <div class="ord">
             <div class="ord-head">
-              <strong>#{{ o.public_id.slice(-5) }}</strong>
               <span class="badge" [class]="badgeClass(o.status)">{{ label(o.status) }}</span>
               <span class="ord-total">{{ o.total | pesos }}</span>
             </div>
@@ -205,13 +204,17 @@ const STATUS_BADGE: Record<string, string> = {
 
 
     <p class="sr-only" aria-live="polite">{{ liveMsg() }}</p>
-    @if (toast(); as tm) { <div class="add-toast" aria-hidden="true">✓ {{ tm }}</div> }
+    @if (toast(); as tm) { <div class="add-toast" [class.bad]="toastBad()" aria-hidden="true">{{ tm }}</div> }
     <!-- Barra fija: el pedido siempre a la vista mientras se recorre el menú -->
     @if (stickyBar(); as b) {
       <div class="bar-space"></div>
-      <button type="button" class="sticky-bar" [class.bump]="bump()" (click)="stickyClick(b)">
-        <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
-      </button>
+      @if (b.hint) {
+        <div class="sticky-bar hint" role="status">{{ b.text }}</div>
+      } @else {
+        <button type="button" class="sticky-bar" [class.bump]="bump()" (click)="stickyClick(b)">
+          <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
+        </button>
+      }
     }
 
     @if (sendOpen()) {
@@ -225,6 +228,8 @@ const STATUS_BADGE: Record<string, string> = {
     }
   `,
   styles: [`
+    .sticky-bar.hint { justify-content: center; background: var(--surface-2); color: var(--muted); font-weight: 600; box-shadow: none; border: 1px solid var(--border); }
+    .add-toast.bad { background: var(--danger); }
     .add-btn.just, .card-add.just { background: var(--success); color: #fff; animation: pc-pop .35s ease-out; }
     .sticky-bar.bump { animation: pc-bump .5s ease-out; }
     .add-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 30;
@@ -406,17 +411,23 @@ export class OrderPanel implements OnInit {
   // Un borrador vacío (agregó y quitó) no se muestra: no hay nada que ver
   // ni que confirmar. Se sigue reusando como borrador (draftId).
   // Barra fija de abajo (auditoría C2): qué tiene el comensal en curso.
-  stickyBar(): { text: string; action: string; send?: boolean } | null {
+  stickyBar(): { text: string; action: string; send?: boolean; hint?: boolean } | null {
     const mine = this.visibleMine();
     const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
     if (draft) {
       const n = draft.items.reduce((a: number, it: any) => a + Number(it.qty || 0), 0);
       return { text: `🛒 ${n} · ${pesos(draft.total)}`, action: 'Mandar pedido', send: true };
     }
+    // Hilo guía (2026-12-17): la barra dice en qué punto está y qué sigue.
+    // No pide pagar mientras la comida se prepara o está por llegar.
+    const st = mine.map((o: any) => o.status);
+    if (st.includes('READY')) return { text: '🍽️ ¡Listo! Ya te lo traen', action: 'Ver' };
+    if (st.some((s: string) => ['CONFIRMED', 'QUEUED', 'PREPARING'].includes(s))) return { text: '👨‍🍳 Preparando tu pedido', action: 'Ver' };
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
-      return { text: `Falta pagar ${pesos(this.balance()?.remaining)}`, action: 'Ver y pagar' };
+      return { text: `🧾 Falta pagar ${pesos(this.balance()?.remaining)}`, action: 'Pagar' };
     }
     if (mine.length) return { text: `🧾 Mis pedidos (${mine.length})`, action: 'Ver' };
+    if (this.cats().length) return { text: 'Tocá + en lo que quieras', action: '', hint: true };
     return null;
   }
   // Con algo sin mandar, la barra abre "Tu pedido" para mandarlo en un paso
@@ -445,7 +456,29 @@ export class OrderPanel implements OnInit {
   private addTimer: ReturnType<typeof setTimeout> | null = null;
   private liveN = 0;
   readonly toast = signal<string | null>(null);
+  readonly toastBad = signal(false);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private showToast(msg: string, ms: number, bad = false) {
+    this.toast.set(msg);
+    this.toastBad.set(bad);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.set(null), ms);
+  }
+  // «Tu pedido está listo» (2026-12-17): cuando un pedido mío pasa a Listo.
+  private lastStatus = new Map<string, string>();
+  private watchReady(mine: any[]) {
+    let ready = false;
+    for (const o of mine) {
+      const prev = this.lastStatus.get(o.public_id);
+      if (prev && prev !== 'READY' && o.status === 'READY') ready = true;
+      this.lastStatus.set(o.public_id, o.status);
+    }
+    if (ready) {
+      this.showToast('🍽️ Tu pedido está listo, ya te lo traen', 4000);
+      this.feedback.sent();
+      this.announce('Tu pedido está listo, ya te lo traen');
+    }
+  }
   // Texto distinto cada vez, así el lector de pantalla lo vuelve a decir.
   private announce(msg: string) { this.liveN += 1; this.liveMsg.set(msg + (this.liveN % 2 ? '' : '\u200B')); }
   private celebrateAdd(code: string) {
@@ -453,9 +486,7 @@ export class OrderPanel implements OnInit {
     this.announce(`Agregaste ${name}`);
     this.feedback.added();
     // Aviso visible siempre (también si se agregó desde la ficha o con «reducir movimiento»).
-    this.toast.set(`Agregaste ${name}`);
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toast.set(null), 1600);
+    this.showToast(`✓ Agregaste ${name}`, 1600);
     // Reinicia la animación aunque se toque rápido dos veces seguidas.
     this.justAdded.set(null);
     this.bump.set(false);
@@ -496,7 +527,7 @@ export class OrderPanel implements OnInit {
   toggle(code: string) { this.expanded.has(code) ? this.expanded.delete(code) : this.expanded.add(code); }
 
   label(s: string) {
-    return { DRAFT: 'Sin confirmar', CONFIRMED: 'Confirmado', QUEUED: 'En cola', PREPARING: 'Preparando', READY: 'Listo', DELIVERED: 'Entregado', COMPLETED: 'Cerrado', CANCELLED: 'Cancelado' }[s] ?? s;
+    return { DRAFT: 'Sin mandar', CONFIRMED: 'Recibido', QUEUED: 'Recibido', PREPARING: '👨‍🍳 Preparando', READY: '🍽️ Listo, ya te lo traen', DELIVERED: '✅ En tu mesa', COMPLETED: '✅ En tu mesa', CANCELLED: 'Cancelado', REJECTED_STOCK: 'Sin stock' }[s] ?? s;
   }
 
   async ngOnInit() {
@@ -535,6 +566,7 @@ export class OrderPanel implements OnInit {
     try {
       const r = await this.svc.myOrders();
       this.orders.set(r);
+      this.watchReady(r.mine ?? []);
       const openDraft = (r.mine ?? []).find((o: any) => o.status === 'DRAFT');
       this.draftId = openDraft ? openDraft.id : null;
     } catch { /* ignore */ }
@@ -559,7 +591,9 @@ export class OrderPanel implements OnInit {
       this.celebrateAdd(productCode);
       return true;
     } catch (e: any) {
-      this.error.set(e?.error?.error ?? 'No se pudo agregar.');
+      const msg = e?.error?.error ?? 'No se pudo agregar.';
+      this.error.set(msg);
+      this.showToast(`${msg} Probá de nuevo.`, 4000, true);
       return false;
     } finally { this.busy.set(false); }
   }
@@ -576,7 +610,7 @@ export class OrderPanel implements OnInit {
 
   async remove(order: any, itemId: number) {
     this.busy.set(true);
-    await this.svc.removeOrderItem(order.id, itemId).catch(() => {});
+    await this.svc.removeOrderItem(order.id, itemId).catch(() => this.showToast('No se pudo quitar. Probá de nuevo.', 4000, true));
     await this.refreshOrders();
     this.busy.set(false);
   }

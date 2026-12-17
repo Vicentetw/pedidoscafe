@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — Comensal guiado de la mano (rama `feat/ola1-ux`; publicado 2026-12-17)
+- Pedido del dueño («como un guía de turismo, discreto pero inequívoco»), según el recorrido del agente ux-ui:
+- **Aviso «🍽️ Tu pedido está listo, ya te lo traen»** (4 s, vibración y sonido si está en 🔔) cuando un pedido propio pasa a Listo; antes la app lo prometía y no avisaba.
+- **La barra de abajo guía**: «Tocá + en lo que quieras» → «🛒 2 · $ … Mandar pedido» → «👨‍🍳 Preparando tu pedido» → «🍽️ ¡Listo! Ya te lo traen» → «🧾 Falta pagar $ …» (ya no pide pagar apenas se manda).
+- «🧾 Pedir la cuenta» aparece recién cuando hay algo pedido. Estados en palabras simples (Sin mandar, Recibido, 👨‍🍳 Preparando, 🍽️ Listo ya te lo traen, ✅ En tu mesa) y sin el número interno del pedido.
+- Errores donde se mira: aviso rojo abajo si no se pudo agregar o quitar («… Probá de nuevo»); antes quitar fallaba sin avisar.
+- Sólo pantalla. Tutorial del comensal.
+
 ## 2026-12-17 — Respuesta al agregar y al mandar (rama `feat/ola1-ux`; publicado 2026-12-17)
 - Ajuste (el dueño no veía la animación): aviso verde «✓ Agregaste …» arriba de la barra durante 1,6 s en todo agregado (también desde la ficha del producto o con «reducir movimiento»); salto de la barra más notorio.
 - Pedido del dueño: al agregar un producto, el «+» se vuelve ✓ verde con un saltito, la barra del pedido salta y el celular vibra corto (Android). Al mandar el pedido: vibración doble y el 👍 aparece con animación. Sonido suave sólo si el cliente lo prende con 🔕/🔔 arriba (apagado por defecto; se recuerda en el celular). Sin archivos de audio (Web Audio). Respeta «reducir movimiento». El lector de pantalla dice «Agregaste …» / «Tu pedido se mandó a la cocina».
