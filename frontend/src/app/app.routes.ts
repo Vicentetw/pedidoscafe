@@ -103,6 +103,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/branches-page').then((m) => m.BranchesPage),
       },
       {
+        // «📋 Pedidos de hoy» (2026-12-17): todo lo de hoy por estado.
+        path: 'pedidos',
+        canActivate: [permissionGuard],
+        data: { permission: 'orders:view' },
+        loadComponent: () => import('./features/admin/orders-today').then((m) => m.OrdersToday),
+      },
+      {
         path: 'menu',
         canActivate: [permissionGuard],
         data: { permission: 'catalog:view' },

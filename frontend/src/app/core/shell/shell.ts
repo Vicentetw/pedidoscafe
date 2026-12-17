@@ -350,6 +350,7 @@ export class Shell implements OnDestroy {
   private readonly adminNav: NavItem[] = [
     { label: 'Inicio', link: '/admin/inicio' },
     // Pantallas de trabajo del día (las mismas que usan mozo y cocina).
+    { label: '📋 Pedidos', link: '/admin/pedidos', permission: 'orders:view', section: 'Trabajo' },
     { label: 'Salón (mozo)', link: '/staff/mesas', permission: 'tables:view', section: 'Trabajo' },
     { label: '🍽️ Para entregar', link: '/staff/entregar', anyPermission: ['tables:view', 'kitchen:view', 'orders:view'], section: 'Trabajo' },
     { label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view', section: 'Trabajo' },
@@ -537,10 +538,14 @@ export class Shell implements OnDestroy {
   }
   goToOrders() {
     this.alerts.dismiss();
-    const to = this.currentUser.hasPermission('kitchen:view') ? '/staff/cocina'
+    // Dueño/encargado (los que ven Administración): a «📋 Pedidos». El resto, como antes.
+    const admin = this.currentUser.hasPermission('orders:view') && ['catalog:view', 'settings:view', 'staff:view', 'reports:view_sales'].some((p) => this.currentUser.hasPermission(p));
+    const to = admin ? '/admin/pedidos'
+      : this.currentUser.hasPermission('kitchen:view') ? '/staff/cocina'
       : this.currentUser.hasPermission('tables:view') ? '/staff/mesas' : '/admin/mesas';
     this.router.navigateByUrl(to);
   }
+
 
 
   signOut() {

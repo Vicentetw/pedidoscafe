@@ -56,6 +56,7 @@ export class AdminHome {
 
   // Accesos rápidos: sólo lo que esta persona puede abrir (auditoría A4).
   private static readonly SHORTCUTS = [
+    { icon: '📋', label: 'Pedidos', link: '/admin/pedidos', permission: 'orders:view' },
     { icon: '🪑', label: 'Salón', link: '/staff/mesas', permission: 'tables:view' },
     { icon: '🧾', label: 'Mostrador', link: '/staff/mostrador', permission: 'orders:create' },
     { icon: '🍳', label: 'Cocina', link: '/staff/cocina', permission: 'kitchen:view' },

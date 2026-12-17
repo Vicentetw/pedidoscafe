@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — «📋 Pedidos de hoy» para el dueño (rama `feat/ola1-ux`; publicado 2026-12-17)
+- Pedido del dueño: «como administrador no me es fácil encontrar y ver los pedidos» (no había una vista única). Pantalla nueva `/admin/pedidos` (primera de «Trabajo» en el menú y acceso en Inicio): todo lo de HOY (medianoche en la hora de la sucursal), de mesas y mostrador, por pestañas con cantidad: Sin mandar · En cocina · Listos · Entregados · Pagados; filtros Todo/Mesas/Mostrador y por mozo; cada fila «Mesa 4 · Juan · pidió Ana · hace 12 min · $ 8.400» y los productos; tocarla abre el detalle de la mesa (pagos, quién entregó).
+- `GET /api/orders/today?branchId=` [orders:view] (resumen sin borradores vacíos, máx. 500, con productos en una sola consulta). El aviso «Ver pedidos» lleva a esta pantalla a quien entra a Administración.
+- Pruebas: 1 en `para-entregar.test.js`. Tutorial `admin-pedidos`.
+- Revisado por el auditor. Corregido: manda el estado de la operación (un pedido cobrado que sigue en cocina o listo se ve ahí con «✓ Cobrado»; «Pagados» = entregado y cobrado); pestaña «Cancelados» (incluye sin stock); recarga sólo con eventos de pedidos/cocina/mesas/pagos; no se pisa al cambiar de sucursal; el detalle aclara «Toda la mesa»; sucursal borrada = 404; prueba de otra empresa. Queda (KNOWN_ISSUES): sin índice por fecha (migración futura), corte a 500 sin aviso.
+
 ## 2026-12-17 — Comensal guiado de la mano (rama `feat/ola1-ux`; publicado 2026-12-17)
 - Pedido del dueño («como un guía de turismo, discreto pero inequívoco»), según el recorrido del agente ux-ui:
 - **Aviso «🍽️ Tu pedido está listo, ya te lo traen»** (4 s, vibración y sonido si está en 🔔) cuando un pedido propio pasa a Listo; antes la app lo prometía y no avisaba.

@@ -84,6 +84,15 @@ export const TUTORIALS: Record<string, Tutorial> = {
     ],
     tip: 'El buscador encuentra el producto en todo el menú mientras escribís, sin importar la categoría ni las tildes ("cafe" encuentra "Café"). Al lado del nombre te dice en qué categoría está.',
   },
+  'admin-pedidos': {
+    title: '¿Cómo veo los pedidos de hoy?',
+    steps: [
+      'Acá están <strong>todos los pedidos de hoy</strong>, de mesas y de mostrador. Arriba elegís el estado: <strong>Sin mandar</strong>, <strong>En cocina</strong>, <strong>Listos</strong>, <strong>Entregados</strong> (sin cobrar), <strong>Pagados</strong> o <strong>Cancelados</strong> (incluye los que quedaron sin stock). El número al lado dice cuántos hay. Un pedido ya cobrado que todavía se prepara se ve en su estado con la marca <strong>✓ Cobrado</strong>.',
+      'Podés ver sólo <strong>Mesas</strong>, sólo <strong>Mostrador</strong>, o los de <strong>un mozo</strong>.',
+      'Tocá un pedido para ver el detalle: qué pidió cada uno, cuánto falta pagar y quién lo entregó.',
+      'Cuando llega el aviso de un pedido nuevo, <strong>Ver pedidos</strong> te trae acá. La lista se actualiza sola.',
+    ],
+  },
   'staff-entregar': {
     title: '¿Cómo funciona «Para entregar»?',
     steps: [

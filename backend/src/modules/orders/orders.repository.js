@@ -217,7 +217,41 @@ async function draftOrdersInSession(tenantId, sessionId, conn = pool) {
   return rows;
 }
 
+// «📋 Pedidos» del día (2026-12-17): resumen de todos los pedidos de la
+// sucursal desde `sinceUtc` (medianoche local), con mesa, mozo y quién pidió.
+// Sin cancelados vacíos; los borradores sólo si tienen algo.
+async function listTodaySummary(tenantId, branchId, sinceUtc, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT o.id, o.public_id, o.channel, o.status, o.payment_status, o.total, o.session_id,
+            o.created_at, o.ordered_at, o.ready_at, o.delivered_at,
+            tb.code AS table_code, ts.waiter_user_id,
+            COALESCE(NULLIF(u.display_name, ''), IF(u.id IS NULL, NULL, CONCAT('Usuario ', u.id))) AS waiter_name,
+            COALESCE(NULLIF(sp.nickname, ''), sp.display_name) AS guest_name,
+            (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
+       FROM orders o
+       LEFT JOIN table_sessions ts ON ts.id = o.session_id AND ts.tenant_id = o.tenant_id
+       LEFT JOIN tables tb ON tb.id = ts.table_id AND tb.tenant_id = o.tenant_id
+       LEFT JOIN app_users u ON u.id = ts.waiter_user_id AND u.tenant_id = o.tenant_id
+       LEFT JOIN session_participants sp ON sp.id = o.participant_id AND sp.tenant_id = o.tenant_id
+      WHERE o.tenant_id = :tenantId AND o.branch_id = :branchId AND o.created_at >= :sinceUtc
+      HAVING NOT (o.status = 'DRAFT' AND item_count = 0)
+      ORDER BY o.created_at DESC
+      LIMIT 500`,
+    { tenantId, branchId, sinceUtc }
+  );
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const [items] = await conn.query(
+    `SELECT order_id, name_snapshot, qty FROM order_items WHERE tenant_id = ? AND order_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`,
+    [tenantId, ...ids]
+  );
+  const by = new Map();
+  for (const it of items) { if (!by.has(it.order_id)) by.set(it.order_id, []); by.get(it.order_id).push({ name: it.name_snapshot, qty: it.qty }); }
+  return rows.map((r) => ({ ...r, items: by.get(r.id) || [] }));
+}
+
 module.exports = {
+  listTodaySummary,
   createOrder, findOrder, findOrderByPublicId, findByPublicIdAny, lockOrder, listOrders,
   updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, setOrderTotals, recomputeSessionTotal,
   addItem, findItem, listItems, updateItemQty, deleteItem,

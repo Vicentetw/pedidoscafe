@@ -17,7 +17,7 @@ const settingsRepo = require('../src/modules/platform/settings.repository');
 const { skip: SKIP } = integrationEnv();
 const T = 998472;
 const T2 = 998473;
-const U = { mozo: 'test-pe-mozo', mozo2: 'test-pe-mozo2', enc: 'test-pe-enc', nada: 'test-pe-nada', otra: 'test-pe-otra' };
+const U = { dueno: 'test-pe-dueno', mozo: 'test-pe-mozo', mozo2: 'test-pe-mozo2', enc: 'test-pe-enc', nada: 'test-pe-nada', otra: 'test-pe-otra' };
 const H = {};
 const ID = {};
 const ctx = {};
@@ -41,6 +41,7 @@ before(async () => {
   H.mozo = await getTestAuthHeaders(U.mozo, { isSuperadmin: false, tenantId: T, permissions: ['tables:view', 'tables:open_session', 'orders:amend'] });
   H.mozo2 = await getTestAuthHeaders(U.mozo2, { isSuperadmin: false, tenantId: T, permissions: ['tables:view', 'tables:open_session', 'orders:amend'] });
   H.enc = await getTestAuthHeaders(U.enc, { isSuperadmin: false, tenantId: T, permissions: ['tables:view', 'tables:assign_waiter'] });
+  H.dueno = await getTestAuthHeaders(U.dueno, { isSuperadmin: false, tenantId: T, permissions: ['orders:view', 'tables:view'] });
   H.nada = await getTestAuthHeaders(U.nada, { isSuperadmin: false, tenantId: T, permissions: ['crm:view'] });
   H.otra = await getTestAuthHeaders(U.otra, { isSuperadmin: false, tenantId: T2, permissions: ['tables:view'] });
   for (const k of Object.keys(U)) ID[k] = (await db.query('SELECT id FROM app_users WHERE firebase_uid = ?', [U[k]]))[0][0].id;
@@ -219,4 +220,26 @@ test('QR de la mesa: el mozo lo ve; sólo lo cambia si el local eligió que lo m
     assert.equal(nuevo.mode, 'show');
     assert.equal((await fetch(`${srv.baseUrl}/api/tables/${t.insertId}/qr`, { headers: H.otra })).status, 404, 'otra empresa');
   } finally { await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'tables.qr_mode'", [T]); }
+});
+
+test('«📋 Pedidos» de hoy: trae mesas y mostrador con mesa, mozo y productos; 403 sin orders:view', { skip: SKIP }, async () => {
+  const a = await mesaLista();
+  await tablesSvc.assignWaiter(T, a.sessionId, ID.mozo, {});
+  const m = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, staff);
+  await orderSvc.addItem(T, m.id, { productCode: 'cafe', qty: 1 }, staff);
+  const vacio = await orderSvc.createOrder(T, { branchId: ctx.branchId, channel: 'COUNTER' }, staff);
+  const r = await fetch(`${srv.baseUrl}/api/orders/today?branchId=${ctx.branchId}`, { headers: H.dueno });
+  assert.equal(r.status, 200);
+  const data = (await r.json()).data;
+  const mesa = data.find((o) => o.id === a.orderId);
+  assert.equal(mesa.table_code, a.tableCode);
+  assert.equal(mesa.waiter_name, 'Juan');
+  assert.equal(mesa.items[0].qty, 2);
+  assert.ok(data.find((o) => o.id === m.id && o.channel === 'COUNTER'));
+  assert.ok(!data.find((o) => o.id === vacio.id), 'un borrador vacío no aparece');
+  assert.equal((await fetch(`${srv.baseUrl}/api/orders/today?branchId=${ctx.branchId}`, { headers: H.nada })).status, 403);
+  const H2 = await getTestAuthHeaders('test-pe-otra-dueno', { isSuperadmin: false, tenantId: T2, permissions: ['orders:view'] });
+  try {
+    assert.equal((await fetch(`${srv.baseUrl}/api/orders/today?branchId=${ctx.branchId}`, { headers: H2 })).status, 404, 'otra empresa no ve la sucursal');
+  } finally { await deleteTestUser('test-pe-otra-dueno').catch(() => {}); }
 });
