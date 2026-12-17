@@ -25,6 +25,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       '¿Se quieren cambiar de mesa (les da el sol, hace frío afuera)? Tocá la mesa, <strong>🔀 Cambiar de mesa</strong>, elegí una libre y confirmá. Se pasa todo: pedidos, pagos y personas; la cocina entrega en la mesa nueva y la vieja queda libre.',
       'Para cobrar, usá <strong>Caja</strong>. Si pagan apenas piden y se quedan comiendo, la mesa sigue abierta con <strong>✅ Pagada</strong>: pueden pedir algo más y se suma a la cuenta.',
       'Cuando se van, tocá la mesa y <strong>✅ Liberar mesa</strong>: queda libre para el próximo. Si te olvidás, se libera sola después de un rato sin movimiento (nunca con algo en cocina). <strong>Cerrar mesa</strong> sirve para las mesas sin consumo. Si una mesa quedó colgada, el encargado puede usar <strong>Cierre forzado</strong>.',
+      '<strong>⚠ Cuenta colgada</strong>: la mesa tiene algo sin cobrar y nadie la movió en horas. Si alguien escanea el QR, suena <strong>Mesa 5 te llama · Cliente nuevo por QR</strong> y su celular espera. Andá a la mesa y fijate: si es <strong>la misma gente</strong> que sigue consumiendo, tocá <strong>Sigue ocupada</strong>; si es <strong>gente nueva</strong>, primero cobrá lo anterior en Caja (o el encargado usa <strong>Cierre forzado</strong> si se fueron sin pagar). En cuanto la resolvés, el celular del cliente entra solo. Tocá <strong>Ya voy</strong> para apagar el aviso.',
     ],
     tip: 'Si los clientes escanean el QR después, entran a la misma mesa y ven lo que cargaste.',
   },

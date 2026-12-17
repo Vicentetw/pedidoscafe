@@ -40,6 +40,7 @@ beforeEach(async () => {
   // dependería de la hora a la que se corre).
   await db.query('DELETE FROM settings WHERE tenant_id = ?', [T]);
   await settingsRepo.set(T, 'tables.day_close_hour', null);
+  tablesSvc._resetKnocksForTests();
   await settingsRepo.set(T, 'tables.close_when_paid', true); // ver before()
 });
 
@@ -129,6 +130,16 @@ test('mesa con saldo nunca se cierra sola: queda colgada, aparece en Conciliaci�
   assert.ok(rec.staleSessions.some((x) => x.id === s.sessionId));
 
   await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Otro' }, {}), (e) => { assert.equal(e.code, 'SESSION_STALE'); return true; });
+  // 2026-12-17: el mozo recibe el aviso en Salón («te llama») — una sola vez aunque reintente.
+  const knocked = (await tablesSvc.listOpenSessions(T, ctx.branchId)).find((x) => x.id === s.sessionId);
+  assert.ok(knocked.waiter_call, 'queda el aviso para el mozo');
+  assert.match(knocked.waiter_call.by, /cuenta anterior/);
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Otro' }, {}), (e) => e.code === 'SESSION_STALE');
+  // El grupo viejo no ve el aviso como propio; si llama al mozo, su llamado lo reemplaza.
+  const oldScope = { tenantId: T, branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId };
+  const mine = await tablesSvc.callWaiter(oldScope);
+  assert.equal(mine.already, false, 'el llamado del grupo suena aunque haya aviso del QR');
+  assert.doesNotMatch(mine.waiterCall.by ?? '', /cuenta anterior/);
 
   // El mozo confirma que sigue ocupada → deja de estar colgada y se puede entrar.
   await tablesSvc.reactivateSession(T, s.sessionId, {});

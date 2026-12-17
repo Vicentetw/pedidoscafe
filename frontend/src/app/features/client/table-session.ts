@@ -30,6 +30,22 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
               <h1>Esta invitación ya no sirve</h1>
               <p class="closed-text">{{ error() }}</p>
             </div>
+          } @else if (stale()) {
+            <!-- Mesa con la cuenta anterior abierta (2026-12-17): el mozo ya
+                 recibió el aviso; el celular vuelve a probar solo. -->
+            <div class="closed-screen" role="status">
+              <div class="closed-icon" aria-hidden="true">🙋</div>
+              <h1>Ya le avisamos al mozo</h1>
+              <p class="closed-text">Esta mesa todavía tiene abierta la cuenta anterior. El mozo la revisa y enseguida podés pedir.</p>
+              @if (staleGaveUp()) {
+                <p class="muted small">Cuando el mozo te diga, tocá <strong>Probar de nuevo</strong>.</p>
+              } @else {
+                <p class="muted small">No hace falta que hagas nada: cuando esté lista, entrás solo.</p>
+              }
+              <button type="button" class="primary block again" [disabled]="busy()" (click)="retryStale()">
+                {{ busy() ? 'Probando…' : '🔄 Probar de nuevo' }}
+              </button>
+            </div>
           } @else {
             <div class="card"><p>{{ error() }}</p></div>
           }
@@ -540,22 +556,57 @@ export class TableSession implements OnInit, OnDestroy {
     }
   }
 
-  ngOnDestroy() { this.closeStream(); applyBigText(false); } // las otras pantallas siguen con su letra
+  ngOnDestroy() { this.stopStaleRetry(); this.closeStream(); applyBigText(false); } // las otras pantallas siguen con su letra
+
+  // Cuenta anterior abierta: reintenta sola cada 10 s (hasta 15 min) hasta
+  // que el mozo la resuelva. El aviso al mozo suena una sola vez (backend).
+  readonly stale = signal(false);
+  private staleTimer: ReturnType<typeof setTimeout> | null = null;
+  private staleSince = 0;
+  readonly staleGaveUp = signal(false);
+  private armStaleRetry() {
+    if (!this.staleSince) this.staleSince = Date.now();
+    if (this.staleTimer) clearTimeout(this.staleTimer);
+    if (Date.now() - this.staleSince > 15 * 60 * 1000) { this.staleGaveUp.set(true); return; }
+    this.staleTimer = setTimeout(() => { if (!this.busy()) this.join(); else this.armStaleRetry(); }, 10000);
+  }
+  private stopStaleRetry() {
+    if (this.staleTimer) { clearTimeout(this.staleTimer); this.staleTimer = null; }
+    this.staleSince = 0;
+    this.staleGaveUp.set(false);
+  }
+  retryStale() { this.staleSince = Date.now(); this.staleGaveUp.set(false); this.join(); }
 
   async join(claim = false) {
     this.busy.set(true);
-    this.error.set('');
+    if (!this.stale()) this.error.set(''); // reintento: el cartel queda quieto
     try {
       const res = await this.svc.startSession(this.qrToken, this.name.trim(), undefined, claim);
       this.othersPresent.set(res.othersPresent);
       // Otro celular con un nombre que ya estaba: entró como "Ana 2" (5.15).
       if (res.renamed) { this.renamedTo.set(res.participant.displayName); this.newName = ''; }
+      this.stopStaleRetry();
+      if (this.stale()) { this.stale.set(false); this.error.set(''); }
       this.joined.set(true);
       this.subscribe();
       this.maybeWelcome();
     } catch (e: any) {
+      // Esperando al mozo: un corte de red o un error del servidor no saca
+      // de la espera (se vuelve a probar); sólo una respuesta clara sí.
+      const st = e?.status ?? 0;
+      if (this.stale() && e?.error?.code !== 'SESSION_STALE' && (st === 0 || st === 429 || st >= 500)) {
+        this.armStaleRetry();
+        return;
+      }
+      if (e?.error?.code !== 'SESSION_STALE' && this.stale()) {
+        this.stopStaleRetry(); this.stale.set(false); this.error.set('');
+      }
       if (e?.error?.code === 'NAME_TAKEN') {
         this.nameTaken.set(true);
+      } else if (e?.error?.code === 'SESSION_STALE') {
+        this.stale.set(true);
+        this.error.set(e.error.error);
+        this.armStaleRetry();
       } else if (['INVITE_EXPIRED', 'INVITE_CLOSED', 'INVITE_INVALID'].includes(e?.error?.code)) {
         this.inviteGone.set(true);
         this.error.set(e.error.error);

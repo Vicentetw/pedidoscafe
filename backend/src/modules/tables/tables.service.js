@@ -458,6 +458,7 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
       const idle = await repo.sessionIdleMinutes(tenantId, session.id, conn);
       const branch = await branchRepo.findById(tenantId, branchId, conn);
       if (housekeeping.isStale(session, idle, policy, branch?.timezone)) {
+        await knockStale(tenantId, session, conn);
         throw new ConflictError('Esta mesa quedó con una cuenta anterior sin cerrar. Llamá al mozo para que la revise.', { code: 'SESSION_STALE' });
       }
     }
@@ -589,7 +590,7 @@ async function getGuestSession(scope) {
     table: table ? { code: table.code, name: table.name } : null,
     // "🙋 Llamar al mozo": si hay un llamado pendiente de esta mesa (lo vea
     // quien lo haya hecho), para mostrar "Ya llamaste al mozo".
-    waiterCall: waiterCalls.view(waiterCalls.get(scope.tenantId, scope.sessionId)),
+    waiterCall: (() => { const c = waiterCalls.get(scope.tenantId, scope.sessionId); return isKnock(c) ? null : waiterCalls.view(c); })(),
     // «🧾 Pedir la cuenta»: "Ya pediste la cuenta" / "Ya vienen con la cuenta".
     billRequest: s.status === 'PAID' ? null : billRequests.view(billRequests.get(scope.tenantId, scope.sessionId)),
     you: scope.participantId,
@@ -725,6 +726,36 @@ async function setOrderMode(scope, mode) {
   return { orderMode: mode };
 }
 
+// Mesa colgada y alguien nuevo escanea el QR (pedido del dueño 2026-12-17:
+// el cliente quedaba trabado y el mozo no se enteraba). Se avisa como un
+// «Mesa N te llama» en Salón, con sonido. Como el celular del cliente vuelve
+// a probar solo, el aviso suena una vez cada KNOCK_MS por cuenta (en memoria,
+// igual que los llamados). Es sólo para el personal: los celulares de la
+// cuenta vieja no lo ven, y si alguno de ellos llama al mozo, su llamado lo
+// reemplaza y suena. Nunca cambia la respuesta al comensal (best-effort).
+const KNOCK_MS = 10 * 60 * 1000;
+const STALE_BY = 'Cliente nuevo por QR: la cuenta anterior sigue abierta';
+const staleKnocks = new Map(); // `${tenantId}:${sessionId}` -> ms
+let knockNow = () => Date.now();
+const isKnock = (c) => !!c && c.by === STALE_BY;
+async function knockStale(tenantId, session, conn) {
+  try {
+    const k = `${tenantId}:${session.id}`;
+    const now = knockNow();
+    if (now - (staleKnocks.get(k) ?? 0) < KNOCK_MS) return;
+    for (const [kk, t] of staleKnocks) if (now - t > KNOCK_MS) staleKnocks.delete(kk);
+    if (waiterCalls.get(tenantId, session.id)) { staleKnocks.set(k, now); return; } // ya hay un llamado sonando
+    const table = await repo.findTable(tenantId, session.table_id, conn);
+    waiterCalls.call(tenantId, session.id, STALE_BY);
+    staleKnocks.set(k, now);
+    publish({ tenantId, branchId: session.branch_id, topic: 'tables', event: 'waiter_called',
+      data: { sessionId: session.id, tableId: session.table_id, tableCode: table?.code ?? null, by: STALE_BY } });
+  } catch (e) {
+    logger.warn('stale_knock_failed', { tenantId, sessionId: session.id, err: e?.message });
+  }
+}
+function _resetKnocksForTests(clock) { staleKnocks.clear(); knockNow = clock || (() => Date.now()); }
+
 // "🙋 Llamar al mozo" (pedido del dueño 2026-12-07, personas mayores). El
 // comensal toca el botón; en Salón aparece "Mesa 5 te llama" con sonido
 // hasta que el mozo toca "Ya voy". Si ya había un llamado pendiente no se
@@ -737,6 +768,7 @@ async function callWaiter(scope) {
   }
   const p = await repo.findParticipant(scope.tenantId, scope.sessionId, scope.participantId);
   const by = p ? (p.nickname || p.display_name) : null;
+  if (isKnock(waiterCalls.get(scope.tenantId, s.id))) waiterCalls.clear(scope.tenantId, s.id); // su llamado reemplaza el aviso del QR
   const { call, isNew } = waiterCalls.call(scope.tenantId, s.id, by);
   if (isNew) {
     const table = await repo.findTable(scope.tenantId, s.table_id);
@@ -844,7 +876,7 @@ module.exports = {
   claimSession, listStaff,
   renameSelf, staffRemoveParticipant, reportUnknownGuest,
   requestBill, cancelBillRequest, ackBillRequest,
-  callWaiter, clearWaiterCall,
+  callWaiter, clearWaiterCall, _resetKnocksForTests,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
   staffSessionView, assignWaiter, closeSession, forceCloseSession, moveSession,

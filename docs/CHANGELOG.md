@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — Mesa colgada: el cliente no queda trabado y el mozo se entera (rama `feat/ola1-ux`)
+- Pedido del dueño: al escanear una mesa con «cuenta anterior sin cerrar» el cliente quedaba con el cartel y sin poder hacer nada, y nadie se enteraba. Ahora `startSession` (SESSION_STALE) deja un «Mesa N te llama · Cliente nuevo por QR: la cuenta anterior sigue abierta» en Salón (mismo aviso y sonido que «Llamar al mozo», en memoria; suena como mucho una vez cada 10 min por cuenta). El celular muestra «🙋 Ya le avisamos al mozo», botón «🔄 Probar de nuevo» y reintenta solo cada 10 s (hasta 15 min): entra apenas el mozo toca «Sigue ocupada» (misma gente) o cobra/cierra la cuenta vieja (gente nueva). Sin cambios de base ni de dinero.
+- Prueba ampliada en `tables-housekeeping.test.js`. Tutorial de Salón (staff-mesas) explica qué hacer.
+- Revisado por el auditor. Corregido: un corte de red o error del servidor no saca al cliente de la espera; a los 15 min el texto pasa a «tocá Probar de nuevo»; el aviso es sólo para el personal (el grupo viejo no lo ve y su «Llamar al mozo» lo reemplaza y suena); si falla armar el aviso, el cliente igual recibe la espera.
+
 ## 2026-12-17 — El cartel «ya está en la cocina» se cierra solo (rama `feat/ola1-ux`; publicado 2026-12-17)
 - Pedido del dueño: el cartel quedaba fijo aunque la cocina ya lo preparaba. Ahora se cierra solo a los 4 s (o tocando afuera, o «Entendido»); si en ese tiempo el pedido pasa a preparación/listo, cambia a «👨‍🍳 Ya lo están preparando» y se cierra 3 s después. Después guía la barra de abajo. Sólo frontend (`send-sheet.ts`, `order-panel.ts`). Tutorial del comensal actualizado.
 
