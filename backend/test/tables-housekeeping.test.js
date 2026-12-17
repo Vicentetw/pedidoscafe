@@ -135,6 +135,22 @@ test('mesa con saldo nunca se cierra sola: queda colgada, aparece en Conciliaci�
   assert.ok(knocked.waiter_call, 'queda el aviso para el mozo');
   assert.match(knocked.waiter_call.by, /cuenta anterior/);
   await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Otro' }, {}), (e) => e.code === 'SESSION_STALE');
+  // «Ya voy» sobre el aviso del QR NO reactiva la cuenta (el mozo tiene que elegir).
+  const [u] = await db.query(
+    "INSERT INTO app_users (firebase_uid, email, display_name, tenant_id, status) VALUES (?, ?, 'Mozo', ?, 'active')", [`hk-mozo-${Date.now()}`, `mozo-hk-${Date.now()}@test.local`, T]);
+  await db.query('UPDATE table_sessions SET waiter_user_id = NULL WHERE id = ?', [s.sessionId]);
+  await idle(s.sessionId, 5 * 60);
+  await tablesSvc.clearWaiterCall(T, s.sessionId, { appUser: { id: u.insertId } });
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Otro' }, {}), (e) => e.code === 'SESSION_STALE', 'después de Ya voy sigue bloqueada');
+  // Con alguien esperando, aunque la cuenta deje de estar colgada (hubo movimiento),
+  // no entra hasta que el mozo elige «Los mismos».
+  const waiting = (await tablesSvc.listOpenSessions(T, ctx.branchId)).find((x) => x.id === s.sessionId);
+  assert.equal(waiting.waiter_call?.newGuest, true, 'el personal ve que es alguien nuevo');
+  await idle(s.sessionId, 0);
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Otro' }, {}), (e) => e.code === 'SESSION_STALE', 'sigue esperando aunque haya movimiento');
+  await tablesSvc.reactivateSession(T, s.sessionId, {});
+  const chosen = (await tablesSvc.listOpenSessions(T, ctx.branchId)).find((x) => x.id === s.sessionId);
+  assert.equal(chosen.waiter_call, null, '«Los mismos» apaga el aviso');
   // El grupo viejo no ve el aviso como propio; si llama al mozo, su llamado lo reemplaza.
   const oldScope = { tenantId: T, branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId };
   const mine = await tablesSvc.callWaiter(oldScope);

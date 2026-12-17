@@ -101,7 +101,8 @@ async function listOpenSessions(tenantId, branchId) {
   // "🙋 Llamar al mozo": campo nuevo, null si nadie llamó (ver waiterCalls.js).
   return out.map((r) => ({
     ...r,
-    waiter_call: waiterCalls.view(waiterCalls.get(tenantId, r.id)),
+    // newGuest: es el aviso «alguien nuevo escaneó el QR de una mesa colgada».
+    waiter_call: (() => { const c = waiterCalls.get(tenantId, r.id); return c ? { ...waiterCalls.view(c), newGuest: isKnock(c) } : null; })(),
     // «🧾 Pedir la cuenta»: null si nadie la pidió (ver billRequests.js).
     // Mesa ya paga: el pedido de cuenta quedó resuelto, no se muestra.
     bill_request: r.status === 'PAID' ? null : billRequests.view(billRequests.get(tenantId, r.id)),
@@ -141,6 +142,10 @@ async function reactivateSession(tenantId, sessionId, req) {
   await repo.touchSession(tenantId, sessionId);
   await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'reactivate' });
   publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId } });
+  // El mozo eligió «son los mismos»: el aviso del QR queda resuelto.
+  if (isKnock(waiterCalls.get(tenantId, sessionId)) && waiterCalls.clear(tenantId, sessionId)) {
+    publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId } });
+  }
   return staffSessionView(tenantId, sessionId);
 }
 
@@ -457,7 +462,11 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
       const policy = await housekeeping.getPolicy(tenantId, branchId, conn);
       const idle = await repo.sessionIdleMinutes(tenantId, session.id, conn);
       const branch = await branchRepo.findById(tenantId, branchId, conn);
-      if (housekeeping.isStale(session, idle, policy, branch?.timezone)) {
+      // Si ya hay alguien esperando (aviso del QR), sigue esperando aunque la
+      // cuenta haya dejado de estar colgada (se cobró, se cargó un pedido…):
+      // entra recién cuando el mozo elige «Los mismos» o cierra la cuenta vieja.
+      if (isKnock(waiterCalls.get(tenantId, session.id))
+          || housekeeping.isStale(session, idle, policy, branch?.timezone)) {
         await knockStale(tenantId, session, conn);
         throw new ConflictError('Esta mesa quedó con una cuenta anterior sin cerrar. Llamá al mozo para que la revise.', { code: 'SESSION_STALE' });
       }
@@ -749,7 +758,7 @@ async function knockStale(tenantId, session, conn) {
     waiterCalls.call(tenantId, session.id, STALE_BY);
     staleKnocks.set(k, now);
     publish({ tenantId, branchId: session.branch_id, topic: 'tables', event: 'waiter_called',
-      data: { sessionId: session.id, tableId: session.table_id, tableCode: table?.code ?? null, by: STALE_BY } });
+      data: { sessionId: session.id, tableId: session.table_id, branchId: session.branch_id, tableCode: table?.code ?? null, by: STALE_BY, newGuest: true } });
   } catch (e) {
     logger.warn('stale_knock_failed', { tenantId, sessionId: session.id, err: e?.message });
   }
@@ -784,7 +793,13 @@ async function callWaiter(scope) {
 async function clearWaiterCall(tenantId, sessionId, req) {
   const s = await repo.findSessionById(tenantId, sessionId);
   if (!s) throw new NotFoundError('Esa sesión no existe.');
-  // Quien va a la mesa queda como su mozo si no tenía.
+  // Quien va a la mesa queda como su mozo si no tenía. Salvo con el aviso del
+  // QR en una mesa colgada: anotar el mozo cuenta como movimiento (la columna
+  // last_activity_at se actualiza sola) y dejaba entrar al cliente nuevo a la
+  // cuenta vieja antes de que el mozo eligiera (visto por el dueño 2026-12-17).
+  // El aviso del QR tampoco se apaga con «Ya voy»: el mozo tiene que elegir
+  // («Los mismos» = reactivar) o cerrar la cuenta vieja.
+  if (isKnock(waiterCalls.get(tenantId, s.id))) return { waiterCall: waiterCalls.view(waiterCalls.get(tenantId, s.id)) };
   if (!TERMINAL.has(s.status)) await repo.claimWaiterIfEmpty(tenantId, s.id, actorOf(req));
   if (waiterCalls.clear(tenantId, s.id)) {
     publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId: s.id } });

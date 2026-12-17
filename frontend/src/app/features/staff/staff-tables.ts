@@ -2,7 +2,7 @@ import * as QRCode from 'qrcode';
 import { parseServerDate } from '../../core/labels';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { SessionOrderDetail } from '../shared/session-order-detail';
@@ -17,7 +17,7 @@ interface OpenSession {
   id: number; public_id: string; table_code: string; status: string;
   order_mode: string; participant_count: number; opened_at: string;
   stale?: boolean; idleMinutes?: number; // "mesa colgada" (backend: tables.housekeeping.js)
-  waiter_call?: { at: string; by: string | null } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
+  waiter_call?: { at: string; by: string | null; newGuest?: boolean } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
   bill_request?: { at: string; by: string | null; ackAt: string | null } | null; // «🧾 Pedir la cuenta» (backend: billRequests.js)
   ready_count?: number; // «🍽️ N listos» sin entregar
   table_id?: number;
@@ -68,13 +68,18 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
       }
       @for (s of calling(); track s.id) {
         <div class="calling" role="alert">
-          <span>🙋 <strong>Mesa {{ s.table_code }} te llama</strong>@if (s.waiter_call?.by) { · {{ s.waiter_call?.by }} } · hace {{ callMinutes(s) }}</span>
-          <button class="primary" (click)="attendCall(s)">Ya voy</button>
+          @if (s.waiter_call?.newGuest) {
+            <span>🙋 <strong>Mesa {{ s.table_code }}: alguien nuevo quiere entrar</strong> · la cuenta anterior sigue abierta · hace {{ callMinutes(s) }}</span>
+            <button class="primary" (click)="openFromCall(s)">👉 Ver la mesa</button>
+          } @else {
+            <span>🙋 <strong>Mesa {{ s.table_code }} te llama</strong>@if (s.waiter_call?.by) { · {{ s.waiter_call?.by }} } · hace {{ callMinutes(s) }}</span>
+            <button class="primary" (click)="attendCall(s)">Ya voy</button>
+          }
         </div>
       }
       <ul class="sessions">
         @for (s of sessions(); track s.id) {
-          <li>
+          <li [id]="'mesa-' + s.id">
             <button class="srow" [class.sel]="selected()?.id === s.id" (click)="select(s)">
               <span>@if (s.ready_count) { <span class="badge badge-success">🍽️ {{ s.ready_count }} {{ +s.ready_count === 1 ? 'listo' : 'listos' }}</span> }@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }@if (s.bill_request; as br) { <span class="badge" [class.badge-warning]="!br.ackAt">{{ br.ackAt ? '🧾 Cuenta en camino' : '🧾 Pide la cuenta' }}</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'Mozo: ' + s.waiter_name : 'sin mozo' }}
                 @if (s.status === 'PAID') { <span class="badge badge-success">✅ Pagada</span> }
@@ -88,12 +93,28 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                 @if (s.status === 'PAID') {
                   <p class="paid-help">✅ <span><strong>Ya está todo pagado.</strong> Si siguen sentados, pueden pedir algo más (se suma a la cuenta). Cuando se vayan, tocá <strong>Liberar mesa</strong>.</span></p>
                 }
-                @if (s.stale) {
-                  <p class="stale-help">
-                    ⚠ Esta mesa tiene saldo sin cobrar y no tuvo movimiento hace {{ idleLabel(s) }}.
-                    Mientras siga así, si alguien escanea el QR <strong>no entra</strong> a esta cuenta (para que no vea ni pague lo de otro grupo).
-                    Cobrala o cerrala; si la gente sigue sentada, tocá <strong>Sigue ocupada</strong>.
-                  </p>
+                @if (s.stale || s.waiter_call?.newGuest) {
+                  <!-- Cuenta colgada (2026-12-17): el mozo elige primero quién está sentado. -->
+                  <div class="stale-help">
+                    @if (s.stale) {
+                      <p>⚠ Esta mesa tiene saldo sin cobrar y no tuvo movimiento hace {{ idleLabel(s) }}.
+                        Mientras siga así, si alguien escanea el QR <strong>no entra</strong> a esta cuenta.</p>
+                    }
+                    @if (s.waiter_call?.newGuest) { <p><strong>🙋 Alguien está esperando para entrar por QR.</strong> No entra hasta que elijas.</p> }
+                    <p><strong>¿Quién está sentado ahora?</strong></p>
+                    <div class="stale-choice">
+                      <button class="primary" (click)="reactivate(s)">👥 Los mismos, siguen consumiendo</button>
+                      <button (click)="staleNew.set(staleNew() === s.id ? null : s.id)">🆕 Gente nueva (o no hay nadie)</button>
+                    </div>
+                    @if (staleNew() === s.id) {
+                      <p class="stale-next">Primero cerrá la cuenta anterior, así los nuevos empiezan una cuenta limpia:</p>
+                      <ul class="stale-next">
+                        <li><strong>Si la pagaron:</strong> cargá el pago en <strong>💳 Cobrar en Caja</strong> y después tocá <strong>✅ Liberar mesa</strong>.</li>
+                        <li><strong>Si se fueron sin pagar o era una prueba:</strong> {{ canForceClose() ? 'tocá Cierre forzado (abajo).' : 'pedile al encargado el Cierre forzado.' }}</li>
+                      </ul>
+                      <p class="stale-next">Cuando la liberás o la cerrás, el celular del cliente nuevo entra solo a una cuenta nueva.</p>
+                    }
+                  </div>
                 }
                 @if (canOrder()) {
                   <button class="primary block new-order" (click)="compose(s, null)">+ Nuevo pedido para esta mesa</button>
@@ -116,7 +137,6 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                     <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Cobrar en Caja</a>
                   }
                   @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
-                  @if (s.stale) { <button (click)="reactivate(s)" title="La mesa sigue ocupada: saca el aviso y vuelve a dejar entrar por QR.">Sigue ocupada</button> }
                   @if (s.status === 'PAID') {
                     <button class="primary" (click)="close(s)">✅ Liberar mesa</button>
                   } @else {
@@ -164,7 +184,12 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .move p { margin: 0 0 4px; font-size: .95rem; }
     .new-order { min-height: 52px; margin-bottom: var(--space-3); font-size: 1.05rem; }
     .err { color: var(--danger); }
-    .stale-help { background: var(--danger-soft); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-2, 8px); font-size: .9rem; margin: 0 0 8px; }
+    .stale-help { background: var(--danger-soft); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-2, 8px); font-size: .95rem; margin: 0 0 8px; }
+    .stale-help p { margin: 0 0 6px; }
+    .stale-choice { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+    .stale-choice button { min-height: 48px; font-size: 1rem; font-weight: 600; }
+    .stale-next { color: var(--text); margin: 6px 0 0; padding-left: 18px; }
+    p.stale-next { padding-left: 0; }
     .sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .srow {
       width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -250,6 +275,11 @@ export class StaffTables implements OnInit, OnDestroy {
     const m = Math.max(0, Math.floor((Date.now() - new Date(s.waiter_call!.at).getTime()) / 60000));
     return m < 1 ? 'un momento' : `${m} min`;
   }
+  readonly staleNew = signal<number | null>(null);
+  openFromCall(s: OpenSession) {
+    this.selected.set(s);
+    setTimeout(() => document.getElementById('mesa-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
   attendCall(s: OpenSession) {
     this.api.post(`/api/tables/sessions/${s.id}/waiter-call/clear`, {}).subscribe({
       next: () => this.loadSessions(),
@@ -264,7 +294,23 @@ export class StaffTables implements OnInit, OnDestroy {
   private readonly reloadSoon = debounced(() => this.loadSessions());
   private readonly offLive = this.live.on(() => this.reloadSoon());
 
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private openOnLoad: number | null = null;
   ngOnInit() {
+    // Llegó desde el aviso «alguien quiere entrar» (?sesion=ID), aunque ya estuviera en Salón.
+    // Si la mesa es de otra sucursal, cambia a esa. Después se limpia la URL
+    // (si no, un segundo aviso de la misma mesa no la volvía a abrir).
+    this.route.queryParamMap.subscribe((m) => {
+      const id = Number(m.get('sesion'));
+      if (!id) return;
+      const br = Number(m.get('sucursal'));
+      this.router.navigate([], { relativeTo: this.route, queryParams: { sesion: null, sucursal: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      const hit = this.sessions().find((x) => x.id === id);
+      if (hit) { this.openFromCall(hit); return; }
+      this.openOnLoad = id;
+      if (br && br !== this.branchId()) this.pickBranch(br); else this.loadSessions();
+    });
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
       next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.currentUser); if (id) this.pickBranch(id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
@@ -278,6 +324,7 @@ export class StaffTables implements OnInit, OnDestroy {
     rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.selected.set(null);
+    this.staleNew.set(null);
     this.loadSessions();
     this.api.get<{ data: Record<string, unknown> }>(`/api/platform/settings?branchId=${id}`).subscribe({
       next: (r) => { const v = r.data['orders.abandon_timeout_minutes']; this.staleMinutes = typeof v === 'number' ? v : 120; },
@@ -293,6 +340,12 @@ export class StaffTables implements OnInit, OnDestroy {
         // la mesa abierta en pantalla sigue abierta (si todavía existe)
         const sel = this.selected();
         if (sel) this.selected.set(r.data.find((x) => x.id === sel.id) ?? null);
+        // Llegó desde el aviso «alguien quiere entrar» (?sesion=ID): abre esa mesa.
+        if (this.openOnLoad != null) {
+          const hit = r.data.find((x) => x.id === this.openOnLoad);
+          this.openOnLoad = null;
+          if (hit) this.openFromCall(hit);
+        }
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
@@ -364,6 +417,7 @@ Se pasa todo: pedidos, pagos y personas. La Mesa ${s.table_code} queda libre.`))
 
   select(s: OpenSession) {
     this.moving.set(null);
+    this.staleNew.set(null);
     this.selected.set(this.selected()?.id === s.id ? null : s);
   }
 

@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — Mesa colgada: el mozo elige primero «los mismos» o «gente nueva» (rama `feat/ola1-ux`)
+- Visto por el dueño: con el aviso del QR, «Ya voy» dejaba entrar al cliente nuevo a la cuenta vieja. Causa: «Ya voy» anota al mozo de la mesa y `table_sessions.last_activity_at` tiene `ON UPDATE CURRENT_TIMESTAMP`, así que contaba como movimiento y la cuenta dejaba de estar colgada. Ahora, si el llamado es el aviso del QR, «Ya voy» no anota mozo. Prueba que lo reproducía en `tables-housekeeping.test.js`.
+- El aviso ya no ofrece «Ya voy»: dice «Mesa N: alguien quiere entrar» con «👉 Ver la mesa», que abre Salón con esa mesa (`/staff/mesas?sesion=ID`). En la mesa: «¿Quién está sentado ahora?» → «👥 Los mismos, siguen consumiendo» (reactiva y apaga el aviso) o «🆕 Gente nueva» (indica cobrar en Caja y liberar, o Cierre forzado). `waiter_call.newGuest` en `/sessions/open` y en el evento `waiter_called`. Tutorial de Salón actualizado.
+- Revisado por el auditor. Corregido: mientras haya alguien esperando (aviso del QR), `startSession` lo sigue frenando aunque la cuenta deje de estar colgada (se cobró completa, se cargó un pedido, un pago parcial): entra recién con «Los mismos» o cuando se libera/cierra la cuenta vieja; «Ya voy» no apaga ese aviso (sólo la elección); «Ver la mesa» cambia de sucursal si hace falta y limpia la URL; la elección se muestra también si la mesa ya no figura colgada.
+
 ## 2026-12-17 — Mesa colgada: el cliente no queda trabado y el mozo se entera (rama `feat/ola1-ux`)
 - Pedido del dueño: al escanear una mesa con «cuenta anterior sin cerrar» el cliente quedaba con el cartel y sin poder hacer nada, y nadie se enteraba. Ahora `startSession` (SESSION_STALE) deja un «Mesa N te llama · Cliente nuevo por QR: la cuenta anterior sigue abierta» en Salón (mismo aviso y sonido que «Llamar al mozo», en memoria; suena como mucho una vez cada 10 min por cuenta). El celular muestra «🙋 Ya le avisamos al mozo», botón «🔄 Probar de nuevo» y reintenta solo cada 10 s (hasta 15 min): entra apenas el mozo toca «Sigue ocupada» (misma gente) o cobra/cierra la cuenta vieja (gente nueva). Sin cambios de base ni de dinero.
 - Prueba ampliada en `tables-housekeeping.test.js`. Tutorial de Salón (staff-mesas) explica qué hacer.

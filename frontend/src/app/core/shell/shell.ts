@@ -94,13 +94,25 @@ interface NavItem {
       <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
       <div class="modal-scrim" (click)="dismissCall(c.sessionId)">
         <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
-          <p class="modal-icon">🙋</p>
-          <h3>Mesa {{ c.tableCode }} te llama</h3>
-          @if (c.by) { <p class="muted">Llamó {{ c.by }}.</p> }
-          <div class="modal-actions">
-            <button class="primary" (click)="attendCall(c.sessionId)">Ya voy</button>
-            <button (click)="dismissCall(c.sessionId)">Después</button>
-          </div>
+          @if (c.newGuest) {
+            <!-- Mesa colgada y alguien nuevo escaneó el QR (2026-12-17): el mozo
+                 tiene que ver quién está sentado y elegir; «Ya voy» no alcanza. -->
+            <p class="modal-icon">🙋</p>
+            <h3>Mesa {{ c.tableCode }}: alguien quiere entrar</h3>
+            <p>La cuenta anterior de esta mesa sigue abierta. Andá a la mesa y fijate si son <strong>los mismos clientes</strong> o <strong>gente nueva</strong>.</p>
+            <div class="modal-actions">
+              <button class="primary" (click)="goToNewGuestTable(c.sessionId, c.branchId)">👉 Ver la mesa</button>
+              <button (click)="dismissCall(c.sessionId)">Después</button>
+            </div>
+          } @else {
+            <p class="modal-icon">🙋</p>
+            <h3>Mesa {{ c.tableCode }} te llama</h3>
+            @if (c.by) { <p class="muted">Llamó {{ c.by }}.</p> }
+            <div class="modal-actions">
+              <button class="primary" (click)="attendCall(c.sessionId)">Ya voy</button>
+              <button (click)="dismissCall(c.sessionId)">Después</button>
+            </div>
+          }
         </div>
       </div>
     } @else if (unknowns()[0]; as u) {
@@ -323,7 +335,7 @@ export class Shell implements OnDestroy {
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
-  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
+  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; branchId?: number | null }[]>([]);
   // «No lo conozco» (2026-12-11).
   readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
   dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
@@ -409,8 +421,8 @@ export class Shell implements OnDestroy {
       if (e.event === 'waiter_called' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
-        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null }]);
-        this.alerts.ring(`Mesa ${code} te llama`);
+        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null, newGuest: !!d.newGuest, branchId: d.branchId ?? null }]);
+        this.alerts.ring(d.newGuest ? `Mesa ${code}: alguien quiere entrar` : `Mesa ${code} te llama`);
       } else if (e.event === 'unknown_guest' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -501,6 +513,12 @@ export class Shell implements OnDestroy {
         this.readyError.set(e?.error?.error ?? 'No se pudo marcar como entregado. Sigue en «Para entregar».');
       },
     });
+  }
+  // Aviso del QR en mesa colgada: lleva a Salón con esa mesa abierta, donde
+  // el mozo elige «los mismos» o «gente nueva». El aviso sigue hasta que elige.
+  goToNewGuestTable(sessionId: number, branchId?: number | null) {
+    this.dismissCall(sessionId);
+    this.router.navigate(['/staff/mesas'], { queryParams: { sesion: sessionId, sucursal: branchId ?? null } });
   }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   attendCall(sessionId: number) {
