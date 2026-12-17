@@ -195,3 +195,50 @@ async function cashId() {
   _cash = (await openCash(T, ctx.branchId)).id;
   return _cash;
 }
+
+// ── Mesa colgada con cliente nuevo esperando (2026-12-17, matriz de qa) ──
+async function mozo() {
+  const tag = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const [u] = await db.query(
+    "INSERT INTO app_users (firebase_uid, email, display_name, tenant_id, status) VALUES (?, ?, 'Mozo', ?, 'active')",
+    [`hk-${tag}`, `hk-${tag}@test.local`, T]);
+  return u.insertId;
+}
+async function staleWithWaiting() {
+  const s = await newSession();
+  await withConfirmedOrder(s);
+  await idle(s.sessionId, 5 * 60);
+  await db.query('UPDATE table_sessions SET waiter_user_id = NULL WHERE id = ?', [s.sessionId]);
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Nuevo' }, {}), (e) => e.code === 'SESSION_STALE');
+  return s;
+}
+
+test('mesa colgada: si el grupo viejo llama al mozo y el mozo toca «Ya voy», el cliente nuevo sigue esperando', async () => {
+  const s = await staleWithWaiting();
+  await tablesSvc.callWaiter({ tenantId: T, branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId });
+  await tablesSvc.clearWaiterCall(T, s.sessionId, { appUser: { id: await mozo() } });
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Nuevo' }, {}), (e) => e.code === 'SESSION_STALE',
+    'sin que el mozo elija «Los mismos» nadie nuevo entra a la cuenta vieja');
+});
+
+test('mesa colgada + «Gente nueva» con cierre forzado: el que esperaba entra a una cuenta nueva y limpia', async () => {
+  const s = await staleWithWaiting();
+  await tablesSvc.forceCloseSession(T, s.sessionId, 'se fueron sin pagar', {});
+  const j = await tablesSvc.startSession(s.qr, { displayName: 'Nuevo' }, {});
+  const [[ns]] = await db.query('SELECT id, total_amount FROM table_sessions WHERE public_id = ?', [j.session.id]);
+  assert.notEqual(ns.id, s.sessionId);
+  assert.equal(Number(ns.total_amount), 0);
+});
+
+test('mesa colgada + «Gente nueva» cobrando: cobrada pero sin liberar, el que espera NO entra; al liberar, cuenta nueva', async () => {
+  await settingsRepo.set(T, 'tables.close_when_paid', false);
+  const s = await staleWithWaiting();
+  await paySvc.chargeSession(T, s.sessionId, { mode: 'GROUP', provider: 'CASH', cashSessionId: await cashId() }, { actorId: null, req: {} });
+  await assert.rejects(() => tablesSvc.startSession(s.qr, { displayName: 'Nuevo' }, {}), (e) => e.code === 'SESSION_STALE',
+    'cobrada pero sin liberar: todavía es la cuenta del grupo anterior');
+  await tablesSvc.closeSession(T, s.sessionId, {});
+  const j = await tablesSvc.startSession(s.qr, { displayName: 'Nuevo' }, {});
+  const [[ns]] = await db.query('SELECT id, total_amount FROM table_sessions WHERE public_id = ?', [j.session.id]);
+  assert.notEqual(ns.id, s.sessionId);
+  assert.equal(Number(ns.total_amount), 0);
+});

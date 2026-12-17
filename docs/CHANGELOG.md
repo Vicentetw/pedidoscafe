@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — Anotar o cambiar el mozo ya no cuenta como actividad de la mesa (rama `feat/ola1-ux`)
+- Encontrado por el agente qa al recorrer el pedido de principio a fin y reproducido con una prueba: en una mesa colgada sin mozo, si alguien del grupo viejo tocaba «Llamar al mozo» y el mozo «Ya voy», `claimWaiterIfEmpty` movía `last_activity_at` (ON UPDATE de la columna) y el cliente nuevo que esperaba entraba a la cuenta vieja sin que el mozo eligiera. `claimWaiterIfEmpty` y `assignWaiter` ahora dejan `last_activity_at` como estaba.
+- Pruebas nuevas en `tables-housekeeping.test.js` (3): el caso de arriba; «Gente nueva» con cierre forzado → cuenta nueva y limpia; cobrada sin liberar → el que espera no entra, al liberar → cuenta nueva.
+- Análisis sin implementar: matriz completa del recorrido del pedido (huecos de prueba en KNOWN_ISSUES 5.26) y diseño de la distribución de mesas en `docs/DISENO_MESAS.md`.
+
 ## 2026-12-17 — Mesa colgada: el mozo elige primero «los mismos» o «gente nueva» (rama `feat/ola1-ux`)
 - Visto por el dueño: con el aviso del QR, «Ya voy» dejaba entrar al cliente nuevo a la cuenta vieja. Causa: «Ya voy» anota al mozo de la mesa y `table_sessions.last_activity_at` tiene `ON UPDATE CURRENT_TIMESTAMP`, así que contaba como movimiento y la cuenta dejaba de estar colgada. Ahora, si el llamado es el aviso del QR, «Ya voy» no anota mozo. Prueba que lo reproducía en `tables-housekeeping.test.js`.
 - El aviso ya no ofrece «Ya voy»: dice «Mesa N: alguien quiere entrar» con «👉 Ver la mesa», que abre Salón con esa mesa (`/staff/mesas?sesion=ID`). En la mesa: «¿Quién está sentado ahora?» → «👥 Los mismos, siguen consumiendo» (reactiva y apaga el aviso) o «🆕 Gente nueva» (indica cobrar en Caja y liberar, o Cierre forzado). `waiter_call.newGuest` en `/sessions/open` y en el evento `waiter_called`. Tutorial de Salón actualizado.

@@ -202,7 +202,10 @@ async function setSessionStatus(tenantId, id, status, { closeReason = null, clos
 async function claimWaiterIfEmpty(tenantId, id, userId, conn = pool) {
   if (!userId) return false;
   const [r] = await conn.query(
-    `UPDATE table_sessions SET waiter_user_id = :userId
+    // Anotar el mozo no es actividad de la mesa: sin el last_activity_at
+    // explícito, el ON UPDATE de la columna lo movía y una cuenta colgada
+    // dejaba entrar a un cliente nuevo sin que el mozo eligiera (2026-12-17).
+    `UPDATE table_sessions SET waiter_user_id = :userId, last_activity_at = last_activity_at
       WHERE tenant_id = :tenantId AND id = :id AND waiter_user_id IS NULL`,
     { tenantId, id, userId }
   );
@@ -210,7 +213,8 @@ async function claimWaiterIfEmpty(tenantId, id, userId, conn = pool) {
 }
 
 async function assignWaiter(tenantId, id, waiterUserId, conn = pool) {
-  await conn.query(`UPDATE table_sessions SET waiter_user_id = :waiterUserId WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, waiterUserId });
+  // Cambiar de mozo tampoco es actividad de la mesa (ver claimWaiterIfEmpty).
+  await conn.query(`UPDATE table_sessions SET waiter_user_id = :waiterUserId, last_activity_at = last_activity_at WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, waiterUserId });
 }
 async function touchSession(tenantId, id, conn = pool) {
   await conn.query(`UPDATE table_sessions SET last_activity_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id });
