@@ -218,7 +218,7 @@ const STATUS_BADGE: Record<string, string> = {
     }
 
     @if (sendOpen()) {
-      <app-send-sheet [order]="currentDraft()" [busy]="busy()" [error]="error()" [sent]="sent()"
+      <app-send-sheet [order]="currentDraft()" [busy]="busy()" [error]="error()" [sent]="sent()" [preparing]="sentPreparing()"
         (qty)="setQty(currentDraft(), $event.item, $event.qty)" (remove)="remove(currentDraft(), $event.id)"
         (send)="sendFromSheet()" (close)="closeSend()" />
     }
@@ -445,7 +445,30 @@ export class OrderPanel implements OnInit {
     const o = this.currentDraft();
     if (!o) return;
     await this.submit(o);
-    if (!this.error()) this.sent.set(true);
+    if (!this.error()) {
+      this.sentId = o.id;
+      this.sent.set(true);
+      this.markSentStatus(this.visibleMine());
+      this.armSentClose(4000);
+    }
+  }
+  // El cartel «ya está en la cocina» se cierra solo (2026-12-17). Si la
+  // cocina lo pone en preparación mientras está abierto, cambia el texto y
+  // le da unos segundos más para leerlo.
+  private sentId: any = null;
+  readonly sentPreparing = signal(false);
+  private sentTimer: ReturnType<typeof setTimeout> | null = null;
+  private armSentClose(ms: number) {
+    if (this.sentTimer) clearTimeout(this.sentTimer);
+    this.sentTimer = setTimeout(() => this.closeSend(), ms);
+  }
+  private markSentStatus(mine: any[]) {
+    if (!this.sent() || this.sentId == null || this.sentPreparing()) return;
+    const o = mine.find((x: any) => x.id === this.sentId);
+    if (o && (o.status === 'PREPARING' || o.status === 'READY')) {
+      this.sentPreparing.set(true);
+      this.armSentClose(3000);
+    }
   }
   // Respuesta al tocar (2026-12-17): ✓ en el botón, la barra salta, vibración
   // corta y (si prendió 🔔) un sonido suave. Nunca si no se pudo agregar.
@@ -494,7 +517,11 @@ export class OrderPanel implements OnInit {
     if (this.addTimer) clearTimeout(this.addTimer);
     this.addTimer = setTimeout(() => { this.justAdded.set(null); this.bump.set(false); }, 700);
   }
-  closeSend() { this.sendOpen.set(false); this.sent.set(false); }
+  closeSend() {
+    if (this.sentTimer) { clearTimeout(this.sentTimer); this.sentTimer = null; }
+    this.sendOpen.set(false); this.sent.set(false);
+    this.sentPreparing.set(false); this.sentId = null;
+  }
   goToMine() {
     document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -567,6 +594,7 @@ export class OrderPanel implements OnInit {
       const r = await this.svc.myOrders();
       this.orders.set(r);
       this.watchReady(r.mine ?? []);
+      this.markSentStatus(r.mine ?? []);
       const openDraft = (r.mine ?? []).find((o: any) => o.status === 'DRAFT');
       this.draftId = openDraft ? openDraft.id : null;
     } catch { /* ignore */ }

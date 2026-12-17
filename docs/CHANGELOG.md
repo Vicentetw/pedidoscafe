@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — El cartel «ya está en la cocina» se cierra solo (rama `feat/ola1-ux`; publicado 2026-12-17)
+- Pedido del dueño: el cartel quedaba fijo aunque la cocina ya lo preparaba. Ahora se cierra solo a los 4 s (o tocando afuera, o «Entendido»); si en ese tiempo el pedido pasa a preparación/listo, cambia a «👨‍🍳 Ya lo están preparando» y se cierra 3 s después. Después guía la barra de abajo. Sólo frontend (`send-sheet.ts`, `order-panel.ts`). Tutorial del comensal actualizado.
+
 ## 2026-12-17 — «📋 Pedidos de hoy» para el dueño (rama `feat/ola1-ux`; publicado 2026-12-17)
 - Pedido del dueño: «como administrador no me es fácil encontrar y ver los pedidos» (no había una vista única). Pantalla nueva `/admin/pedidos` (primera de «Trabajo» en el menú y acceso en Inicio): todo lo de HOY (medianoche en la hora de la sucursal), de mesas y mostrador, por pestañas con cantidad: Sin mandar · En cocina · Listos · Entregados · Pagados; filtros Todo/Mesas/Mostrador y por mozo; cada fila «Mesa 4 · Juan · pidió Ana · hace 12 min · $ 8.400» y los productos; tocarla abre el detalle de la mesa (pagos, quién entregó).
 - `GET /api/orders/today?branchId=` [orders:view] (resumen sin borradores vacíos, máx. 500, con productos en una sola consulta). El aviso «Ver pedidos» lleva a esta pantalla a quien entra a Administración.

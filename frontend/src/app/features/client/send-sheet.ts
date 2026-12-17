@@ -15,9 +15,15 @@ import { PesosPipe } from '../../core/labels';
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="sent ? 'Pedido enviado' : 'Tu pedido'">
       @if (sent) {
         <div class="done">
-          <div class="done-icon pop-in" aria-hidden="true">👍</div>
-          <h2>Tu pedido ya está en la cocina</h2>
-          <p>Te avisamos acá cuando esté listo. Si querés algo más, podés pedir de nuevo cuando quieras.</p>
+          @if (preparing) {
+            <div class="done-icon pop-in" aria-hidden="true">👨‍🍳</div>
+            <h2 aria-live="polite">Ya lo están preparando</h2>
+            <p>Te avisamos acá cuando esté listo.</p>
+          } @else {
+            <div class="done-icon pop-in" aria-hidden="true">👍</div>
+            <h2 aria-live="polite">Tu pedido ya está en la cocina</h2>
+            <p>Te avisamos acá cuando esté listo. Si querés algo más, podés pedir de nuevo cuando quieras.</p>
+          }
           <button type="button" class="primary big" (click)="close.emit()">Entendido</button>
         </div>
       } @else if (order?.items?.length) {
@@ -88,6 +94,7 @@ export class SendSheet {
   @Input() busy = false;
   @Input() error = '';
   @Input() sent = false;
+  @Input() preparing = false;
   @Output() qty = new EventEmitter<{ item: any; qty: number }>();
   @Output() remove = new EventEmitter<any>();
   @Output() send = new EventEmitter<void>();
