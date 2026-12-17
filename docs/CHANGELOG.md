@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — «📋 Pedidos» rediseñada (rama `feat/ola1-ux`)
+- Pedido del dueño («mejorar el ux ui de pedidos»), según la revisión ux-ui (P1–P9, P11, P12). Sólo frontend.
+- Una tarjeta **por mesa** (antes una por pedido: la misma mesa con varios montos), con «N pedidos», lo que suma, quiénes pidieron, el mozo, los estados sin repetir («🍳 Preparando ×2») y los productos. Mostrador: «Mostrador #xxxxx».
+- 3 pestañas grandes: **Ahora** (armando, en cocina, listo), **Falta cobrar** (entregado sin cobrar), **Terminados** (cobrado o cancelado). Abre en la que tiene algo. Filtros plegados en «🔎 Ver: Todo ▼» (con «Ver todo» si hay uno activo).
+- Lo que más espera arriba, con borde y aviso amarillo/rojo: listo hace 3/7 min, en cocina hace 10/20 min (usa `ready_at`, que ya venía).
+- El detalle de la mesa se abre **para mirar** (`SessionOrderDetail` con `readOnly`): «Falta cobrar $ X» grande (o «✅ Todo pagado»); cancelar, quitar, agregar y sacar personas van detrás de «✏️ Corregir algo de esta mesa». Salón no cambia.
+- Ancho máximo en la compu, `aria-pressed` en los filtros. Tutorial `admin-pedidos` reescrito.
+- Revisado por el auditor. Corregido: la pestaña se elige sola sólo al entrar (no salta con cada recarga); lo cancelado no suma (si todo está cancelado, el monto va tachado); «Pidieron cancelar» queda en «Ahora»; la misma mesa con dos cuentas en el día dice «(otra cuenta)»; sin fecha no muestra espera; se sacó el `aria-live` de toda la lista. Queda en KNOWN_ISSUES 5.27.
+
 ## 2026-12-17 — Anotar o cambiar el mozo ya no cuenta como actividad de la mesa (rama `feat/ola1-ux`)
 - Encontrado por el agente qa al recorrer el pedido de principio a fin y reproducido con una prueba: en una mesa colgada sin mozo, si alguien del grupo viejo tocaba «Llamar al mozo» y el mozo «Ya voy», `claimWaiterIfEmpty` movía `last_activity_at` (ON UPDATE de la columna) y el cliente nuevo que esperaba entraba a la cuenta vieja sin que el mozo eligiera. `claimWaiterIfEmpty` y `assignWaiter` ahora dejan `last_activity_at` como estaba.
 - Pruebas nuevas en `tables-housekeeping.test.js` (3): el caso de arriba; «Gente nueva» con cierre forzado → cuenta nueva y limpia; cobrada sin liberar → el que espera no entra, al liberar → cuenta nueva.

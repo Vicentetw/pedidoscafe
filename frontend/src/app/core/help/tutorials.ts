@@ -88,9 +88,10 @@ export const TUTORIALS: Record<string, Tutorial> = {
   'admin-pedidos': {
     title: '¿Cómo veo los pedidos de hoy?',
     steps: [
-      'Acá están <strong>todos los pedidos de hoy</strong>, de mesas y de mostrador. Arriba elegís el estado: <strong>Sin mandar</strong>, <strong>En cocina</strong>, <strong>Listos</strong>, <strong>Entregados</strong> (sin cobrar), <strong>Pagados</strong> o <strong>Cancelados</strong> (incluye los que quedaron sin stock). El número al lado dice cuántos hay. Un pedido ya cobrado que todavía se prepara se ve en su estado con la marca <strong>✓ Cobrado</strong>.',
-      'Podés ver sólo <strong>Mesas</strong>, sólo <strong>Mostrador</strong>, o los de <strong>un mozo</strong>.',
-      'Tocá un pedido para ver el detalle: qué pidió cada uno, cuánto falta pagar y quién lo entregó.',
+      'Acá están <strong>todos los pedidos de hoy</strong>, de mesas y de mostrador, en tres pestañas: <strong>Ahora</strong> (lo que se está pidiendo, preparando o está listo para llevar), <strong>Falta cobrar</strong> (ya entregado, sin cobrar) y <strong>Terminados</strong> (cobrado o cancelado). El número dice cuántas mesas hay.',
+      'Cada tarjeta es <strong>una mesa</strong> con todos sus pedidos y lo que suma; abajo dice en qué está cada pedido (🍳 Preparando, 🍽️ Listo…). Lo que más espera va arriba: con borde <strong>amarillo</strong> si espera hace rato y <strong>rojo</strong> si ya es mucho.',
+      'Con <strong>🔎 Ver</strong> podés mirar sólo mesas, sólo mostrador o los de un mozo.',
+      'Tocá una mesa para ver qué pidió cada uno, cuánto <strong>falta cobrar</strong> (en grande) y quién lo entregó. Es para mirar: si tenés que corregir algo (cancelar, quitar o agregar), tocá <strong>✏️ Corregir algo de esta mesa</strong>.',
       'Cuando llega el aviso de un pedido nuevo, <strong>Ver pedidos</strong> te trae acá. La lista se actualiza sola.',
     ],
   },

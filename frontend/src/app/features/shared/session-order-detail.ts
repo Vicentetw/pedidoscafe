@@ -49,20 +49,32 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
 
     @if (!loading() && !error()) {
       @if (balance(); as bal) {
-        <p class="muted small totals">
-          Total {{ bal.total | pesos }} · Pagado {{ bal.paid | pesos }}
-          · <strong>Falta {{ bal.remaining | pesos }}</strong>
-        </p>
+        @if (readOnly) {
+          <!-- Pedidos del dueño (2026-12-17): lo que importa, grande. -->
+          <div class="money">
+            @if (+bal.remaining > 0) {
+              <p class="money-main">Falta cobrar <strong>{{ bal.remaining | pesos }}</strong></p>
+            } @else {
+              <p class="money-main ok">✅ Todo pagado</p>
+            }
+            <p class="money-sub">Toda la mesa: {{ bal.total | pesos }} · Pagado {{ bal.paid | pesos }}</p>
+          </div>
+        } @else {
+          <p class="muted small totals">
+            Total {{ bal.total | pesos }} · Pagado {{ bal.paid | pesos }}
+            · <strong>Falta {{ bal.remaining | pesos }}</strong>
+          </p>
+        }
       }
 
-      @if (canSubmitAll() && hasDrafts()) {
+      @if (edit() && canSubmitAll() && hasDrafts()) {
         <button class="block submit-all-btn" [disabled]="submittingAll()" (click)="submitAll()">
           {{ submittingAll() ? 'Enviando…' : '📣 Cerrar pedidos pendientes y avisar a cocina' }}
         </button>
         @if (submitAllMsg()) { <p class="ok small">{{ submitAllMsg() }}</p> }
       }
 
-      @if (canRemovePerson() && withoutOrders().length) {
+      @if (edit() && canRemovePerson() && withoutOrders().length) {
         <p class="muted small">En la mesa, sin pedir todavía:
           @for (p of withoutOrders(); track p.id) {
             <span class="nowrap">{{ p.nickname || p.display_name }} <button type="button" class="link small-link" [disabled]="removingPerson()" (click)="removePerson(p.public_id, p.nickname || p.display_name)">quitar de la mesa</button></span>
@@ -72,7 +84,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
       @for (g of groups(); track g.participantId) {
         <div class="pgroup">
           <h4>{{ g.name }}
-            @if (canRemovePerson() && personPublicId(g.participantId); as pub) {
+            @if (edit() && canRemovePerson() && personPublicId(g.participantId); as pub) {
               <button type="button" class="link small-link" [disabled]="removingPerson()" (click)="removePerson(pub, g.name)">quitar de la mesa</button>
             }
           </h4>
@@ -90,14 +102,14 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                   <li>{{ it.qty }}× {{ it.name_snapshot }}{{ it.variant_snapshot ? ' (' + it.variant_snapshot + ')' : '' }}
                     <span class="line-right muted">
                       {{ it.line_total | pesos }}
-                      @if (canAmend() && isAmendable(o.status)) {
+                      @if (edit() && canAmend() && isAmendable(o.status)) {
                         <button class="link x" [disabled]="amending() === o.id" (click)="removeItem(o, it)">quitar</button>
                       }
                     </span>
                   </li>
                 } @empty { <li class="muted">Sin ítems.</li> }
               </ul>
-              @if ((allowCompose && o.status === 'DRAFT' && o.participant_id == null) || (canCancel() && !notCancellable(o.status))) {
+              @if (edit() && ((allowCompose && o.status === 'DRAFT' && o.participant_id == null) || (canCancel() && !notCancellable(o.status)))) {
                 <!-- Acciones como botones de verdad, en su propia fila (antes eran
                      textos sueltos al lado del total y se encimaban en el celular). -->
                 <div class="ord-actions">
@@ -111,7 +123,7 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
                   }
                 </div>
               }
-              @if (canAmend() && isAmendable(o.status)) {
+              @if (edit() && canAmend() && isAmendable(o.status)) {
                 <div class="amend-row">
                   @if (addingTo() === o.id) {
                     <select [(ngModel)]="pickCode">
@@ -131,6 +143,13 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
           }
         </div>
       } @empty { <p class="muted small">Todavía no pidieron nada.</p> }
+
+      @if (readOnly && canFixSomething()) {
+        <!-- Para mirar; corregir (cancelar, quitar, agregar) va plegado. -->
+        <button type="button" class="fix-toggle" [attr.aria-expanded]="editing()" (click)="editing.set(!editing())">
+          {{ editing() ? 'Listo, dejar de corregir' : '✏️ Corregir algo de esta mesa' }}
+        </button>
+      }
     }
   `,
   styles: [`
@@ -156,12 +175,23 @@ const AMENDABLE = new Set(['CONFIRMED', 'QUEUED']);
     .ok { color: var(--success); }
     .small { font-size: .9rem; }
     .submit-all-btn { margin-bottom: var(--space-3); }
+    .money { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 var(--space-3); }
+    .money-main { margin: 0; font-size: 1.3rem; }
+    .money-main strong { font-size: 1.4rem; }
+    .money-main.ok { color: var(--success); font-weight: 700; }
+    .money-sub { margin: 4px 0 0; font-size: 1rem; color: var(--muted); }
+    .fix-toggle { margin-top: var(--space-2); min-height: 44px; font-size: 1rem; }
   `],
 })
 export class SessionOrderDetail implements OnChanges, OnDestroy {
   @Input({ required: true }) sessionId!: number;
   /** Muestra "Seguir cargando" en los borradores del personal (Salón del mozo). */
   @Input() allowCompose = false;
+  /** Sólo para mirar (Pedidos del dueño): las acciones van detrás de «✏️ Corregir». */
+  @Input() readOnly = false;
+  readonly editing = signal(false);
+  edit() { return !this.readOnly || this.editing(); }
+  canFixSomething() { return this.canCancel() || this.canAmend() || this.canRemovePerson() || this.canSubmitAll(); }
   @Output() changed = new EventEmitter<void>();
   @Output() continueDraft = new EventEmitter<number>();
 
@@ -221,7 +251,7 @@ export class SessionOrderDetail implements OnChanges, OnDestroy {
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
   notCancellable(s: string) { return NOT_CANCELLABLE.has(s); }
 
-  ngOnChanges() { this.load(); }
+  ngOnChanges() { this.editing.set(false); this.load(); }
 
   // En vivo: lo que hagan el comensal, cocina, caja u otro mozo se ve acá
   // sin tocar nada (recarga silenciosa, sin el "Cargando…").

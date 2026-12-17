@@ -195,6 +195,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 ### orders — `/api/orders`, `/api/session/orders`, `/api/kitchen`, `/api/public/orders`
 - **Staff:**
   - GET `/`, `/:id`, `/:id/events` [orders:view];
+  - GET `/today?branchId=` [orders:view] (desde 2026-12-17): pedidos de HOY de la sucursal (medianoche local), sin borradores vacíos, máx. 500, con productos; antes de `/:id`. Lo usa `admin/orders-today.ts`.
   - POST `/`, `/:id/items`, `/:id/submit`, `/sessions/:sid/submit-all` [orders:create];
   - PATCH y DELETE de ítems, promos, `age-check` y `complete` [orders:amend];
   - `cancel` [orders:cancel], `priority` [orders:set_priority];
@@ -423,6 +424,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 
 **Admin** (`/admin`):
 - inicio: accesos rápidos filtrados por permiso (Salón, Mostrador, Cocina, Caja, Menú, Analítica, Clientes);
+- pedidos (orders:view, desde 2026-12-17): `admin/orders-today.ts` — los pedidos de HOY, una tarjeta por mesa, pestañas Ahora / Falta cobrar / Terminados; el detalle usa `shared/session-order-detail.ts` con `readOnly` (corregir va plegado);
 - sucursales (branches:view);
 - menu (catalog:view);
 - mesas (tables:view);
