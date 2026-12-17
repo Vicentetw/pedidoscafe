@@ -3,6 +3,7 @@
 Historial anterior: `git log` y `FASE*.md`.
 
 ## 2026-12-17 — Respuesta al agregar y al mandar (rama `feat/ola1-ux`; publicado 2026-12-17)
+- Ajuste (el dueño no veía la animación): aviso verde «✓ Agregaste …» arriba de la barra durante 1,6 s en todo agregado (también desde la ficha del producto o con «reducir movimiento»); salto de la barra más notorio.
 - Pedido del dueño: al agregar un producto, el «+» se vuelve ✓ verde con un saltito, la barra del pedido salta y el celular vibra corto (Android). Al mandar el pedido: vibración doble y el 👍 aparece con animación. Sonido suave sólo si el cliente lo prende con 🔕/🔔 arriba (apagado por defecto; se recuerda en el celular). Sin archivos de audio (Web Audio). Respeta «reducir movimiento». El lector de pantalla dice «Agregaste …» / «Tu pedido se mandó a la cocina».
 - `core/guest-feedback.ts` nuevo; `order-panel.ts`, `send-sheet.ts`, `table-session.ts` (botón 🔕 y encabezado que pasa a dos renglones en celulares angostos). Tutorial del comensal. Sólo pantalla.
 

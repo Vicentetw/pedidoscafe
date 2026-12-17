@@ -205,6 +205,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 
     <p class="sr-only" aria-live="polite">{{ liveMsg() }}</p>
+    @if (toast(); as tm) { <div class="add-toast" aria-hidden="true">✓ {{ tm }}</div> }
     <!-- Barra fija: el pedido siempre a la vista mientras se recorre el menú -->
     @if (stickyBar(); as b) {
       <div class="bar-space"></div>
@@ -225,10 +226,14 @@ const STATUS_BADGE: Record<string, string> = {
   `,
   styles: [`
     .add-btn.just, .card-add.just { background: var(--success); color: #fff; animation: pc-pop .35s ease-out; }
-    .sticky-bar.bump { animation: pc-bump .45s ease-out; }
+    .sticky-bar.bump { animation: pc-bump .5s ease-out; }
+    .add-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 30;
+      background: var(--success); color: #fff; font-weight: 700; font-size: 1.1rem; padding: 12px 18px; border-radius: var(--radius-pill);
+      box-shadow: 0 6px 18px rgba(0,0,0,.35); max-width: calc(100% - 32px); text-align: center; animation: pc-toast .3s ease-out; }
+    @keyframes pc-toast { 0% { opacity: 0; transform: translate(-50%, 16px); } 100% { opacity: 1; transform: translate(-50%, 0); } }
     @keyframes pc-pop { 0% { transform: scale(1); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
-    @keyframes pc-bump { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.06); } 100% { transform: translateX(-50%) scale(1); } }
-    @media (prefers-reduced-motion: reduce) { .add-btn.just, .card-add.just, .sticky-bar.bump { animation: none; } }
+    @keyframes pc-bump { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.1); } 100% { transform: translateX(-50%) scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .add-btn.just, .card-add.just, .sticky-bar.bump, .add-toast { animation: none; } }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .card { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; background: var(--surface-2); }
@@ -439,12 +444,18 @@ export class OrderPanel implements OnInit {
   readonly liveMsg = signal('');
   private addTimer: ReturnType<typeof setTimeout> | null = null;
   private liveN = 0;
+  readonly toast = signal<string | null>(null);
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   // Texto distinto cada vez, así el lector de pantalla lo vuelve a decir.
   private announce(msg: string) { this.liveN += 1; this.liveMsg.set(msg + (this.liveN % 2 ? '' : '\u200B')); }
   private celebrateAdd(code: string) {
     const name = this.cats().flatMap((c) => c.products).find((p) => p.code === code)?.name ?? 'el producto';
     this.announce(`Agregaste ${name}`);
     this.feedback.added();
+    // Aviso visible siempre (también si se agregó desde la ficha o con «reducir movimiento»).
+    this.toast.set(`Agregaste ${name}`);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.set(null), 1600);
     // Reinicia la animación aunque se toque rápido dos veces seguidas.
     this.justAdded.set(null);
     this.bump.set(false);
