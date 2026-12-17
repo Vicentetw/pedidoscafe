@@ -15,7 +15,7 @@ import { PesosPipe } from '../../core/labels';
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="sent ? 'Pedido enviado' : 'Tu pedido'">
       @if (sent) {
         <div class="done">
-          <div class="done-icon" aria-hidden="true">👍</div>
+          <div class="done-icon pop-in" aria-hidden="true">👍</div>
           <h2>Tu pedido ya está en la cocina</h2>
           <p>Te avisamos acá cuando esté listo. Si querés algo más, podés pedir de nuevo cuando quieras.</p>
           <button type="button" class="primary big" (click)="close.emit()">Entendido</button>
@@ -55,6 +55,9 @@ import { PesosPipe } from '../../core/labels';
     </div>
   `,
   styles: [`
+    .pop-in { animation: pc-in .5s ease-out; }
+    @keyframes pc-in { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .pop-in { animation: none; } }
     .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; }
     .sheet {
       position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 101;

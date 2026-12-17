@@ -1,3 +1,4 @@
+import { GuestFeedback } from '../../core/guest-feedback';
 import { Component, Input, OnInit, inject, signal, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
@@ -69,7 +70,7 @@ const STATUS_BADGE: Record<string, string> = {
                       <button class="pick-btn card-pick" (click)="$event.stopPropagation(); openDetail(p, cat)">Elegir</button>
                     }
                   } @else {
-                    <button class="add-btn card-add" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
+                    <button class="add-btn card-add" [class.just]="justAdded() === p.code" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">{{ justAdded() === p.code ? '✓' : '+' }}</button>
                   }
                 } @else { <span class="badge off-badge">Sin stock</span> }
               </div>
@@ -95,7 +96,7 @@ const STATUS_BADGE: Record<string, string> = {
                       <button class="pick-btn" (click)="$event.stopPropagation(); openDetail(p, cat)">Elegir</button>
                     }
                   } @else {
-                    <button class="add-btn" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">+</button>
+                    <button class="add-btn" [class.just]="justAdded() === p.code" (click)="$event.stopPropagation(); add(p.code, null)" [attr.aria-label]="'Agregar ' + p.name">{{ justAdded() === p.code ? '✓' : '+' }}</button>
                   }
                 } @else { <span class="badge">Sin stock</span> }
               </div>
@@ -203,10 +204,11 @@ const STATUS_BADGE: Record<string, string> = {
     }
 
 
+    <p class="sr-only" aria-live="polite">{{ liveMsg() }}</p>
     <!-- Barra fija: el pedido siempre a la vista mientras se recorre el menú -->
     @if (stickyBar(); as b) {
       <div class="bar-space"></div>
-      <button type="button" class="sticky-bar" (click)="stickyClick(b)">
+      <button type="button" class="sticky-bar" [class.bump]="bump()" (click)="stickyClick(b)">
         <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
       </button>
     }
@@ -222,6 +224,12 @@ const STATUS_BADGE: Record<string, string> = {
     }
   `,
   styles: [`
+    .add-btn.just, .card-add.just { background: var(--success); color: #fff; animation: pc-pop .35s ease-out; }
+    .sticky-bar.bump { animation: pc-bump .45s ease-out; }
+    @keyframes pc-pop { 0% { transform: scale(1); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
+    @keyframes pc-bump { 0% { transform: translateX(-50%) scale(1); } 40% { transform: translateX(-50%) scale(1.06); } 100% { transform: translateX(-50%) scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .add-btn.just, .card-add.just, .sticky-bar.bump { animation: none; } }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .card { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
     .ord { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 8px; background: var(--surface-2); }
     .ord-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
@@ -423,6 +431,27 @@ export class OrderPanel implements OnInit {
     await this.submit(o);
     if (!this.error()) this.sent.set(true);
   }
+  // Respuesta al tocar (2026-12-17): ✓ en el botón, la barra salta, vibración
+  // corta y (si prendió 🔔) un sonido suave. Nunca si no se pudo agregar.
+  private readonly feedback = inject(GuestFeedback);
+  readonly justAdded = signal<string | null>(null);
+  readonly bump = signal(false);
+  readonly liveMsg = signal('');
+  private addTimer: ReturnType<typeof setTimeout> | null = null;
+  private liveN = 0;
+  // Texto distinto cada vez, así el lector de pantalla lo vuelve a decir.
+  private announce(msg: string) { this.liveN += 1; this.liveMsg.set(msg + (this.liveN % 2 ? '' : '\u200B')); }
+  private celebrateAdd(code: string) {
+    const name = this.cats().flatMap((c) => c.products).find((p) => p.code === code)?.name ?? 'el producto';
+    this.announce(`Agregaste ${name}`);
+    this.feedback.added();
+    // Reinicia la animación aunque se toque rápido dos veces seguidas.
+    this.justAdded.set(null);
+    this.bump.set(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => { this.justAdded.set(code); this.bump.set(true); }));
+    if (this.addTimer) clearTimeout(this.addTimer);
+    this.addTimer = setTimeout(() => { this.justAdded.set(null); this.bump.set(false); }, 700);
+  }
   closeSend() { this.sendOpen.set(false); this.sent.set(false); }
   goToMine() {
     document.getElementById('mis-pedidos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -508,6 +537,7 @@ export class OrderPanel implements OnInit {
   }
 
   async add(productCode: string, variantCode: string | null, qty = 1, note?: string): Promise<boolean> {
+    this.feedback.unlock();
     this.error.set('');
     this.busy.set(true);
     this.expanded.delete(productCode);
@@ -515,6 +545,7 @@ export class OrderPanel implements OnInit {
       const id = await this.ensureDraft();
       await this.svc.addOrderItem(id!, { productCode, variantCode: variantCode || null, qty, ...(note ? { note } : {}) });
       await this.refreshOrders();
+      this.celebrateAdd(productCode);
       return true;
     } catch (e: any) {
       this.error.set(e?.error?.error ?? 'No se pudo agregar.');
@@ -552,10 +583,13 @@ export class OrderPanel implements OnInit {
   }
 
   async submit(order: any) {
+    this.feedback.unlock();
     this.error.set('');
     this.busy.set(true);
     try {
       await this.svc.submitOrder(order.id);
+      this.feedback.sent();
+      this.announce('Tu pedido se mandó a la cocina');
       this.draftId = null;
       this.confirmingId.set(null);
       await this.refreshOrders();
@@ -589,11 +623,13 @@ export class OrderPanel implements OnInit {
     catch { this.error.set('No pudimos avisarle al mozo. Probá de nuevo o hacele señas.'); }
   }
   async doCloseAll() {
+    this.feedback.unlock();
     this.groupAsk.set(false);
     this.closeAllMsg.set('');
     this.closingAll.set(true);
     try {
       const r = await this.svc.closeAllOrders();
+      if (r.submitted.length) { this.feedback.sent(); this.announce('Tu pedido se mandó a la cocina'); }
       this.closeAllMsg.set(
         r.submitted.length ? `Listo — se avisó a cocina (${r.submitted.length} pedido(s)).` : 'Ya estaba todo confirmado.'
       );

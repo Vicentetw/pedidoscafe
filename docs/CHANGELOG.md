@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — Respuesta al agregar y al mandar (rama `feat/ola1-ux`; publicado 2026-12-17)
+- Pedido del dueño: al agregar un producto, el «+» se vuelve ✓ verde con un saltito, la barra del pedido salta y el celular vibra corto (Android). Al mandar el pedido: vibración doble y el 👍 aparece con animación. Sonido suave sólo si el cliente lo prende con 🔕/🔔 arriba (apagado por defecto; se recuerda en el celular). Sin archivos de audio (Web Audio). Respeta «reducir movimiento». El lector de pantalla dice «Agregaste …» / «Tu pedido se mandó a la cocina».
+- `core/guest-feedback.ts` nuevo; `order-panel.ts`, `send-sheet.ts`, `table-session.ts` (botón 🔕 y encabezado que pasa a dos renglones en celulares angostos). Tutorial del comensal. Sólo pantalla.
+
 ## 2026-12-11 — El mozo muestra el QR de la mesa (rama `feat/ola1-ux`; publicado 2026-12-12)
 - Salón: al tocar una mesa, «📱 Mostrar QR de la mesa» (QR grande para que el cliente lo escanee del celular del mozo). `GET /api/tables/:id/qr` [tables:view] → `{ qr_token, mode }`.
 - Setting `tables.qr_mode`: 'print' (por defecto: QR impreso fijo, el mozo sólo lo muestra) | 'show' (lo muestra el mozo: también puede «Cambiar QR»; `POST /:id/qr/rotate` acepta tables:open_session en ese modo, si no sigue pidiendo tables:manage).

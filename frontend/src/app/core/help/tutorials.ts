@@ -225,6 +225,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'En <strong>La mesa</strong> podés <strong>quitar</strong> a alguien que entró por error, mientras no haya pedido nada. Si ya pidió, pedile al mozo.',
       'Cuando alguien se suma a tu mesa vas a ver <strong>Se sumó Juan a la mesa</strong>. Si no es de tu grupo, tocá <strong>No lo conozco</strong>: le avisamos al mozo y él se ocupa.',
       'En el menú tocá <strong>+</strong> en lo que quieras (o <strong>Elegir</strong> si tiene tamaños). Tocá el producto para ver de qué es y su foto, si tiene. Para buscar, escribí en <strong>🔎 Buscar</strong>: encuentra por nombre o por lo que tiene (por ejemplo "nueces").',
+      'Al agregar algo, el botón muestra ✓ (y en muchos celulares vibra un poquito); al mandar el pedido también te avisa. Si querés que además suene, tocá <strong>🔕</strong> arriba (pasa a 🔔); para silenciarlo, tocalo de nuevo.',
       '¿Te cuesta leer? Tocá <strong>Aa</strong> arriba y toda la pantalla se agranda. Queda así en tu celular; para volver a la letra normal, tocá <strong>Aa</strong> otra vez.',
       '¿Necesitás algo? Tocá <strong>🙋 Llamar al mozo</strong> (arriba, debajo del número de mesa). Le llega un aviso y viene; mientras tanto vas a ver "Ya llamaste al mozo".',
       'Abajo aparece tu pedido con el total. Tocá <strong>Mandar pedido</strong>: ves lo que elegiste en grande, podés cambiar cantidades con + y −, y tocás <strong>✅ Sí, mandar a la cocina</strong>. Recién ahí va a la cocina.',

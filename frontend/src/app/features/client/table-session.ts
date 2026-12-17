@@ -1,3 +1,4 @@
+import { GuestFeedback } from '../../core/guest-feedback';
 import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -126,6 +127,8 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
             <app-screen-help id="cliente-mesa" />
             <button type="button" class="aa-btn" [class.on]="bigText()" [attr.aria-pressed]="bigText()" (click)="toggleBigText()"
               [title]="bigText() ? 'Letra normal' : 'Letra más grande'" [attr.aria-label]="bigText() ? 'Letra normal' : 'Letra más grande'">Aa</button>
+            <button type="button" class="aa-btn" [class.on]="feedback.soundOn()" [attr.aria-pressed]="feedback.soundOn()" (click)="feedback.toggleSound()"
+              [title]="feedback.soundOn() ? 'Apagar el sonido' : 'Prender el sonido'" [attr.aria-label]="feedback.soundOn() ? 'Apagar el sonido' : 'Prender el sonido'">{{ feedback.soundOn() ? '🔔' : '🔕' }}</button>
             <button class="invite-btn" [disabled]="sharing()" (click)="shareLink()">{{ shareCopied() ? '¡Copiado!' : '📤 Invitar' }}</button>
           </div>
         </header>
@@ -273,7 +276,8 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
     .closed-note { max-width: 360px; margin: 0 auto var(--space-3); text-align: center; }
 
     .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .top-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+    .top-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .top { flex-wrap: wrap; }
     .aa-btn { min-height: 44px; min-width: 44px; padding: 0 10px; font-weight: 800; font-size: 1.1rem; font-family: Georgia, serif; flex-shrink: 0; }
     .aa-btn.on { background: var(--primary); color: var(--primary-contrast); border-color: transparent; }
     .invite-btn { min-height: 44px; font-size: 1rem; background: var(--primary-soft); border-color: transparent; color: var(--primary-hover); font-weight: 600; flex-shrink: 0; }
@@ -351,6 +355,7 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
   `],
 })
 export class TableSession implements OnInit, OnDestroy {
+  readonly feedback = inject(GuestFeedback); // 🔔 sonido al agregar y al mandar (apagado por defecto)
   private readonly svc = inject(TableSessionService);
   private readonly route = inject(ActivatedRoute);
 
