@@ -2,6 +2,10 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-18 — Librerías: arreglo seguro de vulnerabilidades (rama `feat/ola1-ux`)
+- Render avisaba «21 vulnerabilities» en `npm install`. `npm audit fix` (sin --force): sólo `backend/package-lock.json`, versiones compatibles. Quedan 13 (0 críticas, 2 altas, 11 moderadas); se fueron proxy-addr y websocket-driver (críticas), body-parser, @grpc/grpc-js y brace-expansion (altas), qs, semver, fast-xml-parser. Suite 576/576.
+- Pendientes (actualizaciones mayores, ver KNOWN_ISSUES 5.30): zod 3→4, geoip-lite 1→2, firebase-admin 13→14.
+
 ## 2026-12-18 — Un pedido sin mandar ya no se pierde al cerrarse la mesa sola; cartel «sin conexión» (rama `feat/ola1-ux`)
 - Hallado al revisar el recorrido de cobro (prueba que fallaba): mesa paga con un pedido SIN MANDAR → a los 30 min sin movimiento (o al instante con `tables.close_when_paid`) se cerraba sola y ese pedido quedaba perdido. Ahora `housekeepingFacts` trae `draftsPending` (borradores con algo cargado) y `decideAutoFinish` no cierra: ni al saldar ni por inactividad; sí pasado el cierre del día o, sin cierre del día, a las `stale_hours` (un borrador olvidado no traba la mesa para siempre). Sólo para mesas con consumo: un carrito abandonado sin consumo se libera a los 60 min como siempre. Cuenta también REJECTED_STOCK (editable como borrador), igual que `draft_count`. No toca cobros.
 - Revisado por el auditor. Corregido además: la tarjeta «sin conexión» sigue visible mientras reintenta; `permissionGuard` deja pasar si el servidor no responde (antes decía «Te falta el permiso»); al reconectar desde Inicio va a la pantalla de trabajo de cada uno.
