@@ -249,13 +249,17 @@ async function housekeepingFacts(tenantId, sessionId, conn = pool) {
            AND o.status IN ('SUBMITTED','VALIDATING_STOCK','CONFIRMED','QUEUED','PREPARING','READY','CANCEL_REQUESTED')) AS kitchen_pending,
        (SELECT COUNT(*) FROM payments p WHERE p.tenant_id = :tenantId AND p.session_id = :sessionId
            AND p.status IN ('CREATED','PENDING')) AS payments_in_flight,
+       -- Pedidos sin mandar con algo cargado (2026-12-18): no se cobran; si la
+       -- mesa se cierra sola, se pierden. Frenan el cierre automático.
+       (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId
+           AND o.status IN ('DRAFT','REJECTED_STOCK') AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id)) AS drafts_pending,
        (SELECT TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) FROM table_sessions s
          WHERE s.tenant_id = :tenantId AND s.id = :sessionId) AS idle_minutes`,
     { tenantId, sessionId }
   );
   return {
     consumedOrders: Number(row.consumed_orders), kitchenPending: Number(row.kitchen_pending),
-    paymentsInFlight: Number(row.payments_in_flight), idleMinutes: Number(row.idle_minutes),
+    paymentsInFlight: Number(row.payments_in_flight), draftsPending: Number(row.drafts_pending), idleMinutes: Number(row.idle_minutes),
   };
 }
 
@@ -284,7 +288,7 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
                 AND ok.status IN ('SUBMITTED','VALIDATING_STOCK','CONFIRMED','QUEUED','PREPARING','CANCEL_REQUESTED')) AS kitchen_count,
             -- «✏️ N sin mandar»: borradores con algo cargado (no entran en el cobro)
             (SELECT COUNT(*) FROM orders od WHERE od.tenant_id = s.tenant_id AND od.session_id = s.id
-                AND od.status = 'DRAFT'
+                AND od.status IN ('DRAFT','REJECTED_STOCK')
                 AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id)) AS draft_count,
             TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) AS idle_minutes
        FROM table_sessions s JOIN tables t ON t.id = s.table_id

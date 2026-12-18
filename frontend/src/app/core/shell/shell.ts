@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../auth';
 import { CurrentUserService } from '../current-user';
+import { homeUrlFor } from '../home-route';
 import { Api } from '../api';
 import { LiveEvents } from '../live-events';
 import { OrderAlerts } from '../order-alerts';
@@ -76,7 +77,15 @@ interface NavItem {
       </aside>
 
       <main>
-        @if (needsTenant()) {
+        @if (!profile() && (currentUser.connectionFailed() || retrying())) {
+          <!-- Servidor sin responder (2026-12-18: Render no despertaba): antes la
+               pantalla quedaba vacía («Hola, .» y sin menú). -->
+          <div class="card no-conn" role="alert">
+            <h2>📡 No hay conexión con el servidor</h2>
+            <p>Puede estar despertando (a veces tarda hasta un minuto) o tener una falla. Tus datos no se perdieron.</p>
+            <button class="btn-primary" [disabled]="retrying()" (click)="retryConnection()">{{ retrying() ? 'Conectando…' : '🔄 Reintentar' }}</button>
+          </div>
+        } @else if (needsTenant()) {
           <!-- Superadmin sin empresa elegida: en vez del error crudo del
                backend ("indicá la empresa con ?tenantId="), explicamos qué hacer. -->
           <div class="card pick-tenant">
@@ -206,6 +215,9 @@ interface NavItem {
       .tenant-chip strong { color: var(--primary-hover); }
       .tenant-chip .warn { color: var(--warning); font-weight: 600; }
       .pick-tenant { max-width: 520px; margin: 24px auto; }
+      .no-conn { max-width: 520px; margin: 24px auto; font-size: 1.1rem; }
+      .no-conn h2 { margin-top: 0; }
+      .no-conn .btn-primary { margin-top: 8px; padding: .7rem 1.3rem; font-size: 1.1rem; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-contrast); border: 0; font-weight: 600; cursor: pointer; }
       .pick-tenant h2 { margin-top: 0; }
       .pick-tenant .btn-primary { display: inline-block; margin-top: 8px; padding: .55rem 1.1rem; border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-contrast); text-decoration: none; font-weight: 600; }
 
@@ -305,7 +317,16 @@ interface NavItem {
 })
 export class Shell implements OnDestroy {
   private readonly auth = inject(AuthService);
-  private readonly currentUser = inject(CurrentUserService);
+  readonly currentUser = inject(CurrentUserService);
+  readonly retrying = signal(false);
+  async retryConnection() {
+    this.retrying.set(true);
+    try {
+      await this.currentUser.reload();
+      // Volvió: a su pantalla de trabajo (el mozo a Salón, cocina a Cocina…).
+      if (this.currentUser.profile() && this.router.url.startsWith('/admin/inicio')) this.router.navigateByUrl(homeUrlFor(this.currentUser));
+    } finally { this.retrying.set(false); }
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(Api);

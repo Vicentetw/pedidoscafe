@@ -250,7 +250,7 @@ test('café mandado y la cocina sin ningún clic: se cobra, se ve «en cocina» 
   assert.equal(after.status, 'PAID', 'con algo en cocina no se libera sola');
 });
 
-test('HOY: mesa paga con un café SIN MANDAR y sin movimiento se libera sola y el café queda perdido', async () => {
+test('mesa paga con un café SIN MANDAR y sin movimiento: NO se libera sola (el café no se pierde)', async () => {
   const s = await mesa();
   await pedidoMesa(s, [{ productCode: 'tostado', qty: 1 }]);
   await db.query("UPDATE orders SET status = 'DELIVERED' WHERE session_id = ? AND status <> 'DRAFT'", [s.sessionId]);
@@ -260,6 +260,58 @@ test('HOY: mesa paga con un café SIN MANDAR y sin movimiento se libera sola y e
   await idle(s.sessionId, 31);
   await tablesSvc.runHousekeeping();
   const [[after]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s.sessionId]);
-  assert.equal(after.status, 'CLOSED', 'comportamiento actual: el borrador no frena el cierre');
-  await assert.rejects(orderSvc.submitOrder(T, draft.id, guest), 'el café ya no se puede mandar');
+  assert.equal(after.status, 'PAID', 'un pedido sin mandar frena la liberación automática');
+  await orderSvc.submitOrder(T, draft.id, guest);
+  const [[sess]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s.sessionId]);
+  assert.equal(sess.status, 'PARTIALLY_PAID', 'se puede mandar y la mesa debe el café');
+});
+
+test('«cerrar al instante al pagar» con un café SIN MANDAR: la mesa queda abierta', async () => {
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true') ON DUPLICATE KEY UPDATE value = 'true'", [T]);
+  try {
+    const s = await mesa();
+    await pedidoMesa(s, [{ productCode: 'tostado', qty: 1 }]);
+    const draft = await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId, channel: 'TABLE' }, guest);
+    await orderSvc.addItem(T, draft.id, { productCode: 'cafe', qty: 1 }, guest);
+    await paySvc.chargeSession(T, s.sessionId, { mode: 'GROUP', provider: 'CASH', cashSessionId: ctx.cash }, staff);
+    const [[sess]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s.sessionId]);
+    assert.equal(sess.status, 'PAID', 'pagada pero abierta: falta mandar el café');
+    // Sin el borrador, la misma sucursal sí la cierra al instante (contrato de siempre).
+    const s2 = await mesa();
+    await pedidoMesa(s2, [{ productCode: 'tostado', qty: 1 }]);
+    await paySvc.chargeSession(T, s2.sessionId, { mode: 'GROUP', provider: 'CASH', cashSessionId: ctx.cash }, staff);
+    const [[sess2]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s2.sessionId]);
+    assert.equal(sess2.status, 'CLOSED');
+  } finally {
+    await db.query("UPDATE settings SET value = 'false' WHERE tenant_id = ? AND `key` = 'tables.close_when_paid'", [T]);
+  }
+});
+
+test('sin consumo, sólo un carrito sin mandar: la mesa se libera como siempre (no queda trabada)', async () => {
+  const s = await mesa();
+  const draft = await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId, channel: 'TABLE' }, guest);
+  await orderSvc.addItem(T, draft.id, { productCode: 'cafe', qty: 1 }, guest);
+  await idle(s.sessionId, 61);
+  await tablesSvc.runHousekeeping();
+  const [[after]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s.sessionId]);
+  assert.notEqual(after.status, 'OPEN', 'se liberó a los 60 min, como antes');
+  assert.ok(['ABANDONED', 'CLOSED'].includes(after.status), after.status);
+});
+
+test('mesa paga con un borrador olvidado: a las horas de «colgada» se cierra igual (tope si no hay cierre del día)', async () => {
+  const s = await mesa();
+  await pedidoMesa(s, [{ productCode: 'tostado', qty: 1 }]);
+  await db.query("UPDATE orders SET status = 'DELIVERED' WHERE session_id = ? AND status <> 'DRAFT'", [s.sessionId]);
+  const draft = await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: s.sessionId, participantId: s.participantId, channel: 'TABLE' }, guest);
+  await orderSvc.addItem(T, draft.id, { productCode: 'cafe', qty: 1 }, guest);
+  await paySvc.chargeSession(T, s.sessionId, { mode: 'GROUP', provider: 'CASH', cashSessionId: ctx.cash }, staff);
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.day_close_hour', 'null') ON DUPLICATE KEY UPDATE value = 'null'", [T]);
+  try {
+    await idle(s.sessionId, 3 * 60 + 1);
+    await tablesSvc.runHousekeeping();
+    const [[after]] = await db.query('SELECT status FROM table_sessions WHERE id = ?', [s.sessionId]);
+    assert.equal(after.status, 'CLOSED');
+  } finally {
+    await db.query("DELETE FROM settings WHERE tenant_id = ? AND `key` = 'tables.day_close_hour'", [T]);
+  }
 });

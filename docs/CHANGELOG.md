@@ -2,6 +2,11 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-18 — Un pedido sin mandar ya no se pierde al cerrarse la mesa sola; cartel «sin conexión» (rama `feat/ola1-ux`)
+- Hallado al revisar el recorrido de cobro (prueba que fallaba): mesa paga con un pedido SIN MANDAR → a los 30 min sin movimiento (o al instante con `tables.close_when_paid`) se cerraba sola y ese pedido quedaba perdido. Ahora `housekeepingFacts` trae `draftsPending` (borradores con algo cargado) y `decideAutoFinish` no cierra: ni al saldar ni por inactividad; sí pasado el cierre del día o, sin cierre del día, a las `stale_hours` (un borrador olvidado no traba la mesa para siempre). Sólo para mesas con consumo: un carrito abandonado sin consumo se libera a los 60 min como siempre. Cuenta también REJECTED_STOCK (editable como borrador), igual que `draft_count`. No toca cobros.
+- Revisado por el auditor. Corregido además: la tarjeta «sin conexión» sigue visible mientras reintenta; `permissionGuard` deja pasar si el servidor no responde (antes decía «Te falta el permiso»); al reconectar desde Inicio va a la pantalla de trabajo de cada uno.
+- Visto por el dueño: con Render sin despertar (falla del plan gratis de Render, 2026-12-18), /admin quedaba vacío («Hola, .» sin menú). El shell muestra «📡 No hay conexión con el servidor» con «🔄 Reintentar» cuando no se pudo cargar el perfil. Tutorial `admin-inicio` actualizado.
+
 ## 2026-12-17 — «Pagada» ya no esconde lo que falta (rama `feat/ola1-ux`)
 - Visto por el dueño: cobró en Caja con un pedido en cocina y la mesa decía sólo «Pagada» aunque quedaba un café. Comprobado con 2 pruebas (`recorrido-huecos.test.js`): la plata está bien (lo que está en cocina entra en el cobro; lo **sin mandar** —borrador— no entra y, al mandarlo, la mesa vuelve a PARTIALLY_PAID). El problema era de pantalla.
 - `GET /api/tables/sessions/open` suma `kitchen_count` (pedidos mandados sin terminar: SUBMITTED, VALIDATING_STOCK, CONFIRMED, QUEUED, PREPARING, CANCEL_REQUESTED) y `draft_count` (borradores con algo cargado). Sólo lectura; campos nuevos, los demás no cambian. Sin migración ni motor de dinero.

@@ -64,6 +64,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Para cobrar en efectivo, abrí una caja en <strong>Cajas</strong> al empezar el turno.',
       'Para trabajar en el día a día, usá los accesos de abajo o la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador. Sólo ves lo que tu rol puede abrir.',
       'Tu equipo no pasa por acá: al entrar, el mozo va directo al Salón, la cocina a Cocina y el cajero al Mostrador.',
+      'Si aparece <strong>📡 No hay conexión con el servidor</strong>, esperá un momento y tocá <strong>🔄 Reintentar</strong> (el servidor gratis a veces tarda en despertar). Si sigue sin andar, reiniciá el servicio en Render (Manual Deploy → Restart service).',
       'Con una sola sucursal no vas a ver el selector de sucursal: todo trabaja sobre esa. Con varias, cada pantalla arranca en la última que elegiste.',
     ],
   },

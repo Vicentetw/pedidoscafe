@@ -17,7 +17,7 @@ Revisado contra el código el 2026-12-03. El mapa técnico completo está en [do
 |---|---|---|---|
 | Código | GitHub | gratis | El repositorio. Render publica desde acá |
 | Base de datos | Clever Cloud (MySQL 8) | DEV gratis: **10 MB, 5 conexiones** | Todos los datos |
-| Backend (API) | Render | Free (se duerme a los 15 min) | La carpeta `backend/` |
+| Backend (API) | Render | Free (se duerme a los 15 min) | La carpeta `backend/`. Si no despierta (503 con `x-render-routing: hibernate-wake-error`, ej. falla de Render 2026-12-18), en el panel: Manual Deploy → Restart service; la página muestra «📡 No hay conexión» con «Reintentar» |
 | Frontend (web) | Firebase Hosting | Spark gratis | La carpeta `frontend/` ya compilada |
 | Login del personal | Firebase Authentication | Spark gratis | Usuarios y contraseñas del staff |
 | Cobros online | MercadoPago | comisión por venta | Checkout y webhook |

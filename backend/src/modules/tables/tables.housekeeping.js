@@ -78,6 +78,7 @@ function decideAutoFinish(s, facts, policy, tz, now = new Date(), { settledNow =
   if (settledNow) {
     if (!policy.closeWhenPaid) return null; // queda abierta: la libera el mozo o la inactividad
     if (hasBalance(s) || facts.paymentsInFlight > 0 || facts.consumedOrders === 0) return null;
+    if (facts.draftsPending > 0) return null;      // algo sin mandar: se perdería
     return { kind: 'settled' };
   }
   if (!policy.enabled) return null;
@@ -89,6 +90,11 @@ function decideAutoFinish(s, facts, policy, tz, now = new Date(), { settledNow =
     if (facts.idleMinutes >= policy.autoReleaseMinutes || pastClose) return { kind: 'release' };
     return null;
   }
+  // Mesa paga con algo cargado sin mandar (2026-12-18): no se cierra sola por
+  // inactividad (se perdería). Sí al pasar el cierre del día o, si la sucursal
+  // no tiene cierre del día, a las `staleHours`: un borrador olvidado no traba
+  // la mesa para siempre. (Sin consumo, la liberación de arriba sigue igual.)
+  if (facts.draftsPending > 0 && !pastClose && facts.idleMinutes < policy.staleHours * 60) return null;
   if (facts.idleMinutes >= policy.paidAutocloseMinutes || pastClose) return { kind: 'paid' };
   return null;
 }

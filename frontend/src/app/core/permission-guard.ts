@@ -11,6 +11,9 @@ export const permissionGuard: CanActivateFn = async (route) => {
   const router = inject(Router);
 
   await currentUser.load();
+  // Servidor sin responder: no es falta de permiso. Se deja pasar para que el
+  // shell muestre «📡 No hay conexión» con Reintentar (igual que session-guard).
+  if (currentUser.connectionFailed() && !currentUser.profile()) return true;
 
   const required = route.data?.['permission'] as string | undefined;
   const anyOf = route.data?.['anyPermission'] as string[] | undefined;
