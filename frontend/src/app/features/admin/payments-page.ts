@@ -8,7 +8,7 @@ import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
-interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; }
+interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; kitchen_count?: number; draft_count?: number; }
 interface Balance {
   status: string; currency: string; total: string; paid: string; remaining: string;
   byParticipant: { participantId: string; name: string; owed: string; paid: string; remaining: string }[];
@@ -89,6 +89,16 @@ const STATUS_LABEL: Record<string, string> = {
           <div class="card">
             <h3>Mesa {{ selected()!.table_code }}</h3>
             <p>Total: {{ bal.total | pesos }} · Pagado: {{ bal.paid | pesos }} · <strong>Falta: {{ bal.remaining | pesos }}</strong></p>
+            <!-- Lo que el cobro NO muestra (2026-12-17): pedidos sin mandar no entran; los de cocina sí. -->
+            @if (+(selected()!.draft_count ?? 0) > 0) {
+              <div class="notice" role="status">
+                ✏️ <strong>Hay {{ selected()!.draft_count }} {{ +selected()!.draft_count! === 1 ? 'pedido' : 'pedidos' }} sin mandar a la cocina: no {{ +selected()!.draft_count! === 1 ? 'entra' : 'entran' }} en este cobro.</strong>
+                Si lo quieren, mandalo primero desde <strong>Salón</strong> y después cobrá. Si cobrás ahora y lo mandan después, la mesa vuelve a «falta pagar».
+              </div>
+            }
+            @if (+(selected()!.kitchen_count ?? 0) > 0) {
+              <p class="muted">🍳 {{ selected()!.kitchen_count }} {{ +selected()!.kitchen_count! === 1 ? 'pedido está' : 'pedidos están' }} en la cocina: ya {{ +selected()!.kitchen_count! === 1 ? 'está' : 'están' }} en el total, falta entregarlo.</p>
+            }
 
             @if (+bal.remaining > 0) {
               @if (cashSessions(); as cs) {
@@ -375,6 +385,18 @@ export class PaymentsPage implements OnInit {
   }
   private reload() {
     const id = this.selected()!.id;
+    // Los contadores de «sin mandar» / «en cocina» cambian: se vuelven a leer con la lista.
+    const bid = this.branchId();
+    if (bid) this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${bid}`).subscribe({
+      next: (r) => {
+        if (this.branchId() !== bid) return;
+        this.sessions.set(r.data);
+        const cur = this.selected();
+        const fresh = cur && r.data.find((x) => x.id === cur.id);
+        if (fresh && cur && cur.id === id) this.selected.set(fresh);
+      },
+      error: () => {},
+    });
     this.api.get<Balance>(`/api/payments/sessions/${id}/balance`).subscribe({ next: (b) => this.balance.set(b), error: (e) => this.fail(e, 'No se pudo cargar el saldo.') });
     this.api.get<{ data: Payment[] }>(`/api/payments?sessionId=${id}`).subscribe({ next: (r) => this.payments.set(r.data), error: () => {} });
   }

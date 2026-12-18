@@ -279,6 +279,13 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
             (SELECT COUNT(*) FROM kitchen_tickets kt JOIN orders ko ON ko.id = kt.order_id
               WHERE ko.tenant_id = s.tenant_id AND ko.session_id = s.id AND kt.status = 'READY'
                 AND ko.status <> 'CANCELLED' AND COALESCE(kt.ready_at, kt.created_at) > CURRENT_TIMESTAMP - INTERVAL 12 HOUR) AS ready_count,
+            -- «🍳 N en cocina»: pedidos mandados que todavía no están listos
+            (SELECT COUNT(*) FROM orders ok WHERE ok.tenant_id = s.tenant_id AND ok.session_id = s.id
+                AND ok.status IN ('SUBMITTED','VALIDATING_STOCK','CONFIRMED','QUEUED','PREPARING','CANCEL_REQUESTED')) AS kitchen_count,
+            -- «✏️ N sin mandar»: borradores con algo cargado (no entran en el cobro)
+            (SELECT COUNT(*) FROM orders od WHERE od.tenant_id = s.tenant_id AND od.session_id = s.id
+                AND od.status = 'DRAFT'
+                AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id)) AS draft_count,
             TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) AS idle_minutes
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
        LEFT JOIN app_users u ON u.id = s.waiter_user_id

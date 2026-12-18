@@ -2,6 +2,23 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-17 — «Pagada» ya no esconde lo que falta (rama `feat/ola1-ux`)
+- Visto por el dueño: cobró en Caja con un pedido en cocina y la mesa decía sólo «Pagada» aunque quedaba un café. Comprobado con 2 pruebas (`recorrido-huecos.test.js`): la plata está bien (lo que está en cocina entra en el cobro; lo **sin mandar** —borrador— no entra y, al mandarlo, la mesa vuelve a PARTIALLY_PAID). El problema era de pantalla.
+- `GET /api/tables/sessions/open` suma `kitchen_count` (pedidos mandados sin terminar: SUBMITTED, VALIDATING_STOCK, CONFIRMED, QUEUED, PREPARING, CANCEL_REQUESTED) y `draft_count` (borradores con algo cargado). Sólo lectura; campos nuevos, los demás no cambian. Sin migración ni motor de dinero.
+- Salón: la tarjeta y la lista dicen «✅ Pagado · 🍳 1 en cocina / ✏️ 1 sin mandar». Detalle de la mesa simplificado: arriba «Falta cobrar $ X» grande (o «✅ Todo pagado») y lo que falta entregar; después los botones principales (+ Nuevo pedido, 💳 Cobrar en Caja si debe, ✅ Liberar mesa); «📋 Qué pidió cada uno» y «⋯ Más opciones» (QR, cambiar de mesa, cerrar, cierre forzado) plegados. Si hay algo sin mandar, aviso y el detalle por persona se abre solo.
+- Caja: aviso «Hay N pedidos sin mandar: no entran en este cobro» y nota de lo que está en cocina; al cobrar se relee la lista para que el aviso esté al día.
+- Tutoriales `staff-mesas` y `admin-caja` actualizados.
+- Revisado por el auditor. Corregido: un pedido recién mandado (QUEUED, la cocina todavía no lo tocó) no contaba como «en cocina» (prueba que fallaba, ahora pasa); con la mesa paga sigue el atajo «💳 Ver pagos en Caja» en Más opciones; «Qué pidió cada uno» ya no se cierra solo al mandar el borrador.
+- «✅ Liberar mesa» (y «Cerrar mesa») pregunta antes si queda algo en cocina, listo sin entregar o sin mandar (el servidor sólo frenaba por saldo). Pruebas nuevas: café mandado con la cocina sin ningún clic (QUEUED) se cobra, se ve «en cocina» y la mesa no se libera sola; mesa paga con café SIN MANDAR y sin movimiento se libera sola y el café queda perdido (comportamiento actual, anotado en KNOWN_ISSUES 5.29).
+
+## 2026-12-17 — Salón en tarjetas (rama `feat/ola1-ux`)
+- Paso 1 de `docs/DISENO_MESAS.md`, recomendado por ux-ui y arquitecto. Sólo frontend (`staff/staff-tables.ts`), sin backend ni migración: suma `GET /api/tables` a lo que ya pedía.
+- Vista **▦ Tarjetas** (por defecto; se recuerda en el celular, `pc.salon.view`) y **☰ Lista** (la de siempre). Tarjetas: todas las mesas, también las libres; «Necesitan algo» arriba (🙋 te llama / quiere entrar, ⚠ colgada, 🧾 pide la cuenta, 🍽️ N listos), el resto por zona (`tables.zone`), ordenado por código. Un color por mesa con ícono y palabra; la que te llama late suave (salvo «reducir movimiento»). Tocar una ocupada abre el detalle de siempre en un panel; una libre pregunta «¿Abrir esta mesa?» y abre y pasa a cargar. Leyenda plegada. Título «Salón». Tutorial staff-mesas.
+- Revisado por el auditor. Corregido: ocupada/libre sale sólo de las cuentas abiertas (`table_id`), así una mesa recién cambiada no aparece dos veces; se descartan respuestas de la sucursal anterior; la lista de mesas se pide al entrar, al cambiar de sucursal o de vista y al abrir una mesa (no con cada evento en vivo); selector con `aria-pressed`; error de carga distinto de «no hay mesas». La prueba de «Los mismos» por HTTP ahora verifica que renueve la actividad.
+
+## 2026-12-17 — Pruebas de los caminos que faltaban (rama `feat/ola1-ux`)
+- Orden del arquitecto, aprobado por el dueño: primero la red de pruebas. `backend/test/recorrido-huecos.test.js` (5): propina en mesa (se guarda en el pago, no cambia saldo ni pagado; negativa rechazada), para llevar (cocina → listo → entregado por mostrador → cobrado con propina), nota y variante hasta el ticket de cocina y extras con su precio (y extra que no corresponde rechazado), producto no disponible en la sucursal (409) o inactivo (422) sin tocar el pedido, «Los mismos» por HTTP (403 sin permiso, 404 otra empresa, 409 cerrada). Sin cambios de código. 569/569.
+
 ## 2026-12-17 — «📋 Pedidos» rediseñada (rama `feat/ola1-ux`)
 - Pedido del dueño («mejorar el ux ui de pedidos»), según la revisión ux-ui (P1–P9, P11, P12). Sólo frontend.
 - Una tarjeta **por mesa** (antes una por pedido: la misma mesa con varios montos), con «N pedidos», lo que suma, quiénes pidieron, el mozo, los estados sin repetir («🍳 Preparando ×2») y los productos. Mostrador: «Mostrador #xxxxx».

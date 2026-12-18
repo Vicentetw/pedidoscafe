@@ -1,7 +1,8 @@
 import * as QRCode from 'qrcode';
-import { parseServerDate } from '../../core/labels';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { PesosPipe, parseServerDate } from '../../core/labels';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
@@ -20,8 +21,31 @@ interface OpenSession {
   waiter_call?: { at: string; by: string | null; newGuest?: boolean } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
   bill_request?: { at: string; by: string | null; ackAt: string | null } | null; // «🧾 Pedir la cuenta» (backend: billRequests.js)
   ready_count?: number; // «🍽️ N listos» sin entregar
+  kitchen_count?: number; // «🍳 N en cocina»: mandados, todavía no listos
+  draft_count?: number; // «✏️ N sin mandar»: no entran en el cobro
+  total_amount?: string; paid_amount?: string;
   table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
+}
+
+const VIEW_KEY = 'pc.salon.view';
+function readView(): 'cards' | 'list' { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards'; } catch { return 'cards'; } }
+interface TableCard {
+  key: string; code: string; zone: string | null; table: Table | null; session: OpenSession | null;
+  state: string; icon: string; label: string; rank: number;
+}
+const byCode = (a: string, b: string) => a.localeCompare(b, 'es', { numeric: true });
+// Un solo color por mesa: el de lo más urgente (orden de docs/DISENO_MESAS.md).
+function cardFor(code: string, zone: string | null, t: Table | null, s: OpenSession | null): TableCard {
+  const key = s ? `s${s.id}` : `t${t?.id}`;
+  const base = { key, code, zone, table: t, session: s };
+  if (!s) return { ...base, state: 'free', icon: '', label: 'libre', rank: 10 };
+  if (s.waiter_call) return { ...base, state: 'call', icon: '🙋', label: s.waiter_call.newGuest ? 'Quiere entrar' : 'Te llama', rank: 1 };
+  if (s.stale) return { ...base, state: 'stale', icon: '⚠', label: 'Colgada', rank: 2 };
+  if (s.bill_request && !s.bill_request.ackAt) return { ...base, state: 'bill', icon: '🧾', label: 'Pide la cuenta', rank: 3 };
+  if (s.ready_count) return { ...base, state: 'ready', icon: '🍽️', label: `${s.ready_count} ${+s.ready_count === 1 ? 'listo' : 'listos'}`, rank: 4 };
+  if (s.status === 'PAID') return { ...base, state: 'paid', icon: '✅', label: 'Pagado', rank: 7 };
+  return { ...base, state: 'busy', icon: '👥', label: STATUS_LABEL[s.status] ?? 'Ocupada', rank: 8 };
 }
 
 const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidiendo', SERVING: 'Sirviendo', BILL_REQUESTED: 'Pide la cuenta', PARTIALLY_PAID: 'Pago parcial', PAID: 'Saldada' };
@@ -32,10 +56,10 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
 // cada mesa (bug real encontrado en la aceptación).
 @Component({
   selector: 'app-staff-tables',
-  imports: [ScreenHelp, FormsModule, RouterLink, SessionOrderDetail, TableOrderComposer],
+  imports: [ScreenHelp, FormsModule, RouterLink, NgTemplateOutlet, PesosPipe, SessionOrderDetail, TableOrderComposer],
   template: `
     <div class="head">
-      <h1>Mesas</h1>
+      <h1>Salón</h1>
       @if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }
       <app-screen-help id="staff-mesas" />
     </div>
@@ -53,7 +77,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
 
     <div class="card">
       <div class="head">
-        <h3>Mesas abiertas</h3>
+        <h3>{{ view() === 'cards' ? 'Mesas' : 'Mesas abiertas' }}</h3>
         @if (canOpen()) { <button class="primary" (click)="togglePicker()">{{ picking() ? 'Cancelar' : '+ Abrir mesa' }}</button> }
       </div>
       @if (picking()) {
@@ -77,21 +101,118 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
           }
         </div>
       }
+      <div class="views" role="group" aria-label="Cómo ver las mesas">
+        <button [attr.aria-pressed]="view() === 'cards'" [class.on]="view() === 'cards'" (click)="setView('cards')">▦ Tarjetas</button>
+        <button [attr.aria-pressed]="view() === 'list'" [class.on]="view() === 'list'" (click)="setView('list')">☰ Lista</button>
+      </div>
+
+      @if (view() === 'cards') {
+        <!-- Salón en tarjetas (2026-12-17, docs/DISENO_MESAS.md): todas las mesas,
+             lo que necesita algo arriba, el resto por zona. -->
+        @if (urgent().length) {
+          <h4 class="zone">Necesitan algo</h4>
+          <div class="tgrid">
+            @for (c of urgent(); track c.key) { <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: c }" /> }
+          </div>
+        }
+        @for (z of zones(); track z.name) {
+          <h4 class="zone">{{ z.name }}</h4>
+          <div class="tgrid">
+            @for (c of z.cards; track c.key) { <ng-container *ngTemplateOutlet="cardTpl; context: { $implicit: c }" /> }
+          </div>
+        } @empty {
+          @if (tablesError()) {
+            <p class="err">No se pudo cargar la lista de mesas. <button class="link" (click)="refreshTables()">Probar de nuevo</button></p>
+          } @else if (!urgent().length) { <p class="muted">Todavía no hay mesas cargadas. Se agregan en <strong>Mesas y QR</strong>.</p> }
+        }
+        @if (selectedCard(); as s) {
+          <div class="tpanel" id="mesa-panel">
+            <div class="tpanel-head">
+              <h3>Mesa {{ s.table_code }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'mozo ' + s.waiter_name : 'sin mozo' }}</h3>
+              <button (click)="selected.set(null)" aria-label="Cerrar el detalle">✕</button>
+            </div>
+            <ng-container *ngTemplateOutlet="detailTpl; context: { $implicit: s }" />
+          </div>
+        }
+        <details class="legend">
+          <summary>¿Qué significan los colores?</summary>
+          <p><span class="lg st-call">🙋</span> te llama o alguien quiere entrar · <span class="lg st-stale">⚠</span> cuenta colgada · <span class="lg st-bill">🧾</span> pide la cuenta · <span class="lg st-ready">🍽️</span> listo para llevar · <span class="lg st-paid">✅</span> pagada, falta liberar · <span class="lg st-busy">👥</span> ocupada · <span class="lg st-free">libre</span></p>
+        </details>
+      } @else {
       <ul class="sessions">
         @for (s of sessions(); track s.id) {
           <li [id]="'mesa-' + s.id">
             <button class="srow" [class.sel]="selected()?.id === s.id" (click)="select(s)">
               <span>@if (s.ready_count) { <span class="badge badge-success">🍽️ {{ s.ready_count }} {{ +s.ready_count === 1 ? 'listo' : 'listos' }}</span> }@if (s.waiter_call) { <span class="badge badge-warning">🙋 Te llama</span> }@if (s.bill_request; as br) { <span class="badge" [class.badge-warning]="!br.ackAt">{{ br.ackAt ? '🧾 Cuenta en camino' : '🧾 Pide la cuenta' }}</span> }<strong>Mesa {{ s.table_code }}</strong> · {{ statusLabel(s.status) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'Mozo: ' + s.waiter_name : 'sin mozo' }}
-                @if (s.status === 'PAID') { <span class="badge badge-success">✅ Pagada</span> }
+                @if (s.status === 'PAID') { <span class="badge badge-success">✅ Pagado</span> }
+                @if (s.kitchen_count) { <span class="badge">🍳 {{ s.kitchen_count }} en cocina</span> }
+                @if (s.draft_count) { <span class="badge badge-warning">✏️ {{ s.draft_count }} sin mandar</span> }
                 @if (isStale(s)) { <span class="badge badge-warning">⏱ hace {{ openMinutes(s) }} min</span> }
                 @if (s.stale) { <span class="badge badge-danger" title="Tiene saldo sin cobrar y nadie la movió hace rato. Nadie nuevo puede sumarse por QR hasta que la revises.">⚠ Cuenta colgada · sin movimiento hace {{ idleLabel(s) }}</span> }
               </span>
               <span class="chev">{{ selected()?.id === s.id ? '▲' : '▼' }}</span>
             </button>
             @if (selected()?.id === s.id) {
-              <div class="detail">
+              <ng-container *ngTemplateOutlet="detailTpl; context: { $implicit: s }" />
+            }
+          </li>
+        } @empty { <li class="muted">Ninguna mesa abierta.</li> }
+      </ul>
+      }
+    </div>
+
+    <ng-template #cardTpl let-c>
+      <div class="tcard" [class]="'tcard st-' + c.state" [class.sel]="c.session && selected()?.id === c.session.id">
+        @if (c.session) {
+          <button class="tmain" (click)="pickCard(c)" [attr.aria-label]="'Mesa ' + c.code + ': ' + c.label">
+            <span class="tcode">{{ c.code }}</span>
+            <span class="tstate">{{ c.icon }} {{ c.label }}</span>
+            @if (pendLine(c.session); as pl) { <span class="tpend">{{ pl }}</span> }
+            <span class="tsub">👥 {{ c.session.participant_count }}@if (c.session.waiter_name) { · {{ c.session.waiter_name }} }</span>
+          </button>
+        } @else if (confirmOpen() === c.table?.id) {
+          <div class="tmain tconfirm">
+            <span class="tcode">{{ c.code }}</span>
+            <span class="tsub">¿Abrir esta mesa?</span>
+            <span class="tbtns">
+              <button class="primary" [disabled]="busy()" (click)="openTable(c.table)">Sí</button>
+              <button (click)="confirmOpen.set(null)">No</button>
+            </span>
+          </div>
+        } @else {
+          <button class="tmain" [disabled]="!canOpen()" (click)="confirmOpen.set(c.table?.id ?? null)" [attr.aria-label]="'Mesa ' + c.code + ': libre'">
+            <span class="tcode">{{ c.code }}</span>
+            <span class="tstate">libre</span>
+            @if (canOpen()) { <span class="tsub">+ Abrir</span> }
+          </button>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #detailTpl let-s>
+<div class="detail">
+                <!-- Resumen (2026-12-17): lo que falta cobrar, grande, y lo que falta entregar. -->
+                <div class="sum">
+                  @if (owe(s) > 0) {
+                    <p class="owe">Falta cobrar <strong>{{ owe(s) | pesos }}</strong></p>
+                  } @else if (+(s.total_amount ?? 0) > 0) {
+                    <p class="owe ok">✅ Todo pagado</p>
+                  } @else {
+                    <p class="owe none">Todavía no pidieron nada</p>
+                  }
+                  @if (s.kitchen_count || s.ready_count || s.draft_count) {
+                    <p class="pend">
+                      @if (s.kitchen_count) { <span>🍳 {{ s.kitchen_count }} en cocina</span> }
+                      @if (s.ready_count) { <span>🍽️ {{ s.ready_count }} {{ +s.ready_count === 1 ? 'listo para llevar' : 'listos para llevar' }}</span> }
+                      @if (s.draft_count) { <span class="warn">✏️ {{ s.draft_count }} sin mandar</span> }
+                    </p>
+                  }
+                  @if (s.draft_count) {
+                    <p class="draft-help">✏️ <strong>{{ +s.draft_count === 1 ? 'Hay un pedido sin mandar a la cocina' : 'Hay ' + s.draft_count + ' pedidos sin mandar a la cocina' }}:</strong> no se prepara y no entra en el cobro. Mandalo desde <strong>Qué pidió cada uno</strong> (abajo), o borralo si ya no lo quieren.</p>
+                  }
+                </div>
                 @if (s.status === 'PAID') {
-                  <p class="paid-help">✅ <span><strong>Ya está todo pagado.</strong> Si siguen sentados, pueden pedir algo más (se suma a la cuenta). Cuando se vayan, tocá <strong>Liberar mesa</strong>.</span></p>
+                  <p class="paid-help">✅ <span><strong>Ya está todo pagado.</strong> Si siguen sentados, pueden pedir algo más (se suma a la cuenta). Cuando se vayan, tocá <strong>Liberar mesa</strong>.@if (s.kitchen_count || s.ready_count) { <br />Ojo: todavía falta entregarles lo de la cocina. }</span></p>
                 }
                 @if (s.stale || s.waiter_call?.newGuest) {
                   <!-- Cuenta colgada (2026-12-17): el mozo elige primero quién está sentado. -->
@@ -116,10 +237,33 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                     }
                   </div>
                 }
-                @if (canOrder()) {
-                  <button class="primary block new-order" (click)="compose(s, null)">+ Nuevo pedido para esta mesa</button>
-                }
-                <button class="block" (click)="showQr(s)">📱 Mostrar QR de la mesa</button>
+                <div class="row main-actions">
+                  @if (canOrder()) {
+                    <button class="primary" (click)="compose(s, null)">+ Nuevo pedido</button>
+                  }
+                  @if (canCharge() && owe(s) > 0) {
+                    <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Cobrar en Caja</a>
+                  }
+                  @if (s.status === 'PAID') {
+                    <button class="primary" (click)="close(s)">✅ Liberar mesa</button>
+                  }
+                </div>
+                <details class="fold" [open]="openWho(s)">
+                  <summary>📋 Qué pidió cada uno</summary>
+                  <app-session-order-detail [sessionId]="s.id" [allowCompose]="canOrder()" (continueDraft)="compose(s, $event)" (changed)="loadSessions()" />
+                </details>
+                <details class="fold">
+                  <summary>⋯ Más opciones (QR, cambiar de mesa, cerrar)</summary>
+                  <div class="row">
+                    <button (click)="showQr(s)">📱 Mostrar QR de la mesa</button>
+                    @if (canCharge() && owe(s) <= 0) {
+                      <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Ver pagos en Caja</a>
+                    }
+                    @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
+                    @if (s.status !== 'PAID') { <button (click)="close(s)">Cerrar mesa</button> }
+                    @if (canForceClose()) { <button class="danger" (click)="forceClose(s)">Cierre forzado</button> }
+                  </div>
+                </details>
                 @if (qr(); as q) {
                   @if (q.sessionId === s.id) {
                     <div class="qr-show">
@@ -131,19 +275,6 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                     </div>
                   }
                 }
-                <app-session-order-detail [sessionId]="s.id" [allowCompose]="canOrder()" (continueDraft)="compose(s, $event)" (changed)="loadSessions()" />
-                <div class="row">
-                  @if (canCharge()) {
-                    <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Cobrar en Caja</a>
-                  }
-                  @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
-                  @if (s.status === 'PAID') {
-                    <button class="primary" (click)="close(s)">✅ Liberar mesa</button>
-                  } @else {
-                    <button (click)="close(s)">Cerrar mesa</button>
-                  }
-                  @if (canForceClose()) { <button class="danger" (click)="forceClose(s)">Cierre forzado</button> }
-                </div>
                 @if (moving() === s.id) {
                   <div class="picker move">
                     <p class="small">¿A qué mesa se pasan? Se lleva <strong>todo</strong>: lo que pidieron, lo que pagaron y las personas. Los celulares siguen andando y la Mesa {{ s.table_code }} queda libre.</p>
@@ -155,11 +286,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                   </div>
                 }
               </div>
-            }
-          </li>
-        } @empty { <li class="muted">Ninguna mesa abierta.</li> }
-      </ul>
-    </div>
+    </ng-template>
 
     @if (composing(); as c) {
       <app-table-order-composer [sessionId]="c.sessionId" [branchId]="branchId()!" [tableCode]="c.tableCode" [draftId]="c.draftId"
@@ -190,6 +317,41 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .stale-choice button { min-height: 48px; font-size: 1rem; font-weight: 600; }
     .stale-next { color: var(--text); margin: 6px 0 0; padding-left: 18px; }
     p.stale-next { padding-left: 0; }
+    .views { display: inline-flex; gap: 0; margin: 4px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); overflow: hidden; }
+    .views button { border: 0; border-radius: 0; min-height: 44px; padding: 0 16px; font-size: 1rem; }
+    .views button.on { background: var(--primary); color: var(--primary-contrast); font-weight: 700; }
+    .zone { margin: 12px 0 6px; font-size: .95rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+    .tcard { border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--surface-2); }
+    .tcard.sel { outline: 3px solid var(--primary); outline-offset: 1px; }
+    .tmain { width: 100%; min-height: 96px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 10px; background: none; border: 0; text-align: left; }
+    .tcode { font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
+    .tstate { font-size: 1rem; font-weight: 700; }
+    .tsub { font-size: .92rem; color: var(--muted); }
+    .tconfirm { cursor: default; }
+    .tbtns { display: flex; gap: 6px; width: 100%; }
+    .tbtns button { flex: 1; min-height: 40px; padding: 0 6px; }
+    .st-call { border-color: #f08a24; background: rgba(240,138,36,.18); }
+    .st-call .tstate { color: #f5a04a; }
+    .st-stale { border-color: var(--danger); background: var(--danger-soft); }
+    .st-stale .tstate { color: var(--danger); }
+    .st-bill { border-color: #a678e0; background: rgba(166,120,224,.16); }
+    .st-bill .tstate { color: #b993ea; }
+    .st-ready { border-color: var(--success); background: rgba(80,180,110,.18); }
+    .st-ready .tstate { color: var(--success); }
+    .st-paid { border-color: rgba(80,180,110,.45); }
+    .st-busy { border-color: #c9a46a; }
+    .st-free { border-style: dashed; background: transparent; }
+    .st-free .tstate { color: var(--muted); font-weight: 600; }
+    @media (prefers-reduced-motion: no-preference) { .st-call { animation: pc-pulse 1.6s ease-in-out infinite; } }
+    @keyframes pc-pulse { 50% { box-shadow: 0 0 0 4px rgba(240,138,36,.25); } }
+    .tpanel { margin-top: 14px; border: 2px solid var(--primary); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--surface); }
+    .tpanel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tpanel-head h3 { margin: 0; font-size: 1.1rem; }
+    .tpanel-head button { min-width: 44px; }
+    .legend { margin-top: 14px; font-size: .95rem; }
+    .legend summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+    .lg { display: inline-block; padding: 0 6px; border-radius: 6px; border: 2px solid var(--border); }
     .sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .srow {
       width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -201,6 +363,18 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .srow .badge { white-space: normal; text-align: left; }
     .chev { color: var(--muted); font-size: .75rem; }
     .detail { padding: var(--space-3) 8px 4px; }
+    .sum { margin: 0 0 10px; }
+    .owe { font-size: 1.35rem; margin: 0 0 4px; }
+    .owe strong { font-size: 1.6rem; }
+    .owe.ok { color: var(--success); font-weight: 700; }
+    .owe.none { color: var(--muted); font-size: 1.05rem; }
+    .pend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 6px; font-size: 1.05rem; }
+    .pend .warn { color: var(--warning, #f5a04a); font-weight: 700; }
+    .draft-help { background: var(--warning-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); margin: 6px 0; }
+    .main-actions { margin: 0 0 10px; }
+    .fold { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 8px; }
+    .fold > summary { cursor: pointer; font-size: 1.05rem; font-weight: 600; padding: 6px 0; }
+    .tpend { font-size: .92rem; font-weight: 600; color: var(--warning, #f5a04a); }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--space-2); }
     .cash-link {
       display: inline-flex; align-items: center; gap: 4px; text-decoration: none;
@@ -247,6 +421,50 @@ export class StaffTables implements OnInit, OnDestroy {
   readonly busy = signal(false);
   readonly picking = signal(false);
   readonly freeTables = signal<Table[]>([]);
+  // Salón en tarjetas (2026-12-17): todas las mesas de la sucursal, también libres.
+  readonly allTables = signal<Table[]>([]);
+  readonly view = signal<'cards' | 'list'>(readView());
+  readonly confirmOpen = signal<number | null>(null);
+  setView(v: 'cards' | 'list') {
+    this.view.set(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* sin almacenamiento */ }
+    if (v === 'cards' && !this.tablesLoadedFor) this.loadAllTables();
+  }
+  private readonly cards = computed(() => {
+    // Ocupada o libre sale SÓLO de las cuentas abiertas (s.table_id), que se
+    // recargan con cada cambio; la lista de mesas puede estar un poco vieja
+    // (p. ej. recién cambiada de mesa) y no debe duplicar una tarjeta.
+    const byTable = new Map(this.sessions().filter((s) => s.table_id != null).map((s) => [s.table_id!, s]));
+    const out: TableCard[] = [];
+    const seen = new Set<number>();
+    for (const t of this.allTables()) {
+      const s = byTable.get(t.id) ?? null;
+      if (s) seen.add(s.id);
+      out.push(cardFor(t.code, t.zone, t, s));
+    }
+    // Mesas abiertas cuya mesa no vino en la lista (por las dudas): igual se ven.
+    for (const s of this.sessions()) if (!seen.has(s.id)) out.push(cardFor(s.table_code, null, null, s));
+    return out;
+  });
+  readonly urgent = computed(() => this.cards().filter((c) => c.rank <= 4).sort((a, b) => a.rank - b.rank || byCode(a.code, b.code)));
+  readonly zones = computed(() => {
+    const rest = this.cards().filter((c) => c.rank > 4);
+    const anyZone = rest.some((c) => c.zone);
+    const m = new Map<string, TableCard[]>();
+    for (const c of rest) {
+      const z = c.zone || (anyZone ? 'Sin zona' : 'Mesas');
+      if (!m.has(z)) m.set(z, []);
+      m.get(z)!.push(c);
+    }
+    return [...m.entries()].map(([name, cards]) => ({ name, cards: cards.sort((a, b) => byCode(a.code, b.code)) }));
+  });
+  readonly selectedCard = computed(() => this.selected());
+  pickCard(c: TableCard) {
+    if (!c.session) return;
+    this.confirmOpen.set(null);
+    this.select(c.session);
+    if (this.selected()) setTimeout(() => document.getElementById('mesa-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
   /** Mesa (sesión) que se está por cambiar de lugar: muestra las mesas libres. */
   readonly moving = signal<number | null>(null);
   readonly composing = signal<{ sessionId: number; tableCode: string; draftId: number | null } | null>(null);
@@ -278,7 +496,7 @@ export class StaffTables implements OnInit, OnDestroy {
   readonly staleNew = signal<number | null>(null);
   openFromCall(s: OpenSession) {
     this.selected.set(s);
-    setTimeout(() => document.getElementById('mesa-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    setTimeout(() => document.getElementById(this.view() === 'cards' ? 'mesa-panel' : 'mesa-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
   attendCall(s: OpenSession) {
     this.api.post(`/api/tables/sessions/${s.id}/waiter-call/clear`, {}).subscribe({
@@ -324,6 +542,8 @@ export class StaffTables implements OnInit, OnDestroy {
     rememberBranch(this.currentUser, id);
     this.branchId.set(id);
     this.selected.set(null);
+    this.allTables.set([]);
+    this.tablesLoadedFor = null;
     this.staleNew.set(null);
     this.loadSessions();
     this.api.get<{ data: Record<string, unknown> }>(`/api/platform/settings?branchId=${id}`).subscribe({
@@ -334,9 +554,12 @@ export class StaffTables implements OnInit, OnDestroy {
 
   loadSessions() {
     if (!this.branchId()) return;
+    const b = this.branchId();
     this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${this.branchId()}`).subscribe({
       next: (r) => {
+        if (this.branchId() !== b) return; // respuesta de la sucursal anterior
         this.sessions.set(r.data);
+        if (this.view() === 'cards' && !this.tablesLoadedFor) this.loadAllTables();
         // la mesa abierta en pantalla sigue abierta (si todavía existe)
         const sel = this.selected();
         if (sel) this.selected.set(r.data.find((x) => x.id === sel.id) ?? null);
@@ -350,6 +573,21 @@ export class StaffTables implements OnInit, OnDestroy {
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
   }
+
+  // La lista de mesas cambia poco: se pide al entrar, al cambiar de sucursal
+  // o de vista, y después de abrir/mover/cerrar (no con cada evento en vivo).
+  private tablesLoadedFor: number | null = null;
+  readonly tablesError = signal(false);
+  private loadAllTables() {
+    const b = this.branchId();
+    if (!b) return;
+    this.tablesLoadedFor = b;
+    this.api.get<{ data: Table[] }>(`/api/tables?branchId=${b}`).subscribe({
+      next: (r) => { if (this.branchId() === b) { this.allTables.set(r.data ?? []); this.tablesError.set(false); } },
+      error: () => { if (this.branchId() === b) { this.tablesLoadedFor = null; this.tablesError.set(true); } },
+    });
+  }
+  refreshTables() { this.tablesLoadedFor = null; if (this.view() === 'cards') this.loadAllTables(); }
 
   togglePicker() {
     if (this.picking()) { this.picking.set(false); return; }
@@ -368,6 +606,8 @@ export class StaffTables implements OnInit, OnDestroy {
       next: (s) => {
         this.busy.set(false);
         this.picking.set(false);
+        this.confirmOpen.set(null);
+        this.refreshTables();
         this.loadSessions();
         this.composing.set({ sessionId: s.id, tableCode: t.code, draftId: null });
       },
@@ -421,7 +661,30 @@ Se pasa todo: pedidos, pagos y personas. La Mesa ${s.table_code} queda libre.`))
     this.selected.set(this.selected()?.id === s.id ? null : s);
   }
 
+  /** Lo que falta cobrar, sólo para mostrar (el cobro real lo calcula Caja). */
+  owe(s: OpenSession): number { return Math.max(0, +(s.total_amount ?? 0) - +(s.paid_amount ?? 0)); }
+  /** «🍳 1 en cocina · ✏️ 1 sin mandar» para la tarjeta; null si no hay nada. */
+  /** «Qué pidió cada uno» se abre solo si hay algo sin mandar, y queda abierto
+   *  aunque al mandarlo la recarga ponga draft_count en 0 (no se cierra en la mano). */
+  private autoOpened = new Set<number>();
+  openWho(s: OpenSession): boolean {
+    if (s.draft_count) this.autoOpened.add(s.id);
+    return this.autoOpened.has(s.id);
+  }
+  pendLine(s: OpenSession): string | null {
+    const out: string[] = [];
+    if (s.kitchen_count) out.push(`🍳 ${s.kitchen_count} en cocina`);
+    if (s.draft_count) out.push(`✏️ ${s.draft_count} sin mandar`);
+    return out.length ? out.join(' · ') : null;
+  }
   close(s: OpenSession) {
+    // Liberar con algo pendiente (2026-12-17): la mesa queda libre igual, pero
+    // lo de cocina se sigue preparando y lo sin mandar se pierde. Se pregunta.
+    const warn: string[] = [];
+    if (s.kitchen_count) warn.push(`🍳 ${s.kitchen_count} ${+s.kitchen_count === 1 ? 'pedido sigue' : 'pedidos siguen'} en la cocina (se va a preparar igual)`);
+    if (s.ready_count) warn.push(`🍽️ ${s.ready_count} ${+s.ready_count === 1 ? 'plato listo' : 'platos listos'} sin entregar`);
+    if (s.draft_count) warn.push(`✏️ ${s.draft_count} ${+s.draft_count === 1 ? 'pedido sin mandar (se pierde)' : 'pedidos sin mandar (se pierden)'}`);
+    if (warn.length && !confirm(`Mesa ${s.table_code}: todavía hay\n\n• ${warn.join('\n• ')}\n\n¿Liberar la mesa igual?`)) return;
     this.api.post(`/api/tables/sessions/${s.id}/close`, {}).subscribe({
       next: () => { this.loadSessions(); this.selected.set(null); },
       error: (e) => {

@@ -176,7 +176,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 ### tables — `/api/tables` [tables:view/manage/open_session], `/api/public`, `/api/session`
 - **Staff:**
   - CRUD de mesas y `POST /:id/qr/rotate`;
-  - sesiones: GET `/sessions/open` (trae `idleMinutes` y `stale`), GET `/sessions/:id`, POST `/sessions` (abrir desde el salón);
+  - sesiones: GET `/sessions/open` (trae `idleMinutes`, `stale`, `ready_count`, y desde 2026-12-17 `kitchen_count` —pedidos mandados sin terminar— y `draft_count` —borradores con algo cargado, que no entran en el cobro—; lo usan Salón y Caja), GET `/sessions/:id`, POST `/sessions` (abrir desde el salón);
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
@@ -417,7 +417,7 @@ La inactividad es `GREATEST(last_activity_at, MAX(orders.updated_at))`, calculad
 
 | Ruta | Componente | Permiso |
 |---|---|---|
-| `mesas` | `staff/staff-tables.ts` (+ `shared/session-order-detail.ts`) | tables:view |
+| `mesas` | `staff/staff-tables.ts` (+ `shared/session-order-detail.ts`): «Salón», vista Tarjetas (todas las mesas, `GET /api/tables` + `sessions/open`, por urgencia y zona) o Lista; ver `docs/DISENO_MESAS.md` | tables:view |
 | `mostrador` | `staff/order-entry.ts` (+ `counter-charge.ts`: cobro efectivo/MP y lista "Por cobrar", con payments:charge) | orders:create |
 | `cocina` | `staff/staff-kds.ts` | kitchen:view |
 | `caja` | `admin/payments-page.ts` | payments:view (el mozo lo ve con `staff.mozo_can_charge`) |
