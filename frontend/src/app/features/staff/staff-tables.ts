@@ -18,12 +18,13 @@ interface OpenSession {
   id: number; public_id: string; table_code: string; status: string;
   order_mode: string; participant_count: number; opened_at: string;
   stale?: boolean; idleMinutes?: number; // "mesa colgada" (backend: tables.housekeeping.js)
-  waiter_call?: { at: string; by: string | null; newGuest?: boolean } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
+  waiter_call?: { at: string; by: string | null; newGuest?: boolean; full?: boolean } | null; // "🙋 Llamar al mozo" (backend: waiterCalls.js)
   bill_request?: { at: string; by: string | null; ackAt: string | null } | null; // «🧾 Pedir la cuenta» (backend: billRequests.js)
   ready_count?: number; // «🍽️ N listos» sin entregar
   kitchen_count?: number; // «🍳 N en cocina»: mandados, todavía no listos
   draft_count?: number; // «✏️ N sin mandar»: no entran en el cobro
   total_amount?: string; paid_amount?: string;
+  people_max?: number; // tope por QR: lo habilitado hoy o los «Lugares» de la mesa (5.31 #1)
   table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
 }
@@ -92,7 +93,11 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
       }
       @for (s of calling(); track s.id) {
         <div class="calling" role="alert">
-          @if (s.waiter_call?.newGuest) {
+          @if (s.waiter_call?.full) {
+            <span>🙋 <strong>Mesa {{ s.table_code }} completa ({{ s.participant_count }} de {{ s.people_max }}): alguien quiere sumarse</strong> · hace {{ callMinutes(s) }}</span>
+            @if (canMove()) { <button class="primary" (click)="addSeat(s)">+ Sumar 1 lugar</button> }
+            <button (click)="attendCall(s)">Ya voy</button>
+          } @else if (s.waiter_call?.newGuest) {
             <span>🙋 <strong>Mesa {{ s.table_code }}: alguien nuevo quiere entrar</strong> · la cuenta anterior sigue abierta · hace {{ callMinutes(s) }}</span>
             <button class="primary" (click)="openFromCall(s)">👉 Ver la mesa</button>
           } @else {
@@ -168,7 +173,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
             <span class="tcode">{{ c.code }}</span>
             <span class="tstate">{{ c.icon }} {{ c.label }}</span>
             @if (pendLine(c.session); as pl) { <span class="tpend">{{ pl }}</span> }
-            <span class="tsub">👥 {{ c.session.participant_count }}@if (c.session.waiter_name) { · {{ c.session.waiter_name }} }</span>
+            <span class="tsub">👥 {{ c.session.participant_count }}@if (c.session.people_max) { de {{ c.session.people_max }} }@if (c.session.waiter_name) { · {{ c.session.waiter_name }} }</span>
           </button>
         } @else if (confirmOpen() === c.table?.id) {
           <div class="tmain tconfirm">
@@ -205,6 +210,21 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                       @if (s.kitchen_count) { <span>🍳 {{ s.kitchen_count }} en cocina</span> }
                       @if (s.ready_count) { <span>🍽️ {{ s.ready_count }} {{ +s.ready_count === 1 ? 'listo para llevar' : 'listos para llevar' }}</span> }
                       @if (s.draft_count) { <span class="warn">✏️ {{ s.draft_count }} sin mandar</span> }
+                    </p>
+                  }
+                  <!-- Tope de personas por QR (5.31 #1). -->
+                  <p class="people">
+                    <span>👥 {{ s.participant_count }} de {{ s.people_max ?? '?' }} personas</span>
+                    @if (canMove()) {
+                      <button (click)="addSeat(s)">+ Sumar 1 lugar</button>
+                      <button class="link" (click)="peopleEdit.set(peopleEdit() === s.id ? null : s.id); peopleVal = s.people_max ?? s.participant_count">Personas para hoy…</button>
+                    }
+                  </p>
+                  @if (peopleEdit() === s.id) {
+                    <p class="people-edit">
+                      <label>Personas para hoy <input type="number" min="1" max="99" inputmode="numeric" [(ngModel)]="peopleVal" /></label>
+                      <button class="primary" (click)="savePeople(s, peopleVal)">Guardar</button>
+                      <span class="muted small">Vale hasta que se libere la mesa. Después vuelve a sus lugares de siempre.</span>
                     </p>
                   }
                   @if (s.draft_count) {
@@ -372,6 +392,9 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .pend .warn { color: var(--warning, #f5a04a); font-weight: 700; }
     .draft-help { background: var(--warning-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); margin: 6px 0; }
     .main-actions { margin: 0 0 10px; }
+    .people, .people-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: 1.05rem; }
+    .people button { min-height: 44px; }
+    .people-edit input { width: 80px; font-size: 1.1rem; min-height: 44px; }
     .fold { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 8px; }
     .fold > summary { cursor: pointer; font-size: 1.05rem; font-weight: 600; padding: 6px 0; }
     .tpend { font-size: .92rem; font-weight: 600; color: var(--warning, #f5a04a); }
@@ -497,6 +520,21 @@ export class StaffTables implements OnInit, OnDestroy {
   openFromCall(s: OpenSession) {
     this.selected.set(s);
     setTimeout(() => document.getElementById(this.view() === 'cards' ? 'mesa-panel' : 'mesa-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+  // «+ Sumar 1 lugar» / «Personas para hoy» (5.31 #1): sólo para esta cuenta.
+  readonly peopleEdit = signal<number | null>(null);
+  peopleVal = 0;
+  addSeat(s: OpenSession) { this.putPeople(s, { add: 1 }); }
+  savePeople(s: OpenSession, n: number) {
+    const v = Math.round(+n);
+    if (!(v >= 1 && v <= 99)) { this.fail(null, 'Poné un número de 1 a 99.'); return; }
+    this.putPeople(s, { maxPeople: v });
+  }
+  private putPeople(s: OpenSession, body: { add: 1 } | { maxPeople: number }) {
+    this.api.put(`/api/tables/sessions/${s.id}/people`, body).subscribe({
+      next: () => { this.peopleEdit.set(null); this.loadSessions(); },
+      error: (e) => this.fail(e, 'No se pudo cambiar la cantidad de personas.'),
+    });
   }
   attendCall(s: OpenSession) {
     this.api.post(`/api/tables/sessions/${s.id}/waiter-call/clear`, {}).subscribe({

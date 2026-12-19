@@ -180,6 +180,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
+  - PUT `/sessions/:id/people` `{maxPeople 1..99}` [tables:open_session] (2026-12-18): tope de personas por QR sólo para esa cuenta («+ Sumar 1 lugar», «Personas para hoy…»); no baja de los presentes (`PEOPLE_BELOW_PRESENT`), no cuenta como actividad, apaga el aviso de mesa llena. `GET /sessions/open` trae `people_max` (= `max_people` o `seats`).
   - Mozo de la mesa (`waiter_user_id`): lo pone abrir desde Salón o `PUT /sessions/:id/waiter`; desde 2026-12-07, si está vacío lo toma el primero del personal que carga un pedido de la mesa, toca "Ya voy" o la cambia de mesa. `GET /sessions/open` trae `waiter_name`.
   - POST `/sessions/:id/waiter-call/clear` [tables:view] (desde 2026-12-07): "Ya voy", apaga el llamado 🙋 de esa mesa. `GET /sessions/open` trae `waiter_call` (`{at, by}` o null) en cada mesa.
   - POST `/sessions/:id/claim` [tables:open_session] («Tomo yo»), GET `/staff` [tables:view] (personal de la empresa), PUT `/sessions/:id/waiter` (tables:assign_waiter, o tables:open_session si `tables.waiters_can_reassign`; valida que el mozo sea de la empresa) — desde 2026-12-11. «Para entregar»: GET `/api/kitchen/to-deliver?branchId=` (tickets READY de mesas y mostrador con mozo a cargo), pantalla `features/staff/to-deliver.ts` en `/staff/entregar`.
@@ -188,7 +189,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - POST `/sessions/:id/move` `{tableId}` [tables:open_session]: "Cambiar de mesa". La cuenta entera pasa a una mesa **libre de la misma sucursal** (`table_sessions.table_id`; pedidos, pagos y personas cuelgan de la sesión y no se tocan). La mesa vieja queda FREE y su QR abre una cuenta nueva. Ocupada → 409 `TABLE_OCCUPIED`; cerrada → 409 `SESSION_CLOSED`. Auditado (`move`), evento `TableSessionMoved`. Los pases de los comensales siguen sirviendo; `GET /api/session/` devuelve `table` (mesa actual) y las invitaciones entran por la mesa actual de la cuenta.
 - **Público:**
   - `GET /api/public/qr/:token/resolve`;
-  - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Sin `displayName` (o en blanco) anota "Persona N" (N libre en esa mesa; desde 2026-12-07). Responde `NAME_TAKEN` (salvo con `claim`) y `SESSION_STALE` si la mesa quedó colgada (además deja un `waiter_called` con `newGuest` al personal, máx. 1 cada 10 min por cuenta; mientras ese aviso exista, la entrada sigue frenada aunque la cuenta deje de estar colgada; se apaga con `reactivate` («Los mismos») o al cerrar la cuenta, no con «Ya voy»; el celular reintenta solo cada 10 s, hasta 15 min).
+  - `POST /api/public/table-sessions`: crea la sesión o se une a la existente y devuelve el JWT. Sin `displayName` (o en blanco) anota "Persona N" (N libre en esa mesa; desde 2026-12-07). Responde `NAME_TAKEN` (salvo con `claim`) `TABLE_FULL` si ya hay `people_max` personas activas (desde 2026-12-18; no frena al que vuelve con su llave ni a «soy yo»; deja `waiter_called` con `full: true` y `max`; el celular espera y reintenta como con la cuenta colgada) y `SESSION_STALE` si la mesa quedó colgada (además deja un `waiter_called` con `newGuest` al personal, máx. 1 cada 10 min por cuenta; mientras ese aviso exista, la entrada sigue frenada aunque la cuenta deje de estar colgada; se apaga con `reactivate` («Los mismos») o al cerrar la cuenta, no con «Ya voy»; el celular reintenta solo cada 10 s, hasta 15 min).
 - **Comensal:** GET `/api/session/`, POST y DELETE `/participants`, PUT `/order-mode`, POST `/invite` (link de invitación de la cuenta de hoy, vence a `tables.invite_minutes` o al cerrarse la mesa), GET `/stream` (SSE). Público: GET `/api/public/invite/:token/resolve`; `POST /api/public/table-sessions` acepta `qrToken` o `inviteToken`.
 - `tables.housekeeping.js`: reglas puras del cierre automático (§7.5).
 
@@ -281,6 +282,7 @@ MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Cada conexión fi
 | 0015 | products.track_stock / stock_qty / stock_min (stock simple por producto) |
 | 0016 | order_items.category_id: categoría del producto al agregar el ítem (Analítica por categoría no reclasifica al mover un producto; sin FK, `ALGORITHM=INSTANT`) |
 | 0017 | relleno de `order_items.category_id` con la categoría actual del producto (idempotente; se corre después de publicar el backend) |
+| 0018 | `table_sessions.max_people` (NULL = usa `tables.seats`): tope de personas por QR para esa cuenta (`ALGORITHM=INSTANT`, compatible con el código viejo; se corre antes de publicar el backend) |
 
 **Columnas con comportamiento especial:**
 - `table_sessions.active_table_id` es generada: vale el id de la mesa mientras la sesión está activa y NULL si no. Con un UNIQUE garantiza una sola sesión activa por mesa.
@@ -309,6 +311,7 @@ Pasos:
 1. El cliente escanea el QR: `/t/:token` → `resolve` → pone su nombre → `startSession`. Esto toma un lock de la fila de la mesa, crea la sesión o se une a la existente y emite el JWT.
 2. Un nombre repetido responde `NAME_TAKEN`, salvo que confirme "Sí, soy yo" (`claim`).
 3. Si la mesa quedó colgada, responde `SESSION_STALE`.
+4. Si la mesa está llena (tope = `max_people` o `seats`), responde `TABLE_FULL` y avisa al mozo; el mozo suma un lugar y el celular entra solo.
 
 Reglas:
 - Una mesa sólo se cierra si no falta cobrar (`paid >= total`, con la fila bloqueada; desde 2026-12-09 lo cobrado de más no traba y aparece en Conciliación); si falta, hay que cobrar o forzar el cierre.

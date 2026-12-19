@@ -102,7 +102,8 @@ async function listOpenSessions(tenantId, branchId) {
   return out.map((r) => ({
     ...r,
     // newGuest: es el aviso «alguien nuevo escaneó el QR de una mesa colgada».
-    waiter_call: (() => { const c = waiterCalls.get(tenantId, r.id); return c ? { ...waiterCalls.view(c), newGuest: isKnock(c) } : null; })(),
+    // full: «la mesa está llena y alguien quiere sumarse» (5.31 #1).
+    waiter_call: (() => { const c = waiterCalls.get(tenantId, r.id); return c ? { ...waiterCalls.view(c), newGuest: isKnock(c), full: isFullKnock(c) } : null; })(),
     // «🧾 Pedir la cuenta»: null si nadie la pidió (ver billRequests.js).
     // Mesa ya paga: el pedido de cuenta quedó resuelto, no se muestra.
     bill_request: r.status === 'PAID' ? null : billRequests.view(billRequests.get(tenantId, r.id)),
@@ -517,6 +518,18 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
       while (await repo.findActiveParticipantByName(tenantId, session.id, nameFor(k), conn)) k += 1;
       displayName = nameFor(k);
     }
+    // Tope de personas por QR (5.31 #1): el que llega con la mesa llena
+    // espera; al mozo le suena «alguien quiere sumarse». Quien vuelve con su
+    // llave o confirma «soy yo» no ocupa un lugar nuevo.
+    if (!reuse && !isNew) {
+      const cap = await repo.peopleCap(tenantId, session.id, conn);
+      if (cap && cap.present >= cap.max) {
+        await knockFull(tenantId, session, cap.max, conn);
+        throw new ConflictError('La mesa está completa. Ya le avisamos al mozo para que te sume.', {
+          code: 'TABLE_FULL', details: { present: cap.present, max: cap.max },
+        });
+      }
+    }
     const participant = reuse
       ? { id: existing.id, publicId: existing.public_id }
       : await repo.addParticipant(tenantId, session.id, {
@@ -599,7 +612,7 @@ async function getGuestSession(scope) {
     table: table ? { code: table.code, name: table.name } : null,
     // "🙋 Llamar al mozo": si hay un llamado pendiente de esta mesa (lo vea
     // quien lo haya hecho), para mostrar "Ya llamaste al mozo".
-    waiterCall: (() => { const c = waiterCalls.get(scope.tenantId, scope.sessionId); return isKnock(c) ? null : waiterCalls.view(c); })(),
+    waiterCall: (() => { const c = waiterCalls.get(scope.tenantId, scope.sessionId); return isKnock(c) || isFullKnock(c) ? null : waiterCalls.view(c); })(),
     // «🧾 Pedir la cuenta»: "Ya pediste la cuenta" / "Ya vienen con la cuenta".
     billRequest: s.status === 'PAID' ? null : billRequests.view(billRequests.get(scope.tenantId, scope.sessionId)),
     you: scope.participantId,
@@ -622,11 +635,24 @@ async function addGuestParticipant(scope, input) {
   if (await repo.findActiveParticipantByName(scope.tenantId, scope.sessionId, input.displayName)) {
     throw new ConflictError(`Ya hay alguien anotado como "${input.displayName}" en esta mesa. Probá con otro nombre.`, { code: 'NAME_TAKEN', details: { displayName: input.displayName } });
   }
-  const p = await repo.addParticipant(scope.tenantId, scope.sessionId, {
-    displayName: input.displayName.trim(),
-    nickname: null,
-    seatNo: input.seatNo ?? null,
+  // Tope de personas (5.31 #1), con la mesa bloqueada como al entrar por QR.
+  let full = null;
+  const p = await withTransaction(async (conn) => {
+    await repo.lockTableRow(scope.tenantId, s.table_id, conn);
+    const cap = await repo.peopleCap(scope.tenantId, scope.sessionId, conn);
+    if (cap && cap.present >= cap.max) { full = cap; return null; }
+    return repo.addParticipant(scope.tenantId, scope.sessionId, {
+      displayName: input.displayName.trim(),
+      nickname: null,
+      seatNo: input.seatNo ?? null,
+    }, conn);
   });
+  if (full) {
+    await knockFull(scope.tenantId, s, full.max);
+    throw new ConflictError('La mesa está completa. Pedile al mozo que sume un lugar.', {
+      code: 'TABLE_FULL', details: { present: full.present, max: full.max },
+    });
+  }
   await repo.touchSession(scope.tenantId, scope.sessionId);
   const participants = await repo.listParticipants(scope.tenantId, scope.sessionId);
   publish({
@@ -753,6 +779,7 @@ async function knockStale(tenantId, session, conn) {
     const now = knockNow();
     if (now - (staleKnocks.get(k) ?? 0) < KNOCK_MS) return;
     for (const [kk, t] of staleKnocks) if (now - t > KNOCK_MS) staleKnocks.delete(kk);
+    if (isFullKnock(waiterCalls.get(tenantId, session.id))) waiterCalls.clear(tenantId, session.id); // la cuenta colgada es lo que hay que resolver
     if (waiterCalls.get(tenantId, session.id)) { staleKnocks.set(k, now); return; } // ya hay un llamado sonando
     const table = await repo.findTable(tenantId, session.table_id, conn);
     waiterCalls.call(tenantId, session.id, STALE_BY);
@@ -763,6 +790,59 @@ async function knockStale(tenantId, session, conn) {
     logger.warn('stale_knock_failed', { tenantId, sessionId: session.id, err: e?.message });
   }
 }
+// Mesa llena (5.31 #1): aviso en Salón con «+ Sumar 1 lugar». Como el
+// celular vuelve a probar solo, suena una vez cada KNOCK_MS por cuenta; si
+// ya hay un llamado sonando no lo pisa (el mozo igual va a la mesa).
+const FULL_BY = 'Mesa completa: alguien quiere sumarse';
+const isFullKnock = (c) => !!c && c.by === FULL_BY;
+async function knockFull(tenantId, session, max, conn) {
+  try {
+    const k = `full:${tenantId}:${session.id}`;
+    const now = knockNow();
+    if (now - (staleKnocks.get(k) ?? 0) < KNOCK_MS) return;
+    if (waiterCalls.get(tenantId, session.id)) return; // ya suena algo: el mozo igual va a la mesa
+    const table = await repo.findTable(tenantId, session.table_id, conn);
+    waiterCalls.call(tenantId, session.id, FULL_BY);
+    staleKnocks.set(k, now);
+    publish({ tenantId, branchId: session.branch_id, topic: 'tables', event: 'waiter_called',
+      data: { sessionId: session.id, tableId: session.table_id, branchId: session.branch_id, tableCode: table?.code ?? null, by: FULL_BY, full: true, max } });
+  } catch (e) {
+    logger.warn('full_knock_failed', { tenantId, sessionId: session.id, err: e?.message });
+  }
+}
+
+// «👥 Personas para hoy» / «+ Sumar 1 lugar» (5.31 #1). Vale sólo para esta
+// cuenta; no baja de los que ya están. Apaga el aviso de mesa llena.
+async function setSessionPeople(tenantId, sessionId, input, req) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Mesa abierta no encontrada.');
+  // Con la mesa bloqueada, igual que al entrar por QR: nadie entra mientras se cambia.
+  const r = await withTransaction(async (conn) => {
+    await repo.lockTableRow(tenantId, s.table_id, conn);
+    const cur = await repo.findSessionById(tenantId, sessionId, conn);
+    if (!cur || TERMINAL.has(cur.status)) throw new ConflictError('La mesa ya está cerrada.');
+    const cap = await repo.peopleCap(tenantId, sessionId, conn);
+    const maxPeople = input.add ? Math.min(99, Math.max(cap.max, cap.present) + input.add) : input.maxPeople;
+    if (maxPeople < cap.present) {
+      throw new ConflictError(`Ya hay ${cap.present} personas anotadas: no se puede poner menos.`, {
+        code: 'PEOPLE_BELOW_PRESENT', details: { present: cap.present },
+      });
+    }
+    await repo.setSessionMaxPeople(tenantId, sessionId, maxPeople, conn);
+    return { before: cap.max, maxPeople, present: cap.present };
+  });
+  await writeAudit({ req, tenantId, branchId: s.branch_id, entityType: 'table_session', entityId: sessionId, action: 'set_people',
+    before: { people_max: r.before }, after: { max_people: r.maxPeople } }).catch(() => {});
+  staleKnocks.delete(`full:${tenantId}:${sessionId}`);
+  if (isFullKnock(waiterCalls.get(tenantId, sessionId))) {
+    waiterCalls.clear(tenantId, sessionId);
+    publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId } });
+  }
+  publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'session_people',
+    data: { sessionId, maxPeople: r.maxPeople } });
+  return { sessionId, maxPeople: r.maxPeople, present: r.present };
+}
+
 function _resetKnocksForTests(clock) { staleKnocks.clear(); knockNow = clock || (() => Date.now()); }
 
 // "🙋 Llamar al mozo" (pedido del dueño 2026-12-07, personas mayores). El
@@ -777,7 +857,7 @@ async function callWaiter(scope) {
   }
   const p = await repo.findParticipant(scope.tenantId, scope.sessionId, scope.participantId);
   const by = p ? (p.nickname || p.display_name) : null;
-  if (isKnock(waiterCalls.get(scope.tenantId, s.id))) waiterCalls.clear(scope.tenantId, s.id); // su llamado reemplaza el aviso del QR
+  { const cur = waiterCalls.get(scope.tenantId, s.id); if (isKnock(cur) || isFullKnock(cur)) waiterCalls.clear(scope.tenantId, s.id); } // su llamado reemplaza el aviso del QR
   const { call, isNew } = waiterCalls.call(scope.tenantId, s.id, by);
   if (isNew) {
     const table = await repo.findTable(scope.tenantId, s.table_id);
@@ -801,6 +881,7 @@ async function clearWaiterCall(tenantId, sessionId, req) {
   // («Los mismos» = reactivar) o cerrar la cuenta vieja.
   if (isKnock(waiterCalls.get(tenantId, s.id))) return { waiterCall: waiterCalls.view(waiterCalls.get(tenantId, s.id)) };
   if (!TERMINAL.has(s.status)) await repo.claimWaiterIfEmpty(tenantId, s.id, actorOf(req));
+  staleKnocks.delete(`full:${tenantId}:${s.id}`); // si sigue llena, el próximo intento vuelve a avisar
   if (waiterCalls.clear(tenantId, s.id)) {
     publish({ tenantId, branchId: s.branch_id, topic: 'tables', event: 'waiter_call_cleared', data: { sessionId: s.id } });
     publish({ tenantId, branchId: s.branch_id, topic: 'session', event: 'waiter_call', data: { sessionId: s.public_id, pending: false } });
@@ -894,7 +975,7 @@ module.exports = {
   callWaiter, clearWaiterCall, _resetKnocksForTests,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
-  staffSessionView, assignWaiter, closeSession, forceCloseSession, moveSession,
+  staffSessionView, assignWaiter, setSessionPeople, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

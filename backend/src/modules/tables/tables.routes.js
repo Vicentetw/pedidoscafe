@@ -79,6 +79,11 @@ router.put('/sessions/:id/waiter', canAssignWaiter, asyncHandler(async (req, res
   const { waiterUserId } = s.assignWaiter.parse(req.body);
   res.json(await svc.assignWaiter(req.tenantId, +req.params.id, waiterUserId, req));
 }));
+// «👥 Personas para hoy» / «+ Sumar 1 lugar» (5.31 #1): lo hace el mozo.
+router.put('/sessions/:id/people', openSess, asyncHandler(async (req, res) => {
+  const input = s.setSessionPeople.parse(req.body);
+  res.json(await svc.setSessionPeople(req.tenantId, +req.params.id, input, req));
+}));
 router.post('/sessions/:id/close', openSess, asyncHandler(async (req, res) =>
   res.json(await svc.closeSession(req.tenantId, +req.params.id, req))));
 // "Cambiar de mesa" (les da el sol, hace frío afuera): pasa la cuenta entera a una mesa libre.

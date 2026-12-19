@@ -53,7 +53,7 @@ after(async () => {
 });
 
 async function freshTable(code) {
-  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, code]);
+  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, code]);
   return { id: t.insertId, qr: await tablesRepo.createQrToken(T, ctx.branchId, t.insertId) };
 }
 

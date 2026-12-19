@@ -279,6 +279,8 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
             t.code AS table_code,
             COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS waiter_name,
             (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS participant_count,
+            -- «👥 3 de 4»: tope por QR (lo habilitado hoy o los lugares de la mesa)
+            COALESCE(s.max_people, t.seats) AS people_max, s.max_people, t.seats,
             -- «🍽️ N listos»: tickets listos y sin entregar de esta mesa
             (SELECT COUNT(*) FROM kitchen_tickets kt JOIN orders ko ON ko.id = kt.order_id
               WHERE ko.tenant_id = s.tenant_id AND ko.session_id = s.id AND kt.status = 'READY'
@@ -299,6 +301,28 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
     { tenantId, branchId }
   );
   return rows;
+}
+
+// -------------------------------------------------- tope de personas (5.31 #1)
+// Cuántos hay anotados (sin contar a los que se fueron) y el tope por QR:
+// lo que el mozo habilitó para esta cuenta o, si no tocó nada, los «Lugares».
+async function peopleCap(tenantId, sessionId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT COALESCE(s.max_people, t.seats) AS max,
+            (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS present
+       FROM table_sessions s JOIN tables t ON t.id = s.table_id
+      WHERE s.tenant_id = :tenantId AND s.id = :sessionId`,
+    { tenantId, sessionId }
+  );
+  return row ? { max: Number(row.max), present: Number(row.present) } : null;
+}
+// No cuenta como actividad (igual que anotar el mozo).
+async function setSessionMaxPeople(tenantId, sessionId, maxPeople, conn = pool) {
+  await conn.query(
+    `UPDATE table_sessions SET max_people = :maxPeople, last_activity_at = last_activity_at
+      WHERE tenant_id = :tenantId AND id = :sessionId`,
+    { tenantId, sessionId, maxPeople }
+  );
 }
 
 // -------------------------------------------------- session_participants
@@ -409,6 +433,7 @@ async function findGuestAccess(tenantId, sessionId, participantId, conn = pool) 
 }
 
 module.exports = {
+  peopleCap, setSessionMaxPeople,
   newToken, lockTableRow,
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,

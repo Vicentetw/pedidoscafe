@@ -37,8 +37,8 @@ before(async () => {
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Sesión guest', 'sesion-guest-test']);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [T, 'centro', 'Centro']);
   ctx.branchId = b.insertId;
-  const [t1] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'A1']);
-  const [t2] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'A2']);
+  const [t1] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, 'A1']);
+  const [t2] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, 'A2']);
 
   const tok1 = await repo.createQrToken(T, ctx.branchId, t1.insertId);
   const tok2 = await repo.createQrToken(T, ctx.branchId, t2.insertId);
@@ -198,7 +198,7 @@ test('un JWT con secreto inventado -> 401', async () => {
 // status). Ahora corta con un código claro que el frontend usa para
 // limpiar el token guardado.
 test('GET /api/session después de un force-close -> 409 SESSION_CLOSED', async () => {
-  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'FC1']);
+  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, 'FC1']);
   const tok = await repo.createQrToken(T, ctx.branchId, t.insertId);
   const started = await (await fetch(`${srv.baseUrl}/api/public/table-sessions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qrToken: tok, displayName: 'Fer' }),

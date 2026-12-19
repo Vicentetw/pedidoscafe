@@ -50,7 +50,9 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
           <tbody>
             @for (t of tables(); track t.id) {
               <tr>
-                <td>{{ t.code }}</td><td>{{ t.name || '—' }}</td><td>{{ t.seats }}</td>
+                <td>{{ t.code }}</td><td>{{ t.name || '—' }}</td>
+                <!-- «Lugares» = tope de personas por QR (5.31 #1). El mozo lo sube sólo por hoy desde Salón. -->
+                <td>@if (canManage()) { <input class="seats" type="number" min="1" max="50" inputmode="numeric" [value]="t.seats" (change)="setSeats(t, $any($event.target).value)" [attr.aria-label]="'Lugares de la mesa ' + t.code" /> } @else { {{ t.seats }} }</td>
                 <td><span class="badge" [class]="badgeClass(t.status)">{{ statusLabel(t.status) }}</span></td>
                 <td>
                   @if (t.qr_token) {
@@ -131,6 +133,7 @@ const STATUS_LABEL: Record<string, string> = { FREE: 'Libre', OCCUPIED: 'Ocupada
     }
   `,
   styles: [`
+    .seats { width: 72px; min-height: 40px; font-size: 1.05rem; }
     .stale-help { background: var(--danger-soft); color: var(--danger); padding: 8px 10px; border-radius: var(--radius-2, 8px); font-size: .9rem; margin: 0 0 8px; }
     .card { margin-bottom: var(--space-4); }
     .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
@@ -239,6 +242,13 @@ export class TablesPage implements OnInit, OnDestroy {
       next: () => { this.nc = this.nn = ''; this.ns = null; this.loadTables(); },
       error: (e) => this.fail(e, 'No se pudo crear la mesa.'),
     });
+  }
+  setSeats(t: Table, v: string) {
+    const n = Math.round(+v);
+    if (!(n >= 1 && n <= 50)) { this.error.set('Los lugares van de 1 a 50.'); this.loadTables(); return; }
+    if (n === t.seats) return;
+    this.error.set('');
+    this.api.patch(`/api/tables/${t.id}`, { seats: n }).subscribe({ next: () => this.loadTables(), error: (e) => { this.fail(e, 'No se pudieron cambiar los lugares.'); this.loadTables(); } });
   }
   rotate(t: Table) {
     this.api.post(`/api/tables/${t.id}/qr/rotate`, {}).subscribe({ next: () => { this.loadTables(); if (this.openQr() === t.id) this.toggleQr(t); }, error: (e) => this.fail(e, 'No se pudo rotar el QR.') });

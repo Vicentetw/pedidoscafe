@@ -103,7 +103,16 @@ interface NavItem {
       <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
       <div class="modal-scrim" (click)="dismissCall(c.sessionId)">
         <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
-          @if (c.newGuest) {
+          @if (c.full) {
+            <!-- Mesa llena (5.31 #1): con un toque entra el que espera. -->
+            <p class="modal-icon">🙋</p>
+            <h3>Mesa {{ c.tableCode }} completa: alguien quiere sumarse</h3>
+            <p>Escaneó el QR pero la mesa ya tiene {{ c.max ?? 'todos los' }} lugares ocupados. Si es del grupo, sumale un lugar y entra solo.</p>
+            <div class="modal-actions">
+              @if (currentUser.hasPermission('tables:open_session')) { <button class="primary" (click)="addSeatFromCall(c.sessionId)">+ Sumar 1 lugar</button> }
+              <button (click)="attendCall(c.sessionId)">Ya voy</button>
+            </div>
+          } @else if (c.newGuest) {
             <!-- Mesa colgada y alguien nuevo escaneó el QR (2026-12-17): el mozo
                  tiene que ver quién está sentado y elegir; «Ya voy» no alcanza. -->
             <p class="modal-icon">🙋</p>
@@ -356,7 +365,7 @@ export class Shell implements OnDestroy {
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
-  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; branchId?: number | null }[]>([]);
+  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
   // «No lo conozco» (2026-12-11).
   readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
   dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
@@ -442,8 +451,8 @@ export class Shell implements OnDestroy {
       if (e.event === 'waiter_called' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
-        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null, newGuest: !!d.newGuest, branchId: d.branchId ?? null }]);
-        this.alerts.ring(d.newGuest ? `Mesa ${code}: alguien quiere entrar` : `Mesa ${code} te llama`);
+        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null, newGuest: !!d.newGuest, full: !!d.full, max: d.max ?? null, branchId: d.branchId ?? null }]);
+        this.alerts.ring(d.full ? `Mesa ${code} completa: alguien quiere sumarse` : d.newGuest ? `Mesa ${code}: alguien quiere entrar` : `Mesa ${code} te llama`);
       } else if (e.event === 'unknown_guest' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -542,6 +551,10 @@ export class Shell implements OnDestroy {
     this.router.navigate(['/staff/mesas'], { queryParams: { sesion: sessionId, sucursal: branchId ?? null } });
   }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
+  addSeatFromCall(sessionId: number) {
+    this.dismissCall(sessionId);
+    this.api.put(`/api/tables/sessions/${sessionId}/people`, { add: 1 }).subscribe({ error: () => alert('No se pudo sumar el lugar. Probá desde Salón.') });
+  }
   attendCall(sessionId: number) {
     this.dismissCall(sessionId);
     this.api.post(`/api/tables/sessions/${sessionId}/waiter-call/clear`, {}).subscribe({ error: () => { /* queda marcada en Mesas */ } });

@@ -27,7 +27,7 @@ before(async () => {
   await db.query('INSERT INTO product_variants (tenant_id, product_id, code, name, price_delta) VALUES (?, ?, ?, ?, ?)', [T, p.insertId, 'grande', 'Grande', '800.00']);
   await db.query('INSERT INTO products (tenant_id, category_id, code, name, base_price) VALUES (?, ?, ?, ?, ?)', [T, c.insertId, 'medialuna', 'Medialuna', '1200.00']);
 
-  const [tb] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, 'M1']);
+  const [tb] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, 'M1']);
   ctx.qr = await tablesRepo.createQrToken(T, ctx.branchId, tb.insertId);
 });
 

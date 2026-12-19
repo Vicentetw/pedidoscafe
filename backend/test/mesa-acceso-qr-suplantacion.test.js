@@ -55,7 +55,7 @@ const api = (token, method, path, body) => fetch(`${srv.baseUrl}${path}`, {
 });
 async function newTable() {
   tableN += 1;
-  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, `Q${tableN}`]);
+  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, `Q${tableN}`]);
   return tablesRepo.createQrToken(T, ctx.branchId, t.insertId);
 }
 // Entrar a la mesa con el QR, como hace el celular (sin login).

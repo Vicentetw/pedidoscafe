@@ -36,7 +36,12 @@ function applyBigText(on: boolean) { document.documentElement.classList.toggle('
             <div class="closed-screen" role="status">
               <div class="closed-icon" aria-hidden="true">🙋</div>
               <h1>Ya le avisamos al mozo</h1>
-              <p class="closed-text">Esta mesa todavía tiene abierta la cuenta anterior. El mozo la revisa y enseguida podés pedir.</p>
+              @if (waitFull()) {
+                <!-- Mesa llena (5.31 #1): el mozo suma un lugar y el celular entra solo. -->
+                <p class="closed-text">La mesa está completa. El mozo te suma un lugar y enseguida podés pedir.</p>
+              } @else {
+                <p class="closed-text">Esta mesa todavía tiene abierta la cuenta anterior. El mozo la revisa y enseguida podés pedir.</p>
+              }
               @if (staleGaveUp()) {
                 <p class="muted small">Cuando el mozo te diga, tocá <strong>Probar de nuevo</strong>.</p>
               } @else {
@@ -575,6 +580,8 @@ export class TableSession implements OnInit, OnDestroy {
     this.staleSince = 0;
     this.staleGaveUp.set(false);
   }
+  // Mesa llena (5.31 #1): misma espera que la cuenta colgada, otro texto.
+  readonly waitFull = signal(false);
   retryStale() { this.staleSince = Date.now(); this.staleGaveUp.set(false); this.join(); }
 
   async join(claim = false) {
@@ -594,16 +601,18 @@ export class TableSession implements OnInit, OnDestroy {
       // Esperando al mozo: un corte de red o un error del servidor no saca
       // de la espera (se vuelve a probar); sólo una respuesta clara sí.
       const st = e?.status ?? 0;
-      if (this.stale() && e?.error?.code !== 'SESSION_STALE' && (st === 0 || st === 429 || st >= 500)) {
+      const waitCode = ['SESSION_STALE', 'TABLE_FULL'].includes(e?.error?.code);
+      if (this.stale() && !waitCode && (st === 0 || st === 429 || st >= 500)) {
         this.armStaleRetry();
         return;
       }
-      if (e?.error?.code !== 'SESSION_STALE' && this.stale()) {
+      if (!waitCode && this.stale()) {
         this.stopStaleRetry(); this.stale.set(false); this.error.set('');
       }
       if (e?.error?.code === 'NAME_TAKEN') {
         this.nameTaken.set(true);
-      } else if (e?.error?.code === 'SESSION_STALE') {
+      } else if (waitCode) {
+        this.waitFull.set(e.error.code === 'TABLE_FULL');
         this.stale.set(true);
         this.error.set(e.error.error);
         this.armStaleRetry();

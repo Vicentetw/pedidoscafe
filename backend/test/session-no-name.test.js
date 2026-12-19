@@ -31,7 +31,7 @@ after(async () => {
 
 async function newQr() {
   n += 1;
-  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code) VALUES (?, ?, ?)', [T, ctx.branchId, `N${n}`]);
+  const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)' /* 8 lugares: el tope por QR (5.31 #1) no es lo que se prueba acá */, [T, ctx.branchId, `N${n}`]);
   return tablesRepo.createQrToken(T, ctx.branchId, t.insertId);
 }
 const join = (body) => fetch(`${srv.baseUrl}/api/public/table-sessions`, {

@@ -77,11 +77,19 @@ const addParticipant = z.object({
   seatNo: z.coerce.number().int().min(1).max(50).optional(),
 });
 
+// «👥 Personas para hoy» (5.31 #1): tope por QR sólo para esta cuenta.
+// { maxPeople: 15 } fija el número; { add: 1 } suma un lugar sobre el tope
+// actual («+ Sumar 1 lugar»: un aviso viejo no baja lo que subió otro mozo).
+const setSessionPeople = z.object({
+  maxPeople: z.coerce.number().int().min(1).max(99).optional(),
+  add: z.literal(1).optional(),
+}).refine((v) => (v.maxPeople != null) !== (v.add != null), { message: 'Indicá la cantidad de personas.' });
+
 const setOrderMode = z.object({
   orderMode: z.enum(['INDIVIDUAL', 'GROUP']),
 });
 
 module.exports = {
   createTable, updateTable, openSession, assignWaiter, closeSession, moveSession,
-  startSessionPublic, addParticipant, setOrderMode, renameSelf,
+  startSessionPublic, addParticipant, setOrderMode, renameSelf, setSessionPeople,
 };
