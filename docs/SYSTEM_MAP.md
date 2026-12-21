@@ -180,6 +180,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
+  - POST `/sessions/:id/qr-opening` `{decision: accept|reject}` [tables:open_session] (2026-12-21): primer pedido de una cuenta abierta por QR. accept: `confirmed_at/by` y manda los retenidos; reject: los cancela, cuenta ABANDONED, mesa libre. Con la mesa bloqueada; auditado. `GET /sessions/open` trae `held_count`.
   - PUT `/sessions/:id/people` `{maxPeople 1..99}` [tables:open_session] (2026-12-18): tope de personas por QR sólo para esa cuenta («+ Sumar 1 lugar», «Personas para hoy…»); no baja de los presentes (`PEOPLE_BELOW_PRESENT`), no cuenta como actividad, apaga el aviso de mesa llena. `GET /sessions/open` trae `people_max` (= `max_people` o `seats`).
   - Mozo de la mesa (`waiter_user_id`): lo pone abrir desde Salón o `PUT /sessions/:id/waiter`; desde 2026-12-07, si está vacío lo toma el primero del personal que carga un pedido de la mesa, toca "Ya voy" o la cambia de mesa. `GET /sessions/open` trae `waiter_name`.
   - POST `/sessions/:id/waiter-call/clear` [tables:view] (desde 2026-12-07): "Ya voy", apaga el llamado 🙋 de esa mesa. `GET /sessions/open` trae `waiter_call` (`{at, by}` o null) en cada mesa.
@@ -282,6 +283,7 @@ MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Cada conexión fi
 | 0015 | products.track_stock / stock_qty / stock_min (stock simple por producto) |
 | 0016 | order_items.category_id: categoría del producto al agregar el ítem (Analítica por categoría no reclasifica al mover un producto; sin FK, `ALGORITHM=INSTANT`) |
 | 0017 | relleno de `order_items.category_id` con la categoría actual del producto (idempotente; se corre después de publicar el backend) |
+| 0019 | `orders.held_at` (pedido mandado esperando que el mozo confirme la mesa: sigue DRAFT), `table_sessions.confirmed_at` / `confirmed_by` (`ALGORITHM=INSTANT`; correr antes de publicar el backend) |
 | 0018 | `table_sessions.max_people` (NULL = usa `tables.seats`): tope de personas por QR para esa cuenta (`ALGORITHM=INSTANT`, compatible con el código viejo; se corre antes de publicar el backend) |
 
 **Columnas con comportamiento especial:**
@@ -312,6 +314,7 @@ Pasos:
 2. Un nombre repetido responde `NAME_TAKEN`, salvo que confirme "Sí, soy yo" (`claim`).
 3. Si la mesa quedó colgada, responde `SESSION_STALE`.
 4. Si la mesa está llena (tope = `max_people` o `seats`), responde `TABLE_FULL` y avisa al mozo; el mozo suma un lugar y el celular entra solo.
+5. El primer pedido de una cuenta abierta por QR queda retenido (DRAFT + `orders.held_at`) hasta que el mozo confirma (`qr-opening`); setting `tables.confirm_first_qr_order` (por defecto sí). Si lo manda el personal, la cuenta queda confirmada.
 
 Reglas:
 - Una mesa sólo se cierra si no falta cobrar (`paid >= total`, con la fila bloqueada; desde 2026-12-09 lo cobrado de más no traba y aparece en Conciliación); si falta, hay que cobrar o forzar el cierre.

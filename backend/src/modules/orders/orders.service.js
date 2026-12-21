@@ -237,7 +237,12 @@ const STAFF_AMENDABLE_STATUSES = new Set(['CONFIRMED', 'QUEUED']);
 // "no hay stock" después de confirmar no tenía arreglo salvo cancelar
 // todo. Ahora, con el permiso orders:amend_paid, staff puede seguir
 // editando mientras nada se empezó a preparar todavía.
+const HELD_MSG = 'Ya lo mandaste: esperá que el mozo confirme la mesa. Si querés algo más, agregalo en un pedido nuevo.';
 function assertEditable(order, actor) {
+  // 5.31 #3: lo que el mozo va a confirmar no cambia por detrás.
+  if (actor.kind !== 'staff' && order.held_at && ['DRAFT', 'REJECTED_STOCK'].includes(order.status)) {
+    throw new ConflictError(HELD_MSG, { code: 'ORDER_HELD' });
+  }
   if (['DRAFT', 'REJECTED_STOCK'].includes(order.status)) return;
   if (STAFF_AMENDABLE_STATUSES.has(order.status)) {
     if (actor.kind === 'staff' && actor.canAmendPaid) return;
@@ -423,6 +428,33 @@ async function removeItem(tenantId, orderId, itemId, actor) {
 }
 
 // ============================================================ submit
+// 5.31 #3: la cuenta ya está confirmada; manda los pedidos retenidos por el
+// camino de siempre (atómico e idempotente). El que no puede salir (sin
+// stock, sin ítems) deja de estar retenido: el cliente lo ve y lo corrige.
+async function releaseHeldOrders(tenantId, sessionId, actor) {
+  const submitted = [];
+  const skipped = [];
+  for (const id of await repo.listHeldOrders(tenantId, sessionId)) {
+    try {
+      await submitOrder(tenantId, id, { kind: 'staff', actorId: actor?.actorId ?? null, req: actor?.req });
+      submitted.push(id);
+    } catch (err) {
+      await repo.clearHeld(tenantId, id);
+      skipped.push({ orderId: id, reason: err.message });
+    }
+  }
+  return { submitted, skipped };
+}
+
+// 5.31 #3: ¿hay que esperar al mozo? Sólo si el local no lo apagó y la
+// cuenta todavía no tiene nada mandado (las cuentas abiertas antes de este
+// cambio, o que ya consumieron, siguen directo).
+async function needsWaiterConfirm(tenantId, session, conn) {
+  const on = (await settingsRepo.get(tenantId, 'tables.confirm_first_qr_order', session.branch_id)) !== false;
+  if (!on) return false;
+  return !(await repo.hasConsumedOrders(tenantId, session.id, conn));
+}
+
 async function submitOrder(tenantId, orderId, actor) {
   // 5.13: la cuenta del pedido (session_id) se lee ANTES de la transacción:
   // un pedido nunca cambia de cuenta (cambiar de mesa mueve la cuenta entera).
@@ -431,9 +463,11 @@ async function submitOrder(tenantId, orderId, actor) {
   // sin llegar a cocina y fuera del total. Ahora la primera lectura común
   // (listItems) ocurre con mesa y pedido ya bloqueados.
   const current = await repo.findOrder(tenantId, orderId);
+  let confirmedNow = false; // 5.31 #3: este envío del personal confirmó la cuenta
   // Si MySQL corta por deadlock, se repite entera una vez (lo de después
   // del commit corre una sola vez).
   const result = await retryOnDeadlock(() => withTransaction(async (conn) => {
+    confirmedNow = false;
     // Sesión antes que pedido: el mismo orden de locks que chargeSession.
     const session = current?.session_id ? await tablesRepo.lockSession(tenantId, current.session_id, conn) : null;
     const order = await repo.lockOrder(tenantId, orderId, conn);
@@ -445,6 +479,23 @@ async function submitOrder(tenantId, orderId, actor) {
     assertSessionOpen(session);
     const items = await repo.listItems(tenantId, orderId, conn);
     if (!items.length) throw new ValidationError('El pedido no tiene ningún ítem.');
+
+    // 5.31 #3: el primer pedido de una cuenta abierta por QR espera que el
+    // mozo confirme que están sentados. Se decide con la mesa bloqueada (el
+    // mismo bloqueo que toma la confirmación): o queda retenido y la
+    // confirmación lo manda, o ve la cuenta ya confirmada y sigue directo.
+    if (session && session.opened_by_kind === 'guest' && !session.confirmed_at) {
+      if (actor.kind === 'staff') {
+        // El mozo manda el pedido desde la mesa: está ahí, eso confirma.
+        confirmedNow = await tablesRepo.confirmSession(tenantId, session.id, actor.actorId ?? null, conn);
+      } else if (await needsWaiterConfirm(tenantId, session, conn)) {
+        const first = !(await repo.listHeldOrders(tenantId, session.id, conn)).length;
+        if (await repo.markHeld(tenantId, orderId, conn)) {
+          await repo.recordEvent(tenantId, orderId, order.status, order.status, { actorKind: actor.kind, actorId: actor.actorId, reason: 'held_for_waiter' }, conn);
+        }
+        return { order, held: true, ring: first };
+      }
+    }
 
     const from = order.status;
     await repo.recordEvent(tenantId, orderId, from, 'SUBMITTED', { actorKind: actor.kind, actorId: actor.actorId }, conn);
@@ -514,6 +565,26 @@ async function submitOrder(tenantId, orderId, actor) {
     return { order: await repo.findOrder(tenantId, orderId, conn), ticketIds };
   }));
 
+  if (result.held) {
+    // 5.31 #3: suena en el salón («Mesa 5: primer pedido por QR») y la mesa
+    // se refresca para mostrar «Esperando al mozo».
+    const sess = await tablesRepo.findSessionById(tenantId, result.order.session_id);
+    if (result.ring && sess) {
+      const table = await tablesRepo.findTable(tenantId, sess.table_id);
+      publish({ tenantId, branchId: result.order.branch_id, topic: 'tables', event: 'qr_first_order',
+        data: { sessionId: sess.id, tableId: sess.table_id, tableCode: table?.code ?? null, branchId: sess.branch_id } });
+    }
+    if (sess) publish({ tenantId, branchId: result.order.branch_id, topic: 'session', event: 'order_held', data: { sessionId: sess.public_id } });
+    return { ...(await getOrder(tenantId, orderId)), held: true };
+  }
+  if (confirmedNow && current?.session_id) {
+    // El mozo cargó o mandó un pedido en una mesa abierta por QR: está en la
+    // mesa. Queda registrado y salen también los retenidos de los demás.
+    await writeAudit({ req: actor.req, tenantId, branchId: result.order.branch_id, entityType: 'table_session', entityId: current.session_id,
+      action: 'qr_opening_accept', after: { confirmed_by: actor.actorId ?? null, implicit: true, orderId } });
+    publish({ tenantId, branchId: result.order.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId: current.session_id, confirmed: true } });
+    await releaseHeldOrders(tenantId, current.session_id, actor);
+  }
   if (result.rejected) {
     // avisar a las pantallas que la disponibilidad cambió (caso obligatorio 8)
     publish({ tenantId, branchId: result.order.branch_id, topic: 'menu', event: 'availability_changed', data: { items: result.rejected } });
@@ -574,6 +645,9 @@ async function cancelOrderOnce(tenantId, orderId, { reason } = {}, actor) {
   assertNotPartlyServed(furthest);
   const effPreparing = order.status === 'PREPARING' || furthest >= TICKET_RANK.PREPARING;
 
+  if (actor.kind !== 'staff' && order.held_at && ['DRAFT', 'REJECTED_STOCK'].includes(order.status)) {
+    throw new ConflictError(HELD_MSG, { code: 'ORDER_HELD' });
+  }
   if (actor.kind === 'guest' && (!GUEST_CANCELLABLE.has(order.status) || effPreparing)) {
     throw new ForbiddenError('El pedido ya está en preparación. Pedile al personal que lo cancele.');
   }
@@ -683,7 +757,7 @@ async function listGuestOrders(scope) {
   const othersByParticipant = new Map();
   for (const o of all) {
     if (o.participant_id === participantId) {
-      mine.push({ ...o, items: await repo.listItems(tenantId, o.id) });
+      mine.push({ ...o, held: !!o.held_at && ['DRAFT', 'REJECTED_STOCK'].includes(o.status), items: await repo.listItems(tenantId, o.id) });
     } else if (o.status !== 'DRAFT' && o.status !== 'CANCELLED') {
       const k = o.participant_id;
       if (!othersByParticipant.has(k)) othersByParticipant.set(k, { orderCount: 0, total: 0 });
@@ -695,7 +769,9 @@ async function listGuestOrders(scope) {
   const drafts = await repo.draftOrdersInSession(tenantId, sessionId);
   // Sólo borradores CON ítems: uno vacío (agregó y quitó) no es "alguien
   // está pidiendo" y dejaba activo "Ya pedimos todo" sin nada que avisar.
-  const someoneElseOrdering = drafts.filter((d) => d.participant_id !== participantId && Number(d.item_count) > 0);
+  // Un pedido retenido esperando al mozo (5.31 #3) ya se mandó: no es «eligiendo».
+  const heldNow = new Set(all.filter((o) => o.held_at && o.status === 'DRAFT').map((o) => o.id));
+  const someoneElseOrdering = drafts.filter((d) => d.participant_id !== participantId && Number(d.item_count) > 0 && !heldNow.has(d.id));
 
   const [[session]] = await pool.query(
     `SELECT total_amount, currency, order_mode, status, branch_id FROM table_sessions WHERE tenant_id = :tenantId AND id = :sessionId`,
@@ -703,7 +779,7 @@ async function listGuestOrders(scope) {
   );
   // Quién ya pidió, quién está eligiendo y quién todavía nada (envío individual).
   const sent = new Set(all.filter((o) => !['DRAFT', 'CANCELLED', 'REJECTED_STOCK'].includes(o.status)).map((o) => o.participant_id));
-  const choosing = new Set(drafts.filter((d) => Number(d.item_count) > 0).map((d) => d.participant_id));
+  const choosing = new Set(drafts.filter((d) => Number(d.item_count) > 0 && !heldNow.has(d.id)).map((d) => d.participant_id));
   const people = (await tablesRepo.listParticipants(tenantId, sessionId)).filter((p) => !p.left_at);
   const tableStatus = people.map((p) => ({
     name: p.nickname || p.display_name,
@@ -735,15 +811,16 @@ async function submitAllDraftsInSession(tenantId, sessionId, actor, { participan
     .filter((d) => participantId == null || d.participant_id === participantId);
   const submitted = [];
   const skipped = [];
+  const held = []; // 5.31 #3: retenidos esperando al mozo (no fueron a cocina)
   for (const d of drafts) {
     try {
-      await submitOrder(tenantId, d.id, actor);
-      submitted.push(d.id);
+      const r = await submitOrder(tenantId, d.id, actor);
+      (r?.held ? held : submitted).push(d.id);
     } catch (err) {
       skipped.push({ orderId: d.id, participant: d.display_name, reason: err.message });
     }
   }
-  return { submitted, skipped };
+  return { submitted, skipped, held };
 }
 
 // Aviso a la mesa (topic 'session') de un cambio que hizo el personal en un
@@ -760,6 +837,7 @@ async function sessionPublicId(sessionId) {
 }
 
 module.exports = {
+  releaseHeldOrders,
   createOrder, getOrder, addItem, updateItem, removeItem, submitOrder, submitAllDraftsInSession, guestSendScope,
   cancelOrder, setPriority, verifyAge, completeOrder,
   listOrders, getOrderEvents, listGuestOrders,

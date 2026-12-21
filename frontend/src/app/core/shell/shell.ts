@@ -103,7 +103,19 @@ interface NavItem {
       <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
       <div class="modal-scrim" (click)="dismissCall(c.sessionId)">
         <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
-          @if (c.full) {
+          @if (c.firstOrder) {
+            <!-- Primer pedido por QR (5.31 #3): no va a cocina hasta que el mozo confirma. -->
+            <p class="modal-icon">🙋</p>
+            <h3>Mesa {{ c.tableCode }}: primer pedido por QR</h3>
+            <p>¿Hay clientes <strong>sentados en la mesa</strong>? Hasta que confirmes, el pedido no va a la cocina. Si no hay nadie, alguien pidió desde afuera.</p>
+            <div class="modal-actions">
+              @if (currentUser.hasPermission('tables:open_session')) {
+                <button class="primary" (click)="decideOpening(c.sessionId, c.tableCode, 'accept')">✅ Sí, están</button>
+                <button (click)="decideOpening(c.sessionId, c.tableCode, 'reject')">❌ No hay nadie</button>
+              }
+              <button (click)="goToNewGuestTable(c.sessionId, c.branchId)">👉 Ver la mesa</button>
+            </div>
+          } @else if (c.full) {
             <!-- Mesa llena (5.31 #1): con un toque entra el que espera. -->
             <p class="modal-icon">🙋</p>
             <h3>Mesa {{ c.tableCode }} completa: alguien quiere sumarse</h3>
@@ -365,7 +377,7 @@ export class Shell implements OnDestroy {
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
-  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
+  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; firstOrder?: boolean; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
   // «No lo conozco» (2026-12-11).
   readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
   dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
@@ -453,6 +465,15 @@ export class Shell implements OnDestroy {
         const code = d.tableCode ?? '?';
         this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null, newGuest: !!d.newGuest, full: !!d.full, max: d.max ?? null, branchId: d.branchId ?? null }]);
         this.alerts.ring(d.full ? `Mesa ${code} completa: alguien quiere sumarse` : d.newGuest ? `Mesa ${code}: alguien quiere entrar` : `Mesa ${code} te llama`);
+      } else if (e.event === 'qr_first_order' && this.currentUser.hasPermission('tables:view')) {
+        // 5.31 #3: primer pedido de una mesa abierta por QR, espera al mozo.
+        const d = e.data ?? {};
+        const code = d.tableCode ?? '?';
+        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: null, firstOrder: true, branchId: d.branchId ?? null }]);
+        this.alerts.ring(`Mesa ${code}: primer pedido, ¿están sentados?`);
+      } else if (e.event === 'session_updated' && e.data?.confirmed) {
+        // Otro mozo ya confirmó el primer pedido por QR: se cierra el aviso.
+        this.calls.update((l) => l.filter((x) => !(x.sessionId === e.data.sessionId && x.firstOrder)));
       } else if (e.event === 'unknown_guest' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -551,6 +572,11 @@ export class Shell implements OnDestroy {
     this.router.navigate(['/staff/mesas'], { queryParams: { sesion: sessionId, sucursal: branchId ?? null } });
   }
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
+  decideOpening(sessionId: number, code: string, decision: 'accept' | 'reject') {
+    if (decision === 'reject' && !confirm(`¿Seguro que no hay nadie en la mesa ${code}? Se cancela el pedido y se cierra la mesa.`)) return;
+    this.dismissCall(sessionId);
+    this.api.post(`/api/tables/sessions/${sessionId}/qr-opening`, { decision }).subscribe({ error: (e) => alert(e?.error?.error ?? 'No se pudo guardar. Probá desde Salón.') });
+  }
   addSeatFromCall(sessionId: number) {
     this.dismissCall(sessionId);
     this.api.put(`/api/tables/sessions/${sessionId}/people`, { add: 1 }).subscribe({ error: () => alert('No se pudo sumar el lugar. Probá desde Salón.') });

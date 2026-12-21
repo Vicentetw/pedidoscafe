@@ -79,6 +79,11 @@ router.put('/sessions/:id/waiter', canAssignWaiter, asyncHandler(async (req, res
   const { waiterUserId } = s.assignWaiter.parse(req.body);
   res.json(await svc.assignWaiter(req.tenantId, +req.params.id, waiterUserId, req));
 }));
+// «Primer pedido por QR» (5.31 #3): el mozo confirma («Sí, están») o rechaza.
+router.post('/sessions/:id/qr-opening', openSess, asyncHandler(async (req, res) => {
+  const input = s.qrOpening.parse(req.body);
+  res.json(await svc.decideQrOpening(req.tenantId, +req.params.id, input, req));
+}));
 // «👥 Personas para hoy» / «+ Sumar 1 lugar» (5.31 #1): lo hace el mozo.
 router.put('/sessions/:id/people', openSess, asyncHandler(async (req, res) => {
   const input = s.setSessionPeople.parse(req.body);

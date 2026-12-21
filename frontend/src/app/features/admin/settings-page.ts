@@ -118,6 +118,14 @@ interface Branch { id: number; name: string; }
             <label><input type="radio" name="closeWhenPaid" [value]="true" [(ngModel)]="closeWhenPaid" />
               <span><strong>Cerrarla al instante</strong>: la mesa queda libre apenas se paga (para locales donde se paga y se va). Para pedir algo más hay que volver a escanear el QR.</span></label>
           </fieldset>
+          <fieldset class="small paid-choice">
+            <!-- 5.31 #3: el QR no cambia; con una foto se podía pedir desde afuera. -->
+            <legend>Primer pedido de una mesa abierta con el <strong>QR</strong>:</legend>
+            <label><input type="radio" name="confirmFirst" [value]="true" [(ngModel)]="confirmFirst" />
+              <span><strong>Lo confirma el mozo</strong> (recomendado): suena «Mesa 5: primer pedido, ¿están sentados?». Con <strong>Sí, están</strong> va a la cocina; con <strong>No hay nadie</strong> se cancela y se cierra la mesa. Los pedidos siguientes van directo. Así nadie pide desde su casa con una foto del QR.</span></label>
+            <label><input type="radio" name="confirmFirst" [value]="false" [(ngModel)]="confirmFirst" />
+              <span><strong>Va directo a la cocina</strong>, sin confirmar.</span></label>
+          </fieldset>
           <label class="small">Si nadie la libera, una mesa paga se libera sola tras
             <input type="number" min="5" max="720" [(ngModel)]="paidClose" style="width:70px" /> min sin movimiento
             <span class="muted">(nunca mientras cocina tenga algo de esa mesa).</span>
@@ -213,7 +221,7 @@ export class SettingsPage implements OnInit {
   staleMinutes = 120;
   private readonly MOZO_KEY = 'staff.mozo_can_charge';
   // Mantenimiento de mesas (backend: tables.housekeeping.js). Mismos defaults que el backend.
-  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid', 'payments.mp_pending_expire_minutes'];
+  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid', 'tables.confirm_first_qr_order', 'payments.mp_pending_expire_minutes'];
   inviteMinutes = 60;
   guestIdleMinutes = 45;
   readonly hkEnabled = signal(true);
@@ -221,6 +229,7 @@ export class SettingsPage implements OnInit {
   paidClose = 30;
   mpExpire = 30; // pago de MP a medias → vence (2026-12-09)
   closeWhenPaid = false; // de fábrica: la mesa paga sigue abierta (2026-12-09)
+  confirmFirst = true; // de fábrica: el mozo confirma el primer pedido por QR (5.31 #3)
   staleHours = 3;
   dayCloseHour: number | null = 4;
   readonly hours = Array.from({ length: 24 }, (_, i) => i);
@@ -243,6 +252,7 @@ export class SettingsPage implements OnInit {
       ['tables.auto_release_minutes', Number(this.autoRelease)],
       ['tables.paid_autoclose_minutes', Number(this.paidClose)],
       ['tables.close_when_paid', this.closeWhenPaid === true],
+      ['tables.confirm_first_qr_order', this.confirmFirst !== false],
       ['payments.mp_pending_expire_minutes', Number(this.mpExpire)],
       ['tables.stale_hours', Number(this.staleHours)],
       ['tables.day_close_hour', this.dayCloseHour],
@@ -303,6 +313,7 @@ export class SettingsPage implements OnInit {
         this.autoRelease = typeof d['tables.auto_release_minutes'] === 'number' ? d['tables.auto_release_minutes'] as number : 60;
         this.paidClose = typeof d['tables.paid_autoclose_minutes'] === 'number' ? d['tables.paid_autoclose_minutes'] as number : 30;
         this.closeWhenPaid = d['tables.close_when_paid'] === true;
+        this.confirmFirst = d['tables.confirm_first_qr_order'] !== false;
         this.mpExpire = typeof d['payments.mp_pending_expire_minutes'] === 'number' ? d['payments.mp_pending_expire_minutes'] as number : 30;
         this.guestIdleMinutes = typeof d['tables.guest_idle_minutes'] === 'number' ? d['tables.guest_idle_minutes'] as number : 45;
         this.inviteMinutes = typeof d['tables.invite_minutes'] === 'number' ? d['tables.invite_minutes'] as number : 60;

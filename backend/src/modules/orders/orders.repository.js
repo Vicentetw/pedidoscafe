@@ -6,7 +6,7 @@ const pool = require('../../db');
 
 const ORDER_COLS = `id, public_id, tenant_id, branch_id, session_id, participant_id, customer_id, channel,
   status, payment_status, priority, subtotal, discount_total, tax_total, tip_total, total, currency,
-  note, created_by_kind, created_by, ordered_at, ready_at, delivered_at, completed_at, cancelled_at, cancel_reason, created_at`;
+  note, created_by_kind, created_by, ordered_at, ready_at, delivered_at, completed_at, cancelled_at, cancel_reason, created_at, held_at`;
 
 async function createOrder(tenantId, d, conn = pool) {
   const publicId = ulid();
@@ -205,6 +205,38 @@ async function listEvents(tenantId, orderId, conn = pool) {
   return rows;
 }
 
+// -------- primer pedido por QR esperando al mozo (5.31 #3)
+async function markHeld(tenantId, orderId, conn = pool) {
+  const [r] = await conn.query(
+    'UPDATE orders SET held_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenantId AND id = :orderId AND held_at IS NULL',
+    { tenantId, orderId }
+  );
+  return r.affectedRows > 0;
+}
+async function listHeldOrders(tenantId, sessionId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND status IN ('DRAFT','REJECTED_STOCK') AND held_at IS NOT NULL ORDER BY id`,
+    { tenantId, sessionId }
+  );
+  return rows.map((r) => r.id);
+}
+// Un retenido que no pudo salir al confirmar (sin stock, sin ítems) vuelve a
+// ser un borrador común: el cliente lo corrige y lo manda (ya va directo).
+async function clearHeld(tenantId, orderId, conn = pool) {
+  await conn.query('UPDATE orders SET held_at = NULL WHERE tenant_id = :tenantId AND id = :orderId', { tenantId, orderId });
+}
+// ¿La cuenta ya tiene algo mandado a la operación? (las cuentas abiertas antes
+// de este cambio no se retienen).
+async function hasConsumedOrders(tenantId, sessionId, conn = pool) {
+  const [[r]] = await conn.query(
+    `SELECT EXISTS (SELECT 1 FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND status NOT IN ('DRAFT','REJECTED_STOCK','CANCELLED')) AS x`,
+    { tenantId, sessionId }
+  );
+  return !!Number(r.x);
+}
+
 // -------- "otra persona pidiendo" (§9): borradores abiertos en una sesión
 async function draftOrdersInSession(tenantId, sessionId, conn = pool) {
   const [rows] = await conn.query(
@@ -256,5 +288,5 @@ module.exports = {
   updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, setOrderTotals, recomputeSessionTotal,
   addItem, findItem, listItems, updateItemQty, deleteItem,
   setItemStation, setItemKitchenStatus, setItemAgeCheck, countUnresolvedAgeChecks,
-  recordEvent, listEvents, draftOrdersInSession,
+  recordEvent, listEvents, draftOrdersInSession, markHeld, listHeldOrders, hasConsumedOrders, clearHeld,
 };

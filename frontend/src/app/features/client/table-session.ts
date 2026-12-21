@@ -704,7 +704,7 @@ export class TableSession implements OnInit, OnDestroy {
   private async loadClosedOrders() {
     try {
       const r = await this.svc.myOrders();
-      this.closedOrders.set((r.mine ?? []).filter((o: any) => !['DRAFT', 'CANCELLED'].includes(o.status)));
+      this.closedOrders.set((r.mine ?? []).filter((o: any) => !['DRAFT', 'CANCELLED', 'HELD'].includes(o.status)));
     } catch { /* sin pedidos para mostrar */ }
   }
 

@@ -26,6 +26,8 @@ let n = 0;
 before(async () => {
   await resetTenant(T);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Pagada y ocupada', 'pagada-ocupada-test']);
+  // La confirmación del mozo del primer pedido por QR (5.31 #3) se prueba en mesa-confirmar-primer-pedido.test.js.
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.confirm_first_qr_order', 'false')", [T]);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [T, 'centro', 'Centro']);
   ctx.branchId = b.insertId;
   const [b2] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [T, 'norte', 'Norte']);

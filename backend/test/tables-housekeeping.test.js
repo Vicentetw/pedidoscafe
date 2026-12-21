@@ -26,6 +26,8 @@ let n = 0;
 before(async () => {
   await resetTenant(T);
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [T, 'Mesas solas', 'mesas-solas-test']);
+  // La confirmación del mozo del primer pedido por QR (5.31 #3) se prueba en mesa-confirmar-primer-pedido.test.js.
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.confirm_first_qr_order', 'false')", [T]);
   // Estas pruebas cubren "cerrar al instante" (tables.close_when_paid = true; de fábrica, desde 2026-12-09, la mesa paga sigue abierta).
   await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.close_when_paid', 'true')", [T]);
   const [b] = await db.query('INSERT INTO branches (tenant_id, code, name, timezone) VALUES (?, ?, ?, ?)', [T, 'centro', 'Centro', TZ]);
@@ -39,6 +41,7 @@ beforeEach(async () => {
   // Sin cierre del día salvo en el test que lo prueba (si no, el test
   // dependería de la hora a la que se corre).
   await db.query('DELETE FROM settings WHERE tenant_id = ?', [T]);
+  await settingsRepo.set(T, 'tables.confirm_first_qr_order', false); // 5.31 #3: se prueba aparte
   await settingsRepo.set(T, 'tables.day_close_hour', null);
   tablesSvc._resetKnocksForTests();
   await settingsRepo.set(T, 'tables.close_when_paid', true); // ver before()

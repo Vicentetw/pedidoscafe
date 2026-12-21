@@ -20,6 +20,8 @@ const staff = { actorId: null, req: {} };
 
 async function seed(tid, label, price) {
   await db.query('INSERT INTO tenants (id, name, slug) VALUES (?, ?, ?)', [tid, `Pay ${label}`, `pay-${label.toLowerCase()}-iso`]);
+  // La confirmación del mozo del primer pedido por QR (5.31 #3) se prueba en mesa-confirmar-primer-pedido.test.js.
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.confirm_first_qr_order', 'false')", [tid]);
   const [br] = await db.query('INSERT INTO branches (tenant_id, code, name) VALUES (?, ?, ?)', [tid, 'centro', `C ${label}`]);
   await openCash(tid, br.insertId);
   const [m] = await db.query('INSERT INTO menus (tenant_id, branch_id, code, name) VALUES (?, NULL, ?, ?)', [tid, 'p', 'P']);

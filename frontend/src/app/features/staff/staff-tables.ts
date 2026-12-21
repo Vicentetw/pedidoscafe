@@ -24,6 +24,7 @@ interface OpenSession {
   kitchen_count?: number; // «🍳 N en cocina»: mandados, todavía no listos
   draft_count?: number; // «✏️ N sin mandar»: no entran en el cobro
   total_amount?: string; paid_amount?: string;
+  held_count?: number; // primer pedido por QR esperando que el mozo confirme (5.31 #3)
   people_max?: number; // tope por QR: lo habilitado hoy o los «Lugares» de la mesa (5.31 #1)
   table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
@@ -41,6 +42,7 @@ function cardFor(code: string, zone: string | null, t: Table | null, s: OpenSess
   const key = s ? `s${s.id}` : `t${t?.id}`;
   const base = { key, code, zone, table: t, session: s };
   if (!s) return { ...base, state: 'free', icon: '', label: 'libre', rank: 10 };
+  if (s.held_count) return { ...base, state: 'call', icon: '🙋', label: '¿Están sentados?', rank: 0 };
   if (s.waiter_call) return { ...base, state: 'call', icon: '🙋', label: s.waiter_call.newGuest ? 'Quiere entrar' : 'Te llama', rank: 1 };
   if (s.stale) return { ...base, state: 'stale', icon: '⚠', label: 'Colgada', rank: 2 };
   if (s.bill_request && !s.bill_request.ackAt) return { ...base, state: 'bill', icon: '🧾', label: 'Pide la cuenta', rank: 3 };
@@ -89,6 +91,16 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
               <button [disabled]="busy()" (click)="openTable(t)">{{ t.code }}</button>
             } @empty { <p class="muted small">No hay mesas libres.</p> }
           </div>
+        </div>
+      }
+      @for (s of confirming(); track s.id) {
+        <!-- Primer pedido por QR (5.31 #3): el pedido no va a cocina hasta que el mozo confirma. -->
+        <div class="calling" role="alert">
+          <span>🙋 <strong>Mesa {{ s.table_code }}: primer pedido por QR.</strong> ¿Hay clientes sentados en la mesa? Hasta que confirmes, no va a la cocina.</span>
+          @if (canMove()) {
+            <button class="primary" [disabled]="deciding() === s.id" (click)="decideOpening(s, 'accept')">✅ Sí, están</button>
+            <button [disabled]="deciding() === s.id" (click)="decideOpening(s, 'reject')">❌ No hay nadie</button>
+          }
         </div>
       }
       @for (s of calling(); track s.id) {
@@ -512,6 +524,22 @@ export class StaffTables implements OnInit, OnDestroy {
   }
   // "🙋 Llamar al mozo": las mesas que llaman van arriba de todo, con "Ya voy".
   calling() { return this.sessions().filter((s) => !!s.waiter_call); }
+  confirming() { return this.sessions().filter((s) => !!s.held_count); }
+  // «Primer pedido por QR» (5.31 #3): confirmar manda el pedido a la cocina;
+  // rechazar lo cancela y cierra la mesa (los celulares de esa mesa quedan afuera).
+  readonly deciding = signal<number | null>(null);
+  decideOpening(s: OpenSession, decision: 'accept' | 'reject') {
+    if (decision === 'reject' && !confirm(`¿Seguro que no hay nadie en la mesa ${s.table_code}? Se cancela el pedido y se cierra la mesa.`)) return;
+    this.deciding.set(s.id);
+    this.api.post<{ skipped?: { reason: string }[] }>(`/api/tables/sessions/${s.id}/qr-opening`, { decision }).subscribe({
+      next: (r) => {
+        this.deciding.set(null);
+        if (r?.skipped?.length) this.error.set(`Algo no salió: ${r.skipped.map((x) => x.reason).join(' · ')}`);
+        this.loadSessions();
+      },
+      error: (e) => { this.deciding.set(null); this.fail(e, 'No se pudo guardar. Probá de nuevo.'); this.loadSessions(); },
+    });
+  }
   callMinutes(s: OpenSession) {
     const m = Math.max(0, Math.floor((Date.now() - new Date(s.waiter_call!.at).getTime()) / 60000));
     return m < 1 ? 'un momento' : `${m} min`;
@@ -722,6 +750,7 @@ Se pasa todo: pedidos, pagos y personas. La Mesa ${s.table_code} queda libre.`))
     if (s.kitchen_count) warn.push(`🍳 ${s.kitchen_count} ${+s.kitchen_count === 1 ? 'pedido sigue' : 'pedidos siguen'} en la cocina (se va a preparar igual)`);
     if (s.ready_count) warn.push(`🍽️ ${s.ready_count} ${+s.ready_count === 1 ? 'plato listo' : 'platos listos'} sin entregar`);
     if (s.draft_count) warn.push(`✏️ ${s.draft_count} ${+s.draft_count === 1 ? 'pedido sin mandar (se pierde)' : 'pedidos sin mandar (se pierden)'}`);
+    if (s.held_count) warn.push(`🙋 ${s.held_count} ${+s.held_count === 1 ? 'primer pedido esperando que lo confirmes (se pierde)' : 'pedidos esperando que los confirmes (se pierden)'}`);
     if (warn.length && !confirm(`Mesa ${s.table_code}: todavía hay\n\n• ${warn.join('\n• ')}\n\n¿Liberar la mesa igual?`)) return;
     this.api.post(`/api/tables/sessions/${s.id}/close`, {}).subscribe({
       next: () => { this.loadSessions(); this.selected.set(null); },

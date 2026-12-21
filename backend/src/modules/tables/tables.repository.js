@@ -131,7 +131,7 @@ async function resolveActiveToken(token, conn = pool) {
 
 // ------------------------------------------------------- table_sessions
 const SESSION_COLS = `id, public_id, tenant_id, branch_id, table_id, status, order_mode,
-  total_amount, paid_amount, currency, waiter_user_id, opened_by_kind, opened_at, closed_at`;
+  total_amount, paid_amount, currency, waiter_user_id, opened_by_kind, opened_at, closed_at, confirmed_at, confirmed_by`;
 
 async function findActiveSessionByTable(tenantId, tableId, conn = pool) {
   const [[row]] = await conn.query(
@@ -279,6 +279,10 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
             t.code AS table_code,
             COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS waiter_name,
             (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS participant_count,
+            -- «Primer pedido por QR»: mandado, esperando que el mozo confirme (5.31 #3)
+            (SELECT COUNT(*) FROM orders oh WHERE oh.tenant_id = s.tenant_id AND oh.session_id = s.id
+                AND oh.status IN ('DRAFT','REJECTED_STOCK') AND oh.held_at IS NOT NULL) AS held_count,
+            s.confirmed_at, s.opened_by_kind,
             -- «👥 3 de 4»: tope por QR (lo habilitado hoy o los lugares de la mesa)
             COALESCE(s.max_people, t.seats) AS people_max, s.max_people, t.seats,
             -- «🍽️ N listos»: tickets listos y sin entregar de esta mesa
@@ -290,7 +294,7 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
                 AND ok.status IN ('SUBMITTED','VALIDATING_STOCK','CONFIRMED','QUEUED','PREPARING','CANCEL_REQUESTED')) AS kitchen_count,
             -- «✏️ N sin mandar»: borradores con algo cargado (no entran en el cobro)
             (SELECT COUNT(*) FROM orders od WHERE od.tenant_id = s.tenant_id AND od.session_id = s.id
-                AND od.status IN ('DRAFT','REJECTED_STOCK')
+                AND od.status IN ('DRAFT','REJECTED_STOCK') AND od.held_at IS NULL
                 AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = od.id)) AS draft_count,
             TIMESTAMPDIFF(MINUTE, ${ACTIVITY_SQL}, CURRENT_TIMESTAMP) AS idle_minutes
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
@@ -315,6 +319,16 @@ async function peopleCap(tenantId, sessionId, conn = pool) {
     { tenantId, sessionId }
   );
   return row ? { max: Number(row.max), present: Number(row.present) } : null;
+}
+// El mozo confirmó que los clientes están en la mesa (5.31 #3). Sólo la
+// primera vez: devuelve false si ya estaba confirmada.
+async function confirmSession(tenantId, sessionId, userId, conn = pool) {
+  const [r] = await conn.query(
+    `UPDATE table_sessions SET confirmed_at = CURRENT_TIMESTAMP, confirmed_by = :userId
+      WHERE tenant_id = :tenantId AND id = :sessionId AND confirmed_at IS NULL`,
+    { tenantId, sessionId, userId }
+  );
+  return r.affectedRows > 0;
 }
 // No cuenta como actividad (igual que anotar el mozo).
 async function setSessionMaxPeople(tenantId, sessionId, maxPeople, conn = pool) {
@@ -433,7 +447,7 @@ async function findGuestAccess(tenantId, sessionId, participantId, conn = pool) 
 }
 
 module.exports = {
-  peopleCap, setSessionMaxPeople,
+  peopleCap, setSessionMaxPeople, confirmSession,
   newToken, lockTableRow,
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,

@@ -205,8 +205,13 @@ export class TableSessionService {
   menu(tenantSlug: string, branchCode: string) {
     return firstValueFrom(this.http.get<any>(`${this.base}/api/public/menu/${tenantSlug}/${branchCode}`));
   }
-  myOrders() {
-    return firstValueFrom(this.http.get<any>(`${this.base}/api/session/orders`, { headers: this.authHeaders() }));
+  // Un pedido mandado que espera que el mozo confirme la mesa (5.31 #3) sigue
+  // siendo un borrador en el servidor; acá se muestra como «HELD» (mandado,
+  // no se edita) para que ninguna pantalla lo tome por el carrito.
+  async myOrders() {
+    const r = await firstValueFrom(this.http.get<any>(`${this.base}/api/session/orders`, { headers: this.authHeaders() }));
+    if (Array.isArray(r?.mine)) r.mine = r.mine.map((o: any) => (o.held ? { ...o, status: 'HELD' } : o));
+    return r;
   }
   createOrder() {
     return this.w(firstValueFrom(this.http.post<any>(`${this.base}/api/session/orders`, {}, { headers: this.authHeaders() })));
@@ -231,7 +236,7 @@ export class TableSessionService {
   // "Ya terminamos de pedir" — confirma TODOS los pedidos sin confirmar de
   // la mesa de una vez (no sólo los míos), para avisarle a cocina.
   closeAllOrders() {
-    return this.w(firstValueFrom(this.http.post<{ submitted: number[]; skipped: { orderId: number; participant: string | null; reason: string }[] }>(
+    return this.w(firstValueFrom(this.http.post<{ submitted: number[]; held?: number[]; skipped: { orderId: number; participant: string | null; reason: string }[] }>(
       `${this.base}/api/session/orders/close-all`, {}, { headers: this.authHeaders() }
     )));
   }
@@ -258,7 +263,7 @@ export class TableSessionService {
     // caja) llega acá: así el celular muestra lo mismo que ve el personal.
     const events = ['participant_joined', 'participant_renamed', 'participant_left', 'order_mode_changed', 'session_closed',
       'someone_ordering', 'order_confirmed', 'order_status', 'order_updated', 'order_cancelled',
-      'balance_updated', 'menu_availability_changed', 'waiter_call', 'bill_request', 'table_moved'];
+      'balance_updated', 'menu_availability_changed', 'waiter_call', 'bill_request', 'table_moved', 'order_held'];
     for (const ev of events) es.addEventListener(ev, (e) => { this.liveTick.update((n) => n + 1); handler(e as MessageEvent); });
     es.onerror = () => { /* el navegador reintenta solo */ };
     return () => es.close();

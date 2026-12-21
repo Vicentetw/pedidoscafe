@@ -5,7 +5,7 @@ const pool = require('../../db');
 const { assertTransition, canTransition, TERMINAL } = require('./tableSession.stateMachine');
 const housekeeping = require('./tables.housekeeping');
 const { logger } = require('../../logger');
-const { withTransaction } = require('../../withTransaction');
+const { withTransaction, retryOnDeadlock } = require('../../withTransaction');
 const { issueTableSessionToken, issueInviteToken, verifyInviteToken, issueClaimKey, claimKeyPerson } = require('../../auth/sessionToken');
 const { enqueue } = require('../../events/outbox');
 const { publish } = require('../../http/sse');
@@ -843,6 +843,70 @@ async function setSessionPeople(tenantId, sessionId, input, req) {
   return { sessionId, maxPeople: r.maxPeople, present: r.present };
 }
 
+// «Mesa 5: primer pedido por QR. ¿Están sentados?» (5.31 #3, opción 1 del
+// dueño 2026-12-19). La decisión se toma con la mesa bloqueada (el mismo
+// bloqueo que submitOrder): dos mozos a la vez, o confirmar y rechazar a la
+// vez, no se pisan; el segundo ve lo que decidió el primero.
+//  - accept: queda anotado quién y cuándo; los pedidos retenidos se mandan
+//    por el camino de siempre (submitOrder, atómico e idempotente). Se listan
+//    DESPUÉS del commit: lo que el comensal retuvo justo antes también sale.
+//  - reject: los retenidos se cancelan (son borradores: sin stock, sin
+//    cocina, sin cobro) y la cuenta se cierra; los pases dejan de servir.
+async function decideQrOpening(tenantId, sessionId, { decision }, req) {
+  const userId = actorOf(req);
+  const ordersRepo = require('../orders/orders.repository');
+  const done = await retryOnDeadlock(() => withTransaction(async (conn) => {
+    const cur = await repo.lockSession(tenantId, sessionId, conn);
+    if (!cur) throw new NotFoundError('Esa mesa no existe.');
+    if (TERMINAL.has(cur.status)) {
+      throw new ConflictError('Esta mesa ya se cerró (quizás otro mozo la rechazó).', { code: 'SESSION_CLOSED' });
+    }
+    if (cur.confirmed_at || cur.opened_by_kind !== 'guest') {
+      if (decision === 'accept') return { cur, already: true };
+      throw new ConflictError('Esta mesa ya está confirmada: no se puede rechazar. Si no hay nadie, usá «Cerrar mesa».', { code: 'ALREADY_CONFIRMED' });
+    }
+    if (decision === 'accept') {
+      await repo.confirmSession(tenantId, sessionId, userId, conn);
+      return { cur };
+    }
+    // «No hay nadie» es sólo para un primer pedido retenido: nunca cierra una
+    // mesa con consumo o con algo pagado (eso es Cerrar mesa / Cierre forzado).
+    const held = await ordersRepo.listHeldOrders(tenantId, sessionId, conn);
+    if (!held.length || Number(cur.paid_amount) > 0 || Number(cur.total_amount) > 0
+        || await ordersRepo.hasConsumedOrders(tenantId, sessionId, conn)) {
+      throw new ConflictError('Esta mesa no tiene un primer pedido esperando: no se puede rechazar. Si no hay nadie, usá «Cerrar mesa» o el cierre forzado.', { code: 'NOTHING_TO_REJECT' });
+    }
+    for (const id of held) {
+      const o = await ordersRepo.lockOrder(tenantId, id, conn);
+      await ordersRepo.recordEvent(tenantId, id, o.status, 'CANCELLED', { actorKind: 'staff', actorId: userId, reason: 'qr_opening_rejected' }, conn);
+      await ordersRepo.updateOrderStatus(tenantId, id, 'CANCELLED', { cancelled_at: 'now' }, conn);
+    }
+    const reason = 'Rechazada por el mozo: no había nadie en la mesa';
+    const target = canTransition(cur.status, 'ABANDONED') ? 'ABANDONED' : 'FORCE_CLOSED';
+    await repo.setSessionStatus(tenantId, sessionId, target, { closeReason: reason, closed: true }, conn);
+    await repo.setTableStatus(tenantId, cur.table_id, 'FREE', null, conn);
+    await enqueue(conn, { tenantId, branchId: cur.branch_id, type: 'TableSessionClosed', payload: { sessionId, reason: 'qr_opening_rejected' } });
+    return { cur, cancelled: held, reason };
+  }));
+  const { cur } = done;
+  const ordersSvc = require('../orders/orders.service');
+  const actor = { kind: 'staff', actorId: userId, req };
+  // Ya confirmada: igual se manda lo que haya quedado retenido (no queda nada trabado).
+  if (done.already) return { decision, already: true, ...(await ordersSvc.releaseHeldOrders(tenantId, sessionId, actor)) };
+  await writeAudit({ req, tenantId, branchId: cur.branch_id, entityType: 'table_session', entityId: sessionId,
+    action: decision === 'accept' ? 'qr_opening_accept' : 'qr_opening_reject',
+    after: decision === 'accept' ? { confirmed_by: userId } : { cancelled_orders: done.cancelled }, reason: done.reason ?? null });
+  if (decision === 'reject') {
+    waiterCalls.clear(tenantId, sessionId);
+    publish({ tenantId, branchId: cur.branch_id, topic: 'tables', event: 'session_closed', data: { sessionId, tableId: cur.table_id } });
+    publishGuestClosed(tenantId, cur);
+    return { decision, already: false, cancelled: done.cancelled, submitted: [], skipped: [] };
+  }
+  const { submitted, skipped } = await ordersSvc.releaseHeldOrders(tenantId, sessionId, actor);
+  publish({ tenantId, branchId: cur.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, confirmed: true } });
+  return { decision, already: false, submitted, skipped };
+}
+
 function _resetKnocksForTests(clock) { staleKnocks.clear(); knockNow = clock || (() => Date.now()); }
 
 // "🙋 Llamar al mozo" (pedido del dueño 2026-12-07, personas mayores). El
@@ -975,7 +1039,7 @@ module.exports = {
   callWaiter, clearWaiterCall, _resetKnocksForTests,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
-  staffSessionView, assignWaiter, setSessionPeople, closeSession, forceCloseSession, moveSession,
+  staffSessionView, assignWaiter, setSessionPeople, decideQrOpening, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

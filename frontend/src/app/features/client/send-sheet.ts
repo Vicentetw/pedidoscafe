@@ -15,7 +15,12 @@ import { PesosPipe } from '../../core/labels';
     <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="sent ? 'Pedido enviado' : 'Tu pedido'">
       @if (sent) {
         <div class="done">
-          @if (preparing) {
+          @if (held) {
+            <!-- Primer pedido de una mesa abierta por QR (5.31 #3): espera al mozo. -->
+            <div class="done-icon pop-in" aria-hidden="true">🙋</div>
+            <h2 aria-live="polite">Le avisamos al mozo</h2>
+            <p>Es el primer pedido de la mesa: el mozo confirma que están sentados y enseguida va a la cocina. No hace falta que hagas nada.</p>
+          } @else if (preparing) {
             <div class="done-icon pop-in" aria-hidden="true">👨‍🍳</div>
             <h2 aria-live="polite">Ya lo están preparando</h2>
             <p>Te avisamos acá cuando esté listo.</p>
@@ -95,6 +100,7 @@ export class SendSheet {
   @Input() error = '';
   @Input() sent = false;
   @Input() preparing = false;
+  @Input() held = false;
   @Output() qty = new EventEmitter<{ item: any; qty: number }>();
   @Output() remove = new EventEmitter<any>();
   @Output() send = new EventEmitter<void>();

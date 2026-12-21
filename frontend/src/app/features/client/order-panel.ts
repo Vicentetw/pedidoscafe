@@ -14,7 +14,7 @@ interface MenuCat { code: string; name: string; icon: string | null; products: M
 const norm = (s: string | null | undefined) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const STATUS_BADGE: Record<string, string> = {
-  DRAFT: 'badge', CONFIRMED: 'badge-info', QUEUED: 'badge-info', PREPARING: 'badge-warning',
+  DRAFT: 'badge', HELD: 'badge-warning', CONFIRMED: 'badge-info', QUEUED: 'badge-info', PREPARING: 'badge-warning',
   READY: 'badge-success', DELIVERED: 'badge-success', COMPLETED: 'badge', CANCELLED: 'badge-danger',
 };
 
@@ -218,7 +218,7 @@ const STATUS_BADGE: Record<string, string> = {
     }
 
     @if (sendOpen()) {
-      <app-send-sheet [order]="currentDraft()" [busy]="busy()" [error]="error()" [sent]="sent()" [preparing]="sentPreparing()"
+      <app-send-sheet [order]="currentDraft()" [busy]="busy()" [error]="error()" [sent]="sent()" [preparing]="sentPreparing()" [held]="sentHeld()"
         (qty)="setQty(currentDraft(), $event.item, $event.qty)" (remove)="remove(currentDraft(), $event.id)"
         (send)="sendFromSheet()" (close)="closeSend()" />
     }
@@ -421,6 +421,7 @@ export class OrderPanel implements OnInit {
     // Hilo guía (2026-12-17): la barra dice en qué punto está y qué sigue.
     // No pide pagar mientras la comida se prepara o está por llegar.
     const st = mine.map((o: any) => o.status);
+    if (st.includes('HELD')) return { text: '⏳ Le avisamos al mozo: cuando confirme, va a la cocina', action: 'Ver' };
     if (st.includes('READY')) return { text: '🍽️ ¡Listo! Ya te lo traen', action: 'Ver' };
     if (st.some((s: string) => ['CONFIRMED', 'QUEUED', 'PREPARING'].includes(s))) return { text: '👨‍🍳 Preparando tu pedido', action: 'Ver' };
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
@@ -457,6 +458,8 @@ export class OrderPanel implements OnInit {
   // le da unos segundos más para leerlo.
   private sentId: any = null;
   readonly sentPreparing = signal(false);
+  // 5.31 #3: lo mandado espera que el mozo confirme la mesa.
+  sentHeld() { return (this.orders()?.mine ?? []).some((o: any) => o.id === this.sentId && o.status === 'HELD'); }
   private sentTimer: ReturnType<typeof setTimeout> | null = null;
   private armSentClose(ms: number) {
     if (this.sentTimer) clearTimeout(this.sentTimer);
@@ -554,7 +557,7 @@ export class OrderPanel implements OnInit {
   toggle(code: string) { this.expanded.has(code) ? this.expanded.delete(code) : this.expanded.add(code); }
 
   label(s: string) {
-    return { DRAFT: 'Sin mandar', CONFIRMED: 'Recibido', QUEUED: 'Recibido', PREPARING: '👨‍🍳 Preparando', READY: '🍽️ Listo, ya te lo traen', DELIVERED: '✅ En tu mesa', COMPLETED: '✅ En tu mesa', CANCELLED: 'Cancelado', REJECTED_STOCK: 'Sin stock' }[s] ?? s;
+    return { DRAFT: 'Sin mandar', HELD: '⏳ Esperando al mozo', CONFIRMED: 'Recibido', QUEUED: 'Recibido', PREPARING: '👨‍🍳 Preparando', READY: '🍽️ Listo, ya te lo traen', DELIVERED: '✅ En tu mesa', COMPLETED: '✅ En tu mesa', CANCELLED: 'Cancelado', REJECTED_STOCK: 'Sin stock' }[s] ?? s;
   }
 
   async ngOnInit() {
@@ -660,9 +663,10 @@ export class OrderPanel implements OnInit {
     this.error.set('');
     this.busy.set(true);
     try {
-      await this.svc.submitOrder(order.id);
+      const r: any = await this.svc.submitOrder(order.id);
       this.feedback.sent();
-      this.announce('Tu pedido se mandó a la cocina');
+      // 5.31 #3: el primer pedido de la mesa espera que el mozo confirme.
+      this.announce(r?.held ? 'Le avisamos al mozo. Cuando confirme que están en la mesa, tu pedido va a la cocina.' : 'Tu pedido se mandó a la cocina');
       this.draftId = null;
       this.confirmingId.set(null);
       await this.refreshOrders();
@@ -702,9 +706,11 @@ export class OrderPanel implements OnInit {
     this.closingAll.set(true);
     try {
       const r = await this.svc.closeAllOrders();
-      if (r.submitted.length) { this.feedback.sent(); this.announce('Tu pedido se mandó a la cocina'); }
+      const held = r.held?.length ?? 0;
+      if (r.submitted.length || held) { this.feedback.sent(); this.announce(held ? 'Le avisamos al mozo' : 'Tu pedido se mandó a la cocina'); }
       this.closeAllMsg.set(
-        r.submitted.length ? `Listo — se avisó a cocina (${r.submitted.length} pedido(s)).` : 'Ya estaba todo confirmado.'
+        held ? '⏳ Le avisamos al mozo. Cuando confirme que están en la mesa, el pedido va a la cocina.'
+          : r.submitted.length ? `Listo — se avisó a cocina (${r.submitted.length} pedido(s)).` : 'Ya estaba todo confirmado.'
       );
       // Un borrador vacío se saltea a propósito: no es un pedido que "no salió".
       const fallidos = (r.skipped ?? []).filter((x: any) => !/ningún ítem/i.test(x.reason || ''));

@@ -85,11 +85,16 @@ const setSessionPeople = z.object({
   add: z.literal(1).optional(),
 }).refine((v) => (v.maxPeople != null) !== (v.add != null), { message: 'Indicá la cantidad de personas.' });
 
+// «Primer pedido por QR» (5.31 #3): el mozo confirma que están sentados o no.
+const qrOpening = z.object({
+  decision: z.enum(['accept', 'reject']),
+});
+
 const setOrderMode = z.object({
   orderMode: z.enum(['INDIVIDUAL', 'GROUP']),
 });
 
 module.exports = {
   createTable, updateTable, openSession, assignWaiter, closeSession, moveSession,
-  startSessionPublic, addParticipant, setOrderMode, renameSelf, setSessionPeople,
+  startSessionPublic, addParticipant, setOrderMode, renameSelf, setSessionPeople, qrOpening,
 };

@@ -44,6 +44,7 @@ const KEYS = {
   'tables.waiters_can_reassign': z.boolean(),              // los mozos pueden pasarse mesas (default false: sólo encargado/dueño)
   'tables.qr_mode': z.enum(['print', 'show']),             // QR impreso (default) o lo muestra el mozo (puede cambiarlo)
   'tables.join_notice': z.boolean(),                       // aviso «Se sumó X» a la mesa (default true; 5.14)
+  'tables.confirm_first_qr_order': z.boolean(),           // el mozo confirma el primer pedido de una mesa abierta por QR (default true; 5.31 #3)
   'tables.claim_same_device': z.boolean(),                // "soy yo" sólo desde el mismo celular (default true; 5.15)
   'tables.stale_hours': z.number().int().min(1).max(48),            // con saldo → "colgada" (default 3)
   'tables.day_close_hour': z.number().int().min(0).max(23).nullable(), // hora local de cierre del día (default 4; null = sin cierre del día)
