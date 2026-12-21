@@ -1,6 +1,6 @@
 # Handoff para el próximo agente
 
-Última actualización: 2026-12-21 · **Publicado 2026-12-21 (migraciones 0018–0021 corridas en Clever): tope de personas por mesa, confirmación del mozo del primer pedido por QR (tres niveles por sucursal, «qué pidió cada uno»), juntar mesas. Suite 629/629. Pendientes: resto del 5.31 #1 (tope de ítems sin mandar, rate limit del QR, Turnstile, /health/db), XSS de «Imprimir QR» (5.31 #2), sucursales (5.31 #4), invitaciones (5.31 #5); «3 + 4» en cocina/Para entregar/Caja; campo Zona en Mesas y QR; «Ahora en el local»; avisos en la base; plano.**
+Última actualización: 2026-12-21 · **Publicado 2026-12-21 (migraciones 0018–0021 corridas en Clever): tope de personas por mesa, confirmación del mozo del primer pedido por QR (tres niveles por sucursal, «qué pidió cada uno»), juntar mesas. Suite 629/629. Manual de uso en PDF: `docs/manual/` (regenerar con `node docs/manual/generar-manual.mjs` al cambiar tutoriales). Pendientes: resto del 5.31 #1 (tope de ítems sin mandar, rate limit del QR, Turnstile, /health/db), XSS de «Imprimir QR» (5.31 #2), sucursales (5.31 #4), invitaciones (5.31 #5); «3 + 4» en cocina/Para entregar/Caja; campo Zona en Mesas y QR; «Ahora en el local»; avisos en la base; plano.**
 
 ## Estado
 - Producción arriba: backend `https://pedidoscafe.onrender.com`, frontend `restiapedidos.web.app`. El dueño aún no lo usa con clientes reales.

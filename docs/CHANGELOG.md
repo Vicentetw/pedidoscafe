@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-21 — Manual de uso en PDF
+- `docs/manual/generar-manual.mjs` arma `manual.html` y `Manual_de_uso_Restia_Pedidos.pdf` (21 páginas, letra grande) con los textos de `tutorials.ts`, ordenados por puesto, más «Problemas frecuentes». Una pantalla nueva sin capítulo sale igual en «Otras pantallas». Sin cambios en la app.
+
 ## 2026-12-21 — Publicación
 - Migraciones 0018 (corrida antes, a mano desde PHPMyAdmin con su registro en `schema_migrations`), 0019, 0020 y 0021 aplicadas en Clever por el dueño (`npm run migrate`: 3 aplicadas). Publicados el frontend (Firebase) y después el backend (Render): tope de personas, confirmación del mozo del primer pedido por QR con tres niveles y «qué pidió cada uno», juntar mesas.
 

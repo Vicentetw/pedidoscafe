@@ -608,7 +608,7 @@ Al terminar cualquier cambio, en el mismo commit:
 3. **Setting nueva:** `settings.routes.js KEYS` y §10, con el default y quién la consume.
 4. **Variable de entorno nueva:** `config.js`, `.env.example`, `render.yaml`, §11 y `DEPLOY.md`.
 5. **Job, evento SSE o domain event nuevo:** §12.
-6. **Pantalla nueva o cambiada:** §8 y su tutorial en `frontend/src/app/core/help/tutorials.ts` (toda pantalla lleva tutorial). **Permiso nuevo:** §9 y `shared/permissions.js`.
+6. **Pantalla nueva o cambiada:** §8 y su tutorial en `frontend/src/app/core/help/tutorials.ts` (toda pantalla lleva tutorial). Después, `node docs/manual/generar-manual.mjs` para rehacer el manual en PDF (`docs/manual/`). **Permiso nuevo:** §9 y `shared/permissions.js`.
 7. **Cambio de flujo o de máquina de estados:** §7 y `BUSINESS_LOGIC.md`.
 8. Actualizar la línea "verificado contra el código" del encabezado con la fecha y el commit.
 9. Además, como siempre: `CHANGELOG.md`, `KNOWN_ISSUES.md` y `AGENT_HANDOFF.md`.
