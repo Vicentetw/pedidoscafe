@@ -84,6 +84,15 @@ router.post('/sessions/:id/qr-opening', openSess, asyncHandler(async (req, res) 
   const input = s.qrOpening.parse(req.body);
   res.json(await svc.decideQrOpening(req.tenantId, +req.params.id, input, req));
 }));
+// «🔗 Juntar con mesa…» / «Separar» (juntar mesas, 2026-12-21).
+router.post('/sessions/:id/join', openSess, asyncHandler(async (req, res) => {
+  const input = s.joinTable.parse(req.body);
+  res.json(await svc.joinTable(req.tenantId, +req.params.id, input, req));
+}));
+router.post('/sessions/:id/unjoin', openSess, asyncHandler(async (req, res) => {
+  const input = s.joinTable.parse(req.body);
+  res.json(await svc.unjoinTable(req.tenantId, +req.params.id, input, req));
+}));
 // Qué pidió cada uno de lo que espera al mozo (para el aviso en cualquier pantalla).
 router.get('/sessions/:id/held', view, asyncHandler(async (req, res) =>
   res.json(await svc.heldSummary(req.tenantId, +req.params.id))));

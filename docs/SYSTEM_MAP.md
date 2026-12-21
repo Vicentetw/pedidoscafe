@@ -180,6 +180,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - PUT `/sessions/:id/waiter` [tables:assign_waiter];
   - POST `/sessions/:id/close` (sólo saldada) y POST `/sessions/:id/force-close` [tables:force_close] (con motivo, auditado);
   - POST `/sessions/:id/reactivate`: "Sigue ocupada".
+  - POST `/sessions/:id/join` y `/sessions/:id/unjoin` `{tableId}` [tables:open_session] (2026-12-21): juntar mesas. El QR de la mesa juntada entra a la cuenta; lugares sumados; `GET /sessions/open` trae `joined_tables`. Mesa juntada: no se abre aparte ni se pasa una cuenta ahí (`TABLE_JOINED`).
   - POST `/sessions/:id/qr-opening` `{decision: accept|reject}` [tables:open_session] (2026-12-21): primer pedido de una cuenta abierta por QR. accept: `confirmed_at/by` y manda los retenidos; reject: los cancela, cuenta ABANDONED, mesa libre. Con la mesa bloqueada; auditado. Con `participant` sobre una mesa confirmada: saca sólo a esa persona (nivel «Confirmar cada persona nueva», `tables.qr_confirm_each_person`). `GET /sessions/open` trae `held_count`, `held` (qué pidió cada uno) y `held_kind`; GET `/sessions/:id/held` [tables:view].
   - PUT `/sessions/:id/people` `{maxPeople 1..99}` [tables:open_session] (2026-12-18): tope de personas por QR sólo para esa cuenta («+ Sumar 1 lugar», «Personas para hoy…»); no baja de los presentes (`PEOPLE_BELOW_PRESENT`), no cuenta como actividad, apaga el aviso de mesa llena. `GET /sessions/open` trae `people_max` (= `max_people` o `seats`).
   - Mozo de la mesa (`waiter_user_id`): lo pone abrir desde Salón o `PUT /sessions/:id/waiter`; desde 2026-12-07, si está vacío lo toma el primero del personal que carga un pedido de la mesa, toca "Ya voy" o la cambia de mesa. `GET /sessions/open` trae `waiter_name`.
@@ -283,6 +284,7 @@ MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Cada conexión fi
 | 0015 | products.track_stock / stock_qty / stock_min (stock simple por producto) |
 | 0016 | order_items.category_id: categoría del producto al agregar el ítem (Analítica por categoría no reclasifica al mover un producto; sin FK, `ALGORITHM=INSTANT`) |
 | 0017 | relleno de `order_items.category_id` con la categoría actual del producto (idempotente; se corre después de publicar el backend) |
+| 0021 | `tables.joined_to_session_id`: juntar mesas (vale sólo mientras esa cuenta está abierta; `ALGORITHM=INSTANT`, antes del backend) |
 | 0020 | `session_participants.approved_at`: presentes al confirmar la mesa (nivel «Confirmar cada persona nueva»; `ALGORITHM=INSTANT`, antes del backend) |
 | 0019 | `orders.held_at` (pedido mandado esperando que el mozo confirme la mesa: sigue DRAFT), `table_sessions.confirmed_at` / `confirmed_by` (`ALGORITHM=INSTANT`; correr antes de publicar el backend) |
 | 0018 | `table_sessions.max_people` (NULL = usa `tables.seats`): tope de personas por QR para esa cuenta (`ALGORITHM=INSTANT`, compatible con el código viejo; se corre antes de publicar el backend) |

@@ -94,11 +94,16 @@ const qrOpening = z.object({
   participants: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
 });
 
+// «🔗 Juntar con mesa…» / «Separar»: la otra mesa.
+const joinTable = z.object({
+  tableId: z.coerce.number().int().positive(),
+});
+
 const setOrderMode = z.object({
   orderMode: z.enum(['INDIVIDUAL', 'GROUP']),
 });
 
 module.exports = {
   createTable, updateTable, openSession, assignWaiter, closeSession, moveSession,
-  startSessionPublic, addParticipant, setOrderMode, renameSelf, setSessionPeople, qrOpening,
+  startSessionPublic, addParticipant, setOrderMode, renameSelf, setSessionPeople, qrOpening, joinTable,
 };

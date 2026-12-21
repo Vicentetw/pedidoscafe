@@ -27,6 +27,7 @@ interface OpenSession {
   held_count?: number; // primer pedido por QR esperando que el mozo confirme (5.31 #3)
   held?: { participant: string | null; name: string; items: { qty: number; name: string }[] }[]; // qué pidió cada uno
   held_kind?: 'open' | 'person'; // primer pedido de la mesa, o alguien que se sumó después
+  joined_tables?: { id: number; code: string }[]; // mesas juntadas a esta cuenta («Mesa 3 + 4»)
   people_max?: number; // tope por QR: lo habilitado hoy o los «Lugares» de la mesa (5.31 #1)
   table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
@@ -165,7 +166,7 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
         @if (selectedCard(); as s) {
           <div class="tpanel" id="mesa-panel">
             <div class="tpanel-head">
-              <h3>Mesa {{ s.table_code }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'mozo ' + s.waiter_name : 'sin mozo' }}</h3>
+              <h3>Mesa {{ tableLabel(s) }} · {{ s.participant_count }} persona(s) · {{ s.waiter_name ? 'mozo ' + s.waiter_name : 'sin mozo' }}</h3>
               <button (click)="selected.set(null)" aria-label="Cerrar el detalle">✕</button>
             </div>
             <ng-container *ngTemplateOutlet="detailTpl; context: { $implicit: s }" />
@@ -312,6 +313,10 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                       <a class="cash-link" [routerLink]="['/staff/caja']" [queryParams]="{ branchId: branchId(), sessionId: s.id }">💳 Ver pagos en Caja</a>
                     }
                     @if (canMove()) { <button (click)="toggleMove(s)">{{ moving() === s.id ? 'No cambiar' : '🔀 Cambiar de mesa' }}</button> }
+                    @if (canMove()) { <button (click)="toggleJoin(s)">{{ joining() === s.id ? 'No juntar' : '🔗 Juntar con mesa…' }}</button> }
+                    @for (j of s.joined_tables ?? []; track j.id) {
+                      @if (canMove()) { <button [disabled]="busy()" (click)="unjoin(s, j)">✂️ Separar la {{ j.code }}</button> }
+                    }
                     @if (s.status !== 'PAID') { <button (click)="close(s)">Cerrar mesa</button> }
                     @if (canForceClose()) { <button class="danger" (click)="forceClose(s)">Cierre forzado</button> }
                   </div>
@@ -326,6 +331,17 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
                       @if (q.error) { <p class="err">{{ q.error }}</p> }
                     </div>
                   }
+                }
+                @if (joining() === s.id) {
+                  <!-- Juntar mesas (2026-12-21): el QR de la otra mesa entra a esta cuenta y los lugares se suman. -->
+                  <div class="picker move">
+                    <p class="small">¿Con qué mesa se juntan? Su QR entra a <strong>esta misma cuenta</strong> y los lugares se suman. Al liberar la mesa, se liberan las dos.</p>
+                    <div class="free">
+                      @for (t of freeTables(); track t.id) {
+                        <button [disabled]="busy()" (click)="joinWith(s, t)">{{ t.code }}</button>
+                      } @empty { <p class="muted small">No hay mesas libres.</p> }
+                    </div>
+                  </div>
                 }
                 @if (moving() === s.id) {
                   <div class="picker move">
@@ -494,12 +510,21 @@ export class StaffTables implements OnInit, OnDestroy {
     // recargan con cada cambio; la lista de mesas puede estar un poco vieja
     // (p. ej. recién cambiada de mesa) y no debe duplicar una tarjeta.
     const byTable = new Map(this.sessions().filter((s) => s.table_id != null).map((s) => [s.table_id!, s]));
+    // Juntar mesas: la mesa juntada muestra «🔗 con 3» y abre la cuenta de la 3.
+    const byJoined = new Map<number, OpenSession>();
+    for (const s of this.sessions()) for (const j of s.joined_tables ?? []) byJoined.set(j.id, s);
     const out: TableCard[] = [];
     const seen = new Set<number>();
     for (const t of this.allTables()) {
       const s = byTable.get(t.id) ?? null;
       if (s) seen.add(s.id);
-      out.push(cardFor(t.code, t.zone, t, s));
+      const js = !s ? byJoined.get(t.id) : undefined;
+      if (js) {
+        out.push({ ...cardFor(t.code, t.zone, t, js), key: `j${t.id}`, state: 'busy', icon: '🔗', label: `con la ${js.table_code}`, rank: 9 });
+        continue;
+      }
+      const c = cardFor(t.code, t.zone, t, s);
+      out.push(s?.joined_tables?.length ? { ...c, code: this.tableLabel(s) } : c);
     }
     // Mesas abiertas cuya mesa no vino en la lista (por las dudas): igual se ven.
     for (const s of this.sessions()) if (!seen.has(s.id)) out.push(cardFor(s.table_code, null, null, s));
@@ -692,7 +717,7 @@ export class StaffTables implements OnInit, OnDestroy {
     if (this.picking()) { this.picking.set(false); return; }
     this.error.set('');
     this.api.get<{ data: Table[] }>(`/api/tables?branchId=${this.branchId()}`).subscribe({
-      next: (r) => { this.freeTables.set(r.data.filter((t) => !t.current_session_id)); this.picking.set(true); },
+      next: (r) => { this.freeTables.set(this.onlyFree(r.data)); this.picking.set(true); },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
   }
@@ -714,13 +739,45 @@ export class StaffTables implements OnInit, OnDestroy {
     });
   }
 
+  // Juntar mesas (2026-12-21). «Mesa 3 + 4» y las mesas juntadas no son libres.
+  tableLabel(s: OpenSession) { return [s.table_code, ...(s.joined_tables ?? []).map((j) => j.code)].join(' + '); }
+  private onlyFree(list: Table[]) {
+    const joined = new Set(this.sessions().flatMap((s) => (s.joined_tables ?? []).map((j) => j.id)));
+    return list.filter((t) => !t.current_session_id && !joined.has(t.id));
+  }
+  readonly joining = signal<number | null>(null);
+  toggleJoin(s: OpenSession) {
+    if (this.joining() === s.id) { this.joining.set(null); return; }
+    this.error.set('');
+    this.api.get<{ data: Table[] }>(`/api/tables?branchId=${this.branchId()}`).subscribe({
+      next: (r) => { this.freeTables.set(this.onlyFree(r.data)); this.moving.set(null); this.joining.set(s.id); },
+      error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
+    });
+  }
+  joinWith(s: OpenSession, t: Table) {
+    if (!confirm(`¿Juntar la Mesa ${t.code} con la Mesa ${s.table_code}?\n\nEl QR de la ${t.code} entra a esta misma cuenta y los lugares se suman.`)) return;
+    this.busy.set(true);
+    this.api.post(`/api/tables/sessions/${s.id}/join`, { tableId: t.id }).subscribe({
+      next: () => { this.busy.set(false); this.joining.set(null); this.okMsg.set(`✓ Mesa ${s.table_code} + ${t.code}: una sola cuenta.`); setTimeout(() => this.okMsg.set(''), 5000); this.loadSessions(); this.loadAllTables(); },
+      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudieron juntar las mesas.'); },
+    });
+  }
+  unjoin(s: OpenSession, j: { id: number; code: string }) {
+    if (!confirm(`¿Separar la Mesa ${j.code}?\n\nSu QR va a abrir una cuenta nueva. Los que ya estaban siguen en esta cuenta.`)) return;
+    this.busy.set(true);
+    this.api.post(`/api/tables/sessions/${s.id}/unjoin`, { tableId: j.id }).subscribe({
+      next: () => { this.busy.set(false); this.loadSessions(); this.loadAllTables(); },
+      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo separar la mesa.'); },
+    });
+  }
+
   // "Cambiar de mesa" (les da el sol, hace frío afuera): la cuenta entera
   // pasa a una mesa libre. Pide confirmación antes.
   toggleMove(s: OpenSession) {
     if (this.moving() === s.id) { this.moving.set(null); return; }
     this.error.set('');
     this.api.get<{ data: Table[] }>(`/api/tables?branchId=${this.branchId()}`).subscribe({
-      next: (r) => { this.freeTables.set(r.data.filter((t) => !t.current_session_id)); this.moving.set(s.id); },
+      next: (r) => { this.freeTables.set(this.onlyFree(r.data)); this.joining.set(null); this.moving.set(s.id); },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
   }

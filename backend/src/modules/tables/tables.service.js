@@ -85,6 +85,10 @@ async function openSessionFromSalon(tenantId, { tableId, assignSelfAsWaiter }, r
     await repo.lockTableRow(tenantId, tableId, conn);
     const existing = await repo.findActiveSessionByTable(tenantId, tableId, conn);
     if (existing) throw new ConflictError('Esa mesa ya tiene una sesión abierta.');
+    if (await repo.findJoinedSession(tenantId, tableId, conn)) {
+      throw new ConflictError(`La mesa ${table.code} está junta con otra mesa. Separala primero.`, { code: 'TABLE_JOINED' });
+    }
+    await repo.clearStaleJoin(tenantId, tableId, conn);
     const created = await repo.createSession(tenantId, { branchId: table.branch_id, tableId, openedByKind: 'staff', waiterUserId: waiterId }, conn);
     await repo.setTableStatus(tenantId, tableId, 'OCCUPIED', created.id, conn);
     await enqueue(conn, { tenantId, branchId: table.branch_id, type: 'TableSessionOpened', payload: { sessionId: created.id, tableId, by: 'staff' } });
@@ -99,6 +103,10 @@ async function listOpenSessions(tenantId, branchId) {
   const rows = await repo.listOpenSessions(tenantId, branchId || null);
   const out = await attachStale(tenantId, rows);
   for (const r of out) {
+    // «Mesa 3 + 4»: mesas juntadas (JSON_ARRAYAGG llega como texto u objeto).
+    const j = typeof r.joined_json === 'string' ? JSON.parse(r.joined_json) : r.joined_json;
+    r.joined_tables = Array.isArray(j) ? j.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true })) : [];
+    delete r.joined_json;
     if (Number(r.held_count) > 0) { const h = await heldSummary(tenantId, r.id); r.held = h.people; r.held_kind = h.kind; }
   }
   // "🙋 Llamar al mozo": campo nuevo, null si nadie llamó (ver waiterCalls.js).
@@ -313,6 +321,13 @@ async function moveSession(tenantId, sessionId, toTableId, req) {
     if (await repo.findActiveSessionByTable(tenantId, toTableId, conn)) {
       throw new ConflictError(`La mesa ${to.code} está ocupada. Elegí una mesa libre.`, { code: 'TABLE_OCCUPIED' });
     }
+    const jt = await repo.findJoinedSession(tenantId, toTableId, conn);
+    if (jt) {
+      throw new ConflictError(jt.id === sessionId
+        ? `La mesa ${to.code} ya está junta con esta cuenta. Separala primero si querés pasar la cuenta ahí.`
+        : `La mesa ${to.code} está junta con otra mesa. Separala primero.`, { code: 'TABLE_JOINED' });
+    }
+    await repo.clearStaleJoin(tenantId, toTableId, conn);
     await repo.moveSessionToTable(tenantId, sessionId, toTableId, conn);
     await repo.claimWaiterIfEmpty(tenantId, sessionId, actorOf(req), conn); // quien la cambia queda como su mozo si no tenía
     await repo.setTableStatus(tenantId, toTableId, from?.status && from.status !== 'FREE' ? from.status : 'OCCUPIED', sessionId, conn);
@@ -323,6 +338,59 @@ async function moveSession(tenantId, sessionId, toTableId, req) {
   await writeAudit({ req, tenantId, branchId: done.branch_id, entityType: 'table_session', entityId: sessionId, action: 'move', before: { tableId: s0.table_id, table: from?.code }, after: { tableId: toTableId, table: to.code } });
   publish({ tenantId, branchId: done.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, fromTableId: s0.table_id, tableId: toTableId } });
   publish({ tenantId, branchId: done.branch_id, topic: 'session', event: 'table_moved', data: { sessionId: done.public_id, table: { code: to.code, name: to.name } } });
+  return staffSessionView(tenantId, sessionId);
+}
+
+// «🔗 Juntar con mesa…» (pedido del dueño 2026-12-18). La mesa libre queda
+// apuntando a esta cuenta: su QR entra acá y sus lugares se suman. Mismo
+// orden de bloqueos que startSession y moveSession (mesas por id → cuenta).
+async function joinTable(tenantId, sessionId, { tableId }, req) {
+  const s0 = await repo.findSessionById(tenantId, sessionId);
+  if (!s0) throw new NotFoundError('Esa mesa abierta no existe.');
+  const to = await repo.findTable(tenantId, tableId);
+  if (!to) throw new NotFoundError('Esa mesa no existe.');
+  if (to.branch_id !== s0.branch_id) throw new ValidationError('Sólo se puede juntar con una mesa de la misma sucursal.');
+  if (to.id === s0.table_id) throw new ValidationError('Es la misma mesa.');
+  if (to.status === 'RESERVED') throw new ConflictError(`La mesa ${to.code} está reservada.`, { code: 'TABLE_RESERVED' });
+  const done = await withTransaction(async (conn) => {
+    for (const id of [s0.table_id, to.id].sort((a, b) => a - b)) await repo.lockTableRow(tenantId, id, conn);
+    const cur = await repo.lockSession(tenantId, sessionId, conn);
+    if (!cur || TERMINAL.has(cur.status)) throw new ConflictError('Esa mesa ya está cerrada.', { code: 'SESSION_CLOSED' });
+    if (cur.table_id !== s0.table_id) throw new ConflictError('La mesa cambió recién. Actualizá y probá de nuevo.');
+    if (await repo.findActiveSessionByTable(tenantId, to.id, conn)) {
+      throw new ConflictError(`La mesa ${to.code} está ocupada. Elegí una mesa libre.`, { code: 'TABLE_OCCUPIED' });
+    }
+    const j = await repo.findJoinedSession(tenantId, to.id, conn);
+    if (j && j.id === sessionId) return { cur, already: true };
+    if (j) throw new ConflictError(`La mesa ${to.code} ya está junta con otra mesa.`, { code: 'TABLE_JOINED' });
+    await repo.setJoined(tenantId, to.id, sessionId, conn);
+    // Si el mozo ya había fijado «personas para hoy», se suman los lugares de la otra mesa.
+    const [[mp]] = await conn.query('SELECT max_people FROM table_sessions WHERE tenant_id = :tenantId AND id = :sessionId', { tenantId, sessionId });
+    if (mp?.max_people != null) await repo.setSessionMaxPeople(tenantId, sessionId, Math.min(99, Number(mp.max_people) + Number(to.seats || 0)), conn);
+    return { cur };
+  });
+  if (!done.already) {
+    await writeAudit({ req, tenantId, branchId: done.cur.branch_id, entityType: 'table_session', entityId: sessionId, action: 'join_table', after: { tableId: to.id, table: to.code } });
+    publish({ tenantId, branchId: done.cur.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, joinedTableId: to.id } });
+  }
+  return staffSessionView(tenantId, sessionId);
+}
+
+// «Separar»: la mesa vuelve a ser independiente (su QR abre una cuenta nueva).
+// Las personas que entraron por ella siguen en esta cuenta.
+async function unjoinTable(tenantId, sessionId, { tableId }, req) {
+  const s0 = await repo.findSessionById(tenantId, sessionId);
+  if (!s0) throw new NotFoundError('Esa mesa abierta no existe.');
+  const to = await repo.findTable(tenantId, tableId);
+  if (!to) throw new NotFoundError('Esa mesa no existe.');
+  await withTransaction(async (conn) => {
+    await repo.lockTableRow(tenantId, to.id, conn);
+    const j = await repo.findJoinedSession(tenantId, to.id, conn);
+    if (!j || j.id !== sessionId) throw new ConflictError(`La mesa ${to.code} no está junta con esta.`, { code: 'NOT_JOINED' });
+    await repo.setJoined(tenantId, to.id, null, conn);
+  });
+  await writeAudit({ req, tenantId, branchId: s0.branch_id, entityType: 'table_session', entityId: sessionId, action: 'unjoin_table', before: { tableId: to.id, table: to.code } });
+  publish({ tenantId, branchId: s0.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, unjoinedTableId: to.id } });
   return staffSessionView(tenantId, sessionId);
 }
 
@@ -444,6 +512,14 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
     // y ve su sesión (ARQUITECTURA_V1 §8/§12).
     await repo.lockTableRow(tenantId, tableId, conn);
     let session = await repo.findActiveSessionByTable(tenantId, tableId, conn);
+    // Mesa juntada a otra cuenta (juntar mesas): su QR entra a esa cuenta.
+    if (!session) {
+      const joined = await repo.findJoinedSession(tenantId, tableId, conn);
+      // Con la cuenta bloqueada (mesa → cuenta, el orden de siempre): si se
+      // está cerrando en este instante, se ve cerrada y no se anota a nadie.
+      if (joined) session = await repo.lockSession(tenantId, joined.id, conn);
+      else await repo.clearStaleJoin(tenantId, tableId, conn);
+    }
     // Entrando por invitación: sólo a la cuenta de la que se invitó. Si esa
     // mesa ya se cerró (aunque haya otra abierta en la misma mesa), no.
     if (inviteSessionId != null && (!session || session.id !== inviteSessionId)) {
@@ -1107,7 +1183,7 @@ module.exports = {
   callWaiter, clearWaiterCall, _resetKnocksForTests,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
-  staffSessionView, assignWaiter, setSessionPeople, decideQrOpening, heldSummary, closeSession, forceCloseSession, moveSession,
+  staffSessionView, assignWaiter, setSessionPeople, joinTable, unjoinTable, decideQrOpening, heldSummary, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

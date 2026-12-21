@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-21 — Juntar mesas (paso 2 del pedido del 2026-12-18; rama `feat/ola1-ux`, sin publicar)
+- Migración `0021_tables_joined.sql` (sin correr en producción): `tables.joined_to_session_id` (NULL, `ALGORITHM=INSTANT`).
+- `POST /api/tables/sessions/:id/join` y `/unjoin` `{tableId}` [tables:open_session]: la mesa libre (misma sucursal y empresa) queda apuntando a la cuenta abierta; bloquea las dos mesas por id y después la cuenta (mismo orden que cambiar de mesa). Auditado (`join_table` / `unjoin_table`).
+- El QR de la mesa juntada entra a esa cuenta (`startSession`); los lugares se suman en el tope de personas; `GET /sessions/open` trae `joined_tables`. La unión vale sólo mientras la cuenta está abierta: al cerrarse (liberar, cierre forzado, automático, rechazo del primer pedido) la mesa queda libre sin limpiar nada, y la unión vieja se borra cuando la mesa se vuelve a usar. Abrir desde Salón o pasar una cuenta a una mesa juntada: 409 `TABLE_JOINED`. Separar: los que ya estaban siguen en la cuenta.
+- Salón: «Mesa 3 + 4», la juntada dice «🔗 con la 3» y abre la cuenta de la 3; en ⋯ Más opciones «🔗 Juntar con mesa…» y «✂️ Separar la 4». Las listas de mesas libres no muestran las juntadas. Tutorial `staff-mesas`.
+- Pruebas: `mesa-juntar.test.js` (10): misma cuenta y lugares sumados, sólo mesa libre de la misma sucursal y empresa, mesa ya juntada, cerrar libera, separar, juntar y escanear a la vez, cambiar de mesa la principal, primer pedido por QR, tope de personas, validación.
+- Revisado por el auditor. Corregido: escanear la mesa juntada justo mientras se cierra la cuenta podía anotar a alguien en una cuenta cerrada (ahora la cuenta se bloquea y se revisa); si el mozo ya había fijado «personas para hoy», juntar suma los lugares de la otra mesa; no se junta una mesa reservada (`TABLE_RESERVED`); mensaje claro al querer pasar la cuenta a una mesa ya juntada con ella; en Salón no quedan abiertos a la vez «Cambiar» y «Juntar». 2 pruebas nuevas (12). Suite 629/629.
+- Queda: cocina, «Para entregar», Caja y los avisos muestran el código de la mesa principal (el cliente que escanea la juntada ve el suyo); «Mesas y QR» muestra la juntada como libre; separar no resta lugares de «personas para hoy»; juntar y cerrar a la vez pueden chocar en la base (MySQL corta uno y el mozo ve un error: el mismo cruce que ya existía con cambiar de mesa); sin índice en `joined_to_session_id` (pocas mesas: no importa por ahora).
+
 ## 2026-12-21 — Pedidos por QR: qué pidió cada uno en el aviso y tres niveles de control (rama `feat/ola1-ux`, sin publicar)
 - Pedido del dueño tras la recomendación de UX (B siempre + A opcional, una sola opción con tres niveles por sucursal).
 - **Qué pidió cada uno**: `heldSummary` / `GET /api/tables/sessions/:id/held` [tables:view]; `GET /sessions/open` trae `held` (por persona: nombre e ítems) y `held_kind` (`open` = primer pedido de la mesa, `person` = alguien que se sumó después). Salón y el aviso global lo muestran.

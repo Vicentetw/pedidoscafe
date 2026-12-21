@@ -284,7 +284,10 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
                 AND oh.status IN ('DRAFT','REJECTED_STOCK') AND oh.held_at IS NOT NULL) AS held_count,
             s.confirmed_at, s.opened_by_kind,
             -- «👥 3 de 4»: tope por QR (lo habilitado hoy o los lugares de la mesa)
-            COALESCE(s.max_people, t.seats) AS people_max, s.max_people, t.seats,
+            CAST(COALESCE(s.max_people, t.seats + COALESCE((SELECT SUM(tj.seats) FROM tables tj WHERE tj.tenant_id = s.tenant_id AND tj.joined_to_session_id = s.id AND tj.deleted_at IS NULL), 0)) AS UNSIGNED) AS people_max, s.max_people, t.seats,
+            -- Mesas juntadas a esta cuenta («Mesa 3 + 4»)
+            (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', tj.id, 'code', tj.code)) FROM tables tj
+              WHERE tj.tenant_id = s.tenant_id AND tj.joined_to_session_id = s.id AND tj.deleted_at IS NULL) AS joined_json,
             -- «🍽️ N listos»: tickets listos y sin entregar de esta mesa
             (SELECT COUNT(*) FROM kitchen_tickets kt JOIN orders ko ON ko.id = kt.order_id
               WHERE ko.tenant_id = s.tenant_id AND ko.session_id = s.id AND kt.status = 'READY'
@@ -307,12 +310,35 @@ async function listOpenSessions(tenantId, branchId, conn = pool) {
   return rows;
 }
 
+// -------------------------------------------------- mesas juntas
+// La cuenta abierta a la que está juntada esta mesa (null si no está juntada
+// o si esa cuenta ya se cerró).
+async function findJoinedSession(tenantId, tableId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT ${SESSION_COLS.split(',').map((c) => 's.' + c.trim()).join(', ')}
+       FROM tables t JOIN table_sessions s ON s.id = t.joined_to_session_id AND s.tenant_id = t.tenant_id
+      WHERE t.tenant_id = :tenantId AND t.id = :tableId
+        AND s.status NOT IN ('CLOSED','ABANDONED','FORCE_CLOSED')`,
+    { tenantId, tableId }
+  );
+  return row || null;
+}
+async function setJoined(tenantId, tableId, sessionId, conn = pool) {
+  await conn.query('UPDATE tables SET joined_to_session_id = :sessionId WHERE tenant_id = :tenantId AND id = :tableId',
+    { tenantId, tableId, sessionId });
+}
+// Unión vieja (la cuenta se cerró): se limpia cuando la mesa se vuelve a usar.
+async function clearStaleJoin(tenantId, tableId, conn = pool) {
+  await conn.query('UPDATE tables SET joined_to_session_id = NULL WHERE tenant_id = :tenantId AND id = :tableId AND joined_to_session_id IS NOT NULL',
+    { tenantId, tableId });
+}
+
 // -------------------------------------------------- tope de personas (5.31 #1)
 // Cuántos hay anotados (sin contar a los que se fueron) y el tope por QR:
 // lo que el mozo habilitó para esta cuenta o, si no tocó nada, los «Lugares».
 async function peopleCap(tenantId, sessionId, conn = pool) {
   const [[row]] = await conn.query(
-    `SELECT COALESCE(s.max_people, t.seats) AS max,
+    `SELECT COALESCE(s.max_people, t.seats + COALESCE((SELECT SUM(tj.seats) FROM tables tj WHERE tj.tenant_id = s.tenant_id AND tj.joined_to_session_id = s.id AND tj.deleted_at IS NULL), 0)) AS max,
             (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS present
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
       WHERE s.tenant_id = :tenantId AND s.id = :sessionId`,
@@ -454,7 +480,7 @@ async function findGuestAccess(tenantId, sessionId, participantId, conn = pool) 
 }
 
 module.exports = {
-  peopleCap, setSessionMaxPeople, confirmSession,
+  peopleCap, setSessionMaxPeople, confirmSession, findJoinedSession, setJoined, clearStaleJoin,
   newToken, lockTableRow,
   listTables, findTable, findTableByCode, createTable, updateTable, setTableStatus, softDeleteTable,
   createQrToken, rotateQrToken, revokeQrTokens, resolveActiveToken, findActiveQrTokenForTable,
