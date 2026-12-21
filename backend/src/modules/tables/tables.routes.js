@@ -84,6 +84,9 @@ router.post('/sessions/:id/qr-opening', openSess, asyncHandler(async (req, res) 
   const input = s.qrOpening.parse(req.body);
   res.json(await svc.decideQrOpening(req.tenantId, +req.params.id, input, req));
 }));
+// Qué pidió cada uno de lo que espera al mozo (para el aviso en cualquier pantalla).
+router.get('/sessions/:id/held', view, asyncHandler(async (req, res) =>
+  res.json(await svc.heldSummary(req.tenantId, +req.params.id))));
 // «👥 Personas para hoy» / «+ Sumar 1 lugar» (5.31 #1): lo hace el mozo.
 router.put('/sessions/:id/people', openSess, asyncHandler(async (req, res) => {
   const input = s.setSessionPeople.parse(req.body);

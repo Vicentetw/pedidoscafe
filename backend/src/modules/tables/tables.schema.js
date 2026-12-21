@@ -88,6 +88,10 @@ const setSessionPeople = z.object({
 // «Primer pedido por QR» (5.31 #3): el mozo confirma que están sentados o no.
 const qrOpening = z.object({
   decision: z.enum(['accept', 'reject']),
+  // Nivel «Confirmar cada persona nueva»: a quién saca «No es de la mesa».
+  participant: z.string().trim().min(1).max(40).optional(),
+  // «Son de la mesa»: las personas que el mozo tenía en pantalla.
+  participants: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
 });
 
 const setOrderMode = z.object({

@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-21 — Pedidos por QR: qué pidió cada uno en el aviso y tres niveles de control (rama `feat/ola1-ux`, sin publicar)
+- Pedido del dueño tras la recomendación de UX (B siempre + A opcional, una sola opción con tres niveles por sucursal).
+- **Qué pidió cada uno**: `heldSummary` / `GET /api/tables/sessions/:id/held` [tables:view]; `GET /sessions/open` trae `held` (por persona: nombre e ítems) y `held_kind` (`open` = primer pedido de la mesa, `person` = alguien que se sumó después). Salón y el aviso global lo muestran.
+- **Tres niveles** en Configuración (por sucursal, dos settings): **Libre** (`tables.confirm_first_qr_order = false`), **Confirmar al abrir la mesa** (de fábrica, lo del cambio anterior) y **Confirmar cada persona nueva** (`tables.qr_confirm_each_person = true`).
+- **Cada persona nueva**: migración `0020_participants_approved.sql` (`session_participants.approved_at`, NULL, `ALGORITHM=INSTANT`; sin correr en producción). Al confirmar la mesa (mozo o pedido del personal) quedan aprobados los presentes, en la misma transacción. Después, el primer pedido de una persona no aprobada y sin consumo queda retenido (también en mesas abiertas por el mozo). «✅ Son de la mesa» libera todo lo retenido (auditado `qr_person_accept`); «❌ No es de la mesa» (`{decision:'reject', participant}`) cancela lo suyo y la saca de la mesa (su pase deja de servir), sin cerrar la mesa; nunca a quien ya consumió (409). Auditado `qr_person_reject`.
+- Revisado por el auditor. Corregido (4 pruebas que fallaban): «Son de la mesa» dejaba pasar también a quien se sumó después de abrir el aviso (ahora manda la lista de personas que el mozo tenía en pantalla y sólo pasan ésas; el aviso vuelve a sonar con cada persona nueva retenida); al sacar a alguien se cancela también lo que tenía a medio armar (no queda un borrador que frene la mesa); «Son de la mesa» deja a la persona aprobada aunque su pedido no salga por stock; ante la duda (persona que no está en la mesa) se retiene.
+- Queda (anotado en KNOWN_ISSUES 5.31 #3): quien se suma a la mesa antes de que el mozo la confirme queda aprobado con la confirmación; con `tables.claim_same_device` apagado, «soy yo» desde otro celular toma la aprobación de esa persona; `/held` y la decisión no validan sucursal (deuda general del módulo); `GET /sessions/open` hace dos consultas más por cada mesa que espera.
+- Pruebas: 12 nuevas en `mesa-confirmar-primer-pedido.test.js` (29 en total). Suite 617/617.
+
 ## 2026-12-21 — El mozo confirma el primer pedido de una mesa abierta por QR (KNOWN_ISSUES 5.31 #3 / 5.14; rama `feat/ola1-ux`, sin publicar)
 - Visto por el dueño: con un link de la mesa de días anteriores pudo entrar y pedir. El QR de una mesa no cambia. Opción 1 elegida: el primer pedido de una cuenta abierta por QR lo confirma el mozo.
 - Migración `0019_qr_first_order_confirm.sql` (sin correr en producción): `orders.held_at`, `table_sessions.confirmed_at` y `confirmed_by`. Todas NULL, `ALGORITHM=INSTANT`, compatibles con el código viejo; el código nuevo las necesita.

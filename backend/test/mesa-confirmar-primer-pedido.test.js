@@ -336,3 +336,187 @@ test('el cliente no puede cambiar ni cancelar lo que ya mandó mientras espera a
   await assert.rejects(() => orderSvc.cancelOrder(T, o, {}, guest), (e) => e.code === 'ORDER_HELD');
   assert.equal((await pedido(o)).status, 'DRAFT');
 });
+
+// ---- Nivel «Confirmar cada persona nueva» y «qué pidió cada uno» en el aviso (dueño, 2026-12-21)
+async function sumarPersona(s, name) {
+  const r = await tablesSvc.startSession(s.qr, { displayName: name }, {});
+  const [[p]] = await db.query('SELECT id, public_id FROM session_participants WHERE public_id = ?', [r.participant.id]);
+  return { ...s, participantId: p.id, publicId: p.public_id, token: r.token };
+}
+async function mesaConfirmada() {
+  const s = await mesaQr();
+  const o = await borrador(s);
+  await orderSvc.submitOrder(T, o, guest);
+  await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept' }, mozoReq());
+  return s;
+}
+
+test('el aviso dice qué pidió cada uno', async () => {
+  const s = await mesaQr();
+  const o = await borrador(s);
+  await orderSvc.addItem(T, o, { productCode: 'cafe', qty: 2 }, guest);
+  await orderSvc.submitOrder(T, o, guest);
+  const v = await enSalon(s.sessionId);
+  assert.equal(v.held_kind, 'open');
+  assert.equal(v.held.length, 1);
+  assert.match(v.held[0].name, /^Cli/);
+  assert.deepEqual(v.held[0].items.map((i) => `${i.qty}× ${i.name}`), ['1× Café', '2× Café'], 'cada renglón como lo cargó');
+  assert.deepEqual(await tablesSvc.heldSummary(T, s.sessionId), { kind: 'open', people: v.held });
+});
+
+test('cada persona nueva: con el nivel apagado (de fábrica) el que se suma pide directo', async () => {
+  const s = await mesaConfirmada();
+  const nuevo = await sumarPersona(s, 'Nuevo');
+  const o = await borrador(nuevo);
+  assert.ok(!(await orderSvc.submitOrder(T, o, guest)).held);
+});
+
+test('cada persona nueva: el que se suma después espera al mozo; los que estaban, no', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaQr();
+    const ana = await sumarPersona(s, 'Ana'); // estaba antes de confirmar la mesa
+    const o0 = await borrador(s);
+    await orderSvc.submitOrder(T, o0, guest);
+    await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept' }, mozoReq());
+    const oa = await borrador(ana);
+    assert.ok(!(await orderSvc.submitOrder(T, oa, guest)).held, 'Ana estaba cuando se confirmó: directo');
+    const beto = await sumarPersona(s, 'Beto');
+    const ob = await borrador(beto);
+    assert.equal((await orderSvc.submitOrder(T, ob, guest)).held, true, 'Beto se sumó después: espera');
+    assert.equal(await tickets(ob), 0);
+    const v = await enSalon(s.sessionId);
+    assert.equal(v.held_kind, 'person');
+    assert.deepEqual(v.held.map((h) => h.name), ['Beto']);
+    const r = await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept' }, mozoReq(ctx.someUser));
+    assert.deepEqual(r.submitted, [ob]);
+    assert.equal((await pedido(ob)).status, 'QUEUED');
+    assert.equal((await auditoria(s.sessionId, 'qr_person_accept')).length, 1, 'queda registrado');
+    const ob2 = await borrador(beto);
+    assert.ok(!(await orderSvc.submitOrder(T, ob2, guest)).held, 'el segundo de Beto va directo');
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: «No es de la mesa» saca sólo a esa persona y cancela lo suyo', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const intruso = await sumarPersona(s, 'Intruso');
+    const oi = await borrador(intruso);
+    await orderSvc.submitOrder(T, oi, guest);
+    await assert.rejects(() => tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'reject' }, mozoReq()), (e) => e.status === 409, 'sin decir quién, no cierra la mesa');
+    await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'reject', participant: intruso.publicId }, mozoReq(ctx.someUser));
+    assert.equal((await pedido(oi)).status, 'CANCELLED');
+    assert.equal(await tickets(oi), 0);
+    const ses = await sesion(s.sessionId);
+    assert.notEqual(ses.status, 'ABANDONED', 'la mesa sigue');
+    assert.equal(ses.total_amount, '1000.00', 'lo de los demás no se toca');
+    assert.equal((await auditoria(s.sessionId, 'qr_person_reject')).length, 1);
+    const res = await fetch(`${srv.baseUrl}/api/session/orders`, { headers: { Authorization: `Bearer ${intruso.token}` } });
+    assert.equal(res.status, 401, 'su pase ya no ve la mesa');
+    assert.equal((await enSalon(s.sessionId)).held_count, 0);
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: no se puede sacar así a quien ya consumió', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const [[p]] = await db.query('SELECT public_id FROM session_participants WHERE id = ?', [s.participantId]);
+    await assert.rejects(() => tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'reject', participant: p.public_id }, mozoReq()), (e) => e.status === 409);
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: en una mesa abierta por el mozo, el primer pedido por QR de cada uno espera', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    n += 1;
+    const [t] = await db.query('INSERT INTO tables (tenant_id, branch_id, code, seats) VALUES (?, ?, ?, 8)', [T, ctx.branchId, `C${n}`]);
+    const qr = await tablesRepo.createQrToken(T, ctx.branchId, t.insertId);
+    const opened = await tablesSvc.openSessionFromSalon(T, { branchId: ctx.branchId, tableId: t.insertId }, mozoReq());
+    const g = await sumarPersona({ qr, sessionId: opened.id }, 'Gus');
+    const o = await borrador(g);
+    assert.equal((await orderSvc.submitOrder(T, o, guest)).held, true);
+    assert.equal((await enSalon(opened.id)).held_kind, 'person');
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: confirmar y sacar a la persona a la vez, gana uno', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const x = await sumarPersona(s, 'Xavi');
+    const ox = await borrador(x);
+    await orderSvc.submitOrder(T, ox, guest);
+    await Promise.allSettled([
+      tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept' }, mozoReq()),
+      tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'reject', participant: x.publicId }, mozoReq()),
+    ]);
+    const st = (await pedido(ox)).status;
+    assert.ok(['QUEUED', 'CANCELLED'].includes(st));
+    assert.equal(await tickets(ox), st === 'QUEUED' ? 1 : 0);
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('la decisión por persona valida el formato', () => {
+  const schema = require('../src/modules/tables/tables.schema');
+  assert.equal(schema.qrOpening.parse({ decision: 'reject', participant: '01HZZZZZZZZZZZZZZZZZZZZZZZ' }).participant, '01HZZZZZZZZZZZZZZZZZZZZZZZ');
+  assert.throws(() => schema.qrOpening.parse({ decision: 'reject', participant: 'x'.repeat(200) }));
+});
+
+// ---- Arreglos de la revisión (2026-12-21): sólo pasa a quien el mozo vio
+test('cada persona nueva: «Son de la mesa» deja pasar sólo a los que el mozo tenía en pantalla', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const beto = await sumarPersona(s, 'Beto');
+    const ob = await borrador(beto);
+    await orderSvc.submitOrder(T, ob, guest);
+    // El mozo abre el aviso (ve a Beto) y, antes de tocar, se suma otro.
+    const visto = (await tablesSvc.heldSummary(T, s.sessionId)).people.map((p) => p.participant);
+    const otro = await sumarPersona(s, 'Otro');
+    const oo = await borrador(otro);
+    await orderSvc.submitOrder(T, oo, guest);
+    const r = await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept', participants: visto }, mozoReq());
+    assert.deepEqual(r.submitted, [ob]);
+    assert.equal((await pedido(ob)).status, 'QUEUED');
+    assert.equal((await pedido(oo)).status, 'DRAFT', 'el que no vio sigue esperando');
+    assert.deepEqual((await enSalon(s.sessionId)).held.map((h) => h.name), ['Otro']);
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: al sacar a alguien se cancela también lo que tenía a medio armar', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const x = await sumarPersona(s, 'Xime');
+    const o1 = await borrador(x);
+    await orderSvc.submitOrder(T, o1, guest);
+    const o2 = await borrador(x); // empezó otro mientras esperaba
+    await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'reject', participant: x.publicId }, mozoReq());
+    assert.equal((await pedido(o1)).status, 'CANCELLED');
+    assert.equal((await pedido(o2)).status, 'CANCELLED', 'no queda un borrador colgado que frene la mesa');
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('cada persona nueva: aprobada por el mozo, aunque su pedido no salga por stock, lo siguiente va directo', async () => {
+  await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
+  try {
+    const s = await mesaConfirmada();
+    const y = await sumarPersona(s, 'Yami');
+    const o = await orderSvc.createOrder(T, { branchId: ctx.branchId, sessionId: s.sessionId, participantId: y.participantId, channel: 'TABLE' }, guest);
+    await orderSvc.addItem(T, o.id, { productCode: 'medialuna', qty: 1 }, guest);
+    await orderSvc.submitOrder(T, o.id, guest);
+    await db.query("UPDATE products SET stock_qty = 0 WHERE tenant_id = ? AND code = 'medialuna'", [T]);
+    const r = await tablesSvc.decideQrOpening(T, s.sessionId, { decision: 'accept' }, mozoReq());
+    assert.equal(r.skipped.length, 1);
+    const o2 = await borrador(y);
+    assert.ok(!(await orderSvc.submitOrder(T, o2, guest)).held, 'ya la aprobó: no vuelve a esperar');
+  } finally { await settingsRepo.set(T, 'tables.qr_confirm_each_person', false); }
+});
+
+test('«Son de la mesa» con una lista: valida el formato', () => {
+  const schema = require('../src/modules/tables/tables.schema');
+  assert.deepEqual(schema.qrOpening.parse({ decision: 'accept', participants: ['A1'] }).participants, ['A1']);
+  assert.throws(() => schema.qrOpening.parse({ decision: 'accept', participants: Array(60).fill('A') }));
+});

@@ -98,6 +98,9 @@ async function openSessionFromSalon(tenantId, { tableId, assignSelfAsWaiter }, r
 async function listOpenSessions(tenantId, branchId) {
   const rows = await repo.listOpenSessions(tenantId, branchId || null);
   const out = await attachStale(tenantId, rows);
+  for (const r of out) {
+    if (Number(r.held_count) > 0) { const h = await heldSummary(tenantId, r.id); r.held = h.people; r.held_kind = h.kind; }
+  }
   // "🙋 Llamar al mozo": campo nuevo, null si nadie llamó (ver waiterCalls.js).
   return out.map((r) => ({
     ...r,
@@ -852,7 +855,23 @@ async function setSessionPeople(tenantId, sessionId, input, req) {
 //    DESPUÉS del commit: lo que el comensal retuvo justo antes también sale.
 //  - reject: los retenidos se cancelan (son borradores: sin stock, sin
 //    cocina, sin cobro) y la cuenta se cierra; los pases dejan de servir.
-async function decideQrOpening(tenantId, sessionId, { decision }, req) {
+// Qué espera al mozo, por persona: «Ana: 2× Café, 1× Tostado». kind: 'open'
+// (primer pedido de la mesa) o 'person' (alguien que se sumó después).
+async function heldSummary(tenantId, sessionId) {
+  const s = await repo.findSessionById(tenantId, sessionId);
+  if (!s) throw new NotFoundError('Esa mesa no existe.');
+  const rows = await require('../orders/orders.repository').heldDetail(tenantId, sessionId);
+  const byPerson = new Map();
+  for (const r of rows) {
+    const k = r.participant_id ?? 0;
+    if (!byPerson.has(k)) byPerson.set(k, { participant: r.public_id ?? null, name: r.name ?? 'Sin nombre', items: [] });
+    byPerson.get(k).items.push({ qty: Number(r.qty), name: r.variant_snapshot ? `${r.name_snapshot} (${r.variant_snapshot})` : r.name_snapshot });
+  }
+  const kind = s.opened_by_kind === 'guest' && !s.confirmed_at ? 'open' : 'person';
+  return { kind, people: [...byPerson.values()] };
+}
+
+async function decideQrOpening(tenantId, sessionId, { decision, participant = null, participants = null }, req) {
   const userId = actorOf(req);
   const ordersRepo = require('../orders/orders.repository');
   const done = await retryOnDeadlock(() => withTransaction(async (conn) => {
@@ -862,8 +881,39 @@ async function decideQrOpening(tenantId, sessionId, { decision }, req) {
       throw new ConflictError('Esta mesa ya se cerró (quizás otro mozo la rechazó).', { code: 'SESSION_CLOSED' });
     }
     if (cur.confirmed_at || cur.opened_by_kind !== 'guest') {
-      if (decision === 'accept') return { cur, already: true };
-      throw new ConflictError('Esta mesa ya está confirmada: no se puede rechazar. Si no hay nadie, usá «Cerrar mesa».', { code: 'ALREADY_CONFIRMED' });
+      if (decision === 'accept') {
+        // Sólo pasan las personas que el mozo tenía en pantalla (si mandó la
+        // lista): quien se sumó después sigue esperando y vuelve a sonar.
+        let only = null;
+        if (Array.isArray(participants)) {
+          only = [];
+          for (const pub of participants) {
+            const p = await repo.findParticipantByPublicId(tenantId, sessionId, pub, conn);
+            if (p && !p.left_at) only.push(p.id);
+          }
+        }
+        await ordersRepo.approveHeldPeople(tenantId, sessionId, only, conn);
+        return { cur, already: true, only };
+      }
+      // Mesa confirmada: «No es de la mesa» saca sólo a esa persona (nivel
+      // «Confirmar cada persona nueva»). Nunca a quien ya consumió.
+      if (!participant) {
+        throw new ConflictError('Esta mesa ya está confirmada: no se puede rechazar. Si no hay nadie, usá «Cerrar mesa».', { code: 'ALREADY_CONFIRMED' });
+      }
+      const p = await repo.findParticipantByPublicId(tenantId, sessionId, participant, conn);
+      if (!p || p.left_at) throw new NotFoundError('Esa persona ya no está en la mesa.');
+      const held = await ordersRepo.listHeldOrdersOf(tenantId, sessionId, p.id, conn);
+      if (!held.length || await ordersRepo.personApproved(tenantId, sessionId, p.id, conn)) {
+        throw new ConflictError('Esa persona no tiene un pedido esperando: no se puede sacar así. Usá «quitar de la mesa».', { code: 'NOTHING_TO_REJECT' });
+      }
+      const theirs = await ordersRepo.listOpenDraftsOf(tenantId, sessionId, p.id, conn);
+      for (const id of theirs) {
+        const o = await ordersRepo.lockOrder(tenantId, id, conn);
+        await ordersRepo.recordEvent(tenantId, id, o.status, 'CANCELLED', { actorKind: 'staff', actorId: userId, reason: 'qr_person_rejected' }, conn);
+        await ordersRepo.updateOrderStatus(tenantId, id, 'CANCELLED', { cancelled_at: 'now' }, conn);
+      }
+      await repo.removeParticipant(tenantId, sessionId, p.id, conn);
+      return { cur, person: { id: p.id, name: p.display_name }, cancelled: theirs };
     }
     if (decision === 'accept') {
       await repo.confirmSession(tenantId, sessionId, userId, conn);
@@ -891,8 +941,26 @@ async function decideQrOpening(tenantId, sessionId, { decision }, req) {
   const { cur } = done;
   const ordersSvc = require('../orders/orders.service');
   const actor = { kind: 'staff', actorId: userId, req };
-  // Ya confirmada: igual se manda lo que haya quedado retenido (no queda nada trabado).
-  if (done.already) return { decision, already: true, ...(await ordersSvc.releaseHeldOrders(tenantId, sessionId, actor)) };
+  if (done.person) {
+    await writeAudit({ req, tenantId, branchId: cur.branch_id, entityType: 'table_session', entityId: sessionId, action: 'qr_person_reject',
+      before: { participant: done.person.name }, after: { cancelled_orders: done.cancelled } });
+    const participants = await repo.listParticipants(tenantId, sessionId);
+    publish({ tenantId, branchId: cur.branch_id, topic: 'session', event: 'participant_left',
+      data: { sessionId: cur.public_id, participantCount: participants.filter((x) => !x.left_at).length } });
+    publish({ tenantId, branchId: cur.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, confirmed: true } });
+    return { decision, already: false, person: done.person.name, cancelled: done.cancelled, submitted: [], skipped: [] };
+  }
+  // Ya confirmada: se manda lo que esté retenido (personas nuevas, o lo que
+  // haya quedado) y, si salió algo, queda registrado quién lo aprobó.
+  if (done.already) {
+    const r = await ordersSvc.releaseHeldOrders(tenantId, sessionId, actor, { participantIds: done.only });
+    if (r.submitted.length) {
+      await writeAudit({ req, tenantId, branchId: cur.branch_id, entityType: 'table_session', entityId: sessionId, action: 'qr_person_accept',
+        after: { confirmed_by: userId, orders: r.submitted } });
+      publish({ tenantId, branchId: cur.branch_id, topic: 'tables', event: 'session_updated', data: { sessionId, confirmed: true } });
+    }
+    return { decision, already: true, ...r };
+  }
   await writeAudit({ req, tenantId, branchId: cur.branch_id, entityType: 'table_session', entityId: sessionId,
     action: decision === 'accept' ? 'qr_opening_accept' : 'qr_opening_reject',
     after: decision === 'accept' ? { confirmed_by: userId } : { cancelled_orders: done.cancelled }, reason: done.reason ?? null });
@@ -1039,7 +1107,7 @@ module.exports = {
   callWaiter, clearWaiterCall, _resetKnocksForTests,
   listTables, getTable, createTable, updateTable, deleteTable, rotateQr,
   openSessionFromSalon, listOpenSessions, listStaleSessions, reactivateSession, autoFinishSession, runHousekeeping,
-  staffSessionView, assignWaiter, setSessionPeople, decideQrOpening, closeSession, forceCloseSession, moveSession,
+  staffSessionView, assignWaiter, setSessionPeople, decideQrOpening, heldSummary, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
 };

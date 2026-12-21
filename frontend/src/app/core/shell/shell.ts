@@ -106,12 +106,26 @@ interface NavItem {
           @if (c.firstOrder) {
             <!-- Primer pedido por QR (5.31 #3): no va a cocina hasta que el mozo confirma. -->
             <p class="modal-icon">🙋</p>
-            <h3>Mesa {{ c.tableCode }}: primer pedido por QR</h3>
-            <p>¿Hay clientes <strong>sentados en la mesa</strong>? Hasta que confirmes, el pedido no va a la cocina. Si no hay nadie, alguien pidió desde afuera.</p>
+            @if (c.held?.kind === 'person') {
+              <h3>Mesa {{ c.tableCode }}: se sumó alguien nuevo y pidió</h3>
+              <p>¿Es <strong>de la mesa</strong>? Hasta que confirmes, no va a la cocina. Si no es, tocá <strong>Ver la mesa</strong> y, en Salón, <strong>No es de la mesa</strong> al lado de su nombre.</p>
+            } @else {
+              <h3>Mesa {{ c.tableCode }}: primer pedido por QR</h3>
+              <p>¿Hay clientes <strong>sentados en la mesa</strong>? Hasta que confirmes, el pedido no va a la cocina. Si no hay nadie, alguien pidió desde afuera.</p>
+            }
+            @if (c.held?.people?.length) {
+              <ul class="held-list">
+                @for (h of c.held!.people; track $index) {
+                  <li><strong>{{ h.name }}:</strong> @for (it of h.items; track $index) { {{ it.qty }}× {{ it.name }}@if (!$last) {, } }</li>
+                }
+              </ul>
+            }
             <div class="modal-actions">
               @if (currentUser.hasPermission('tables:open_session')) {
-                <button class="primary" (click)="decideOpening(c.sessionId, c.tableCode, 'accept')">✅ Sí, están</button>
-                <button (click)="decideOpening(c.sessionId, c.tableCode, 'reject')">❌ No hay nadie</button>
+                <button class="primary" (click)="decideOpening(c.sessionId, c.tableCode, 'accept')">{{ c.held?.kind === 'person' ? '✅ Son de la mesa' : '✅ Sí, están' }}</button>
+                @if (c.held?.kind !== 'person') {
+                  <button (click)="decideOpening(c.sessionId, c.tableCode, 'reject')">❌ No hay nadie</button>
+                }
               }
               <button (click)="goToNewGuestTable(c.sessionId, c.branchId)">👉 Ver la mesa</button>
             </div>
@@ -325,6 +339,7 @@ interface NavItem {
         position: fixed; inset: 0; background: rgba(20, 16, 12, 0.5);
         display: grid; place-items: center; z-index: 50; padding: var(--space-4);
       }
+      .held-list { text-align: left; margin: 6px 0 10px; padding-left: 20px; font-size: 1.05rem; }
       .modal-card {
         background: var(--surface); border-radius: var(--radius); padding: var(--space-5);
         max-width: 340px; width: 100%; text-align: center; box-shadow: var(--shadow-2);
@@ -377,7 +392,7 @@ export class Shell implements OnDestroy {
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
   // del comensal); "Después" sólo cierra este cartel: la mesa sigue marcada
   // en Mesas hasta que alguien toque "Ya voy".
-  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; firstOrder?: boolean; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
+  readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; firstOrder?: boolean; held?: { kind: string; people: { participant: string | null; name: string; items: { qty: number; name: string }[] }[] } | null; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
   // «No lo conozco» (2026-12-11).
   readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
   dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
@@ -469,8 +484,13 @@ export class Shell implements OnDestroy {
         // 5.31 #3: primer pedido de una mesa abierta por QR, espera al mozo.
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
-        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: null, firstOrder: true, branchId: d.branchId ?? null }]);
-        this.alerts.ring(`Mesa ${code}: primer pedido, ¿están sentados?`);
+        this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: null, firstOrder: true, held: null, branchId: d.branchId ?? null }]);
+        this.alerts.ring(`Mesa ${code}: pidieron por QR, ¿están en la mesa?`);
+        // Qué pidió cada uno, para decidir de un vistazo.
+        this.api.get<{ kind: string; people: any[] }>(`/api/tables/sessions/${d.sessionId}/held`).subscribe({
+          next: (h) => this.calls.update((l) => l.map((x) => (x.sessionId === d.sessionId && x.firstOrder ? { ...x, held: h } : x))),
+          error: () => { /* el aviso sirve igual */ },
+        });
       } else if (e.event === 'session_updated' && e.data?.confirmed) {
         // Otro mozo ya confirmó el primer pedido por QR: se cierra el aviso.
         this.calls.update((l) => l.filter((x) => !(x.sessionId === e.data.sessionId && x.firstOrder)));
@@ -574,8 +594,12 @@ export class Shell implements OnDestroy {
   dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   decideOpening(sessionId: number, code: string, decision: 'accept' | 'reject') {
     if (decision === 'reject' && !confirm(`¿Seguro que no hay nadie en la mesa ${code}? Se cancela el pedido y se cierra la mesa.`)) return;
+    const c = this.calls().find((x) => x.sessionId === sessionId);
     this.dismissCall(sessionId);
-    this.api.post(`/api/tables/sessions/${sessionId}/qr-opening`, { decision }).subscribe({ error: (e) => alert(e?.error?.error ?? 'No se pudo guardar. Probá desde Salón.') });
+    // «Son de la mesa»: sólo las personas que se ven en el aviso.
+    const seen = (c?.held?.people ?? []).map((p) => p.participant).filter((p): p is string => !!p);
+    const body = decision === 'accept' && c?.held?.kind === 'person' ? { decision, participants: seen } : { decision };
+    this.api.post(`/api/tables/sessions/${sessionId}/qr-opening`, body).subscribe({ error: (e) => alert(e?.error?.error ?? 'No se pudo guardar. Probá desde Salón.') });
   }
   addSeatFromCall(sessionId: number) {
     this.dismissCall(sessionId);

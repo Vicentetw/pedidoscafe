@@ -25,6 +25,8 @@ interface OpenSession {
   draft_count?: number; // «✏️ N sin mandar»: no entran en el cobro
   total_amount?: string; paid_amount?: string;
   held_count?: number; // primer pedido por QR esperando que el mozo confirme (5.31 #3)
+  held?: { participant: string | null; name: string; items: { qty: number; name: string }[] }[]; // qué pidió cada uno
+  held_kind?: 'open' | 'person'; // primer pedido de la mesa, o alguien que se sumó después
   people_max?: number; // tope por QR: lo habilitado hoy o los «Lugares» de la mesa (5.31 #1)
   table_id?: number;
   waiter_name?: string | null; // mozo de la mesa: el que la abrió o el primero que la atendió
@@ -42,7 +44,7 @@ function cardFor(code: string, zone: string | null, t: Table | null, s: OpenSess
   const key = s ? `s${s.id}` : `t${t?.id}`;
   const base = { key, code, zone, table: t, session: s };
   if (!s) return { ...base, state: 'free', icon: '', label: 'libre', rank: 10 };
-  if (s.held_count) return { ...base, state: 'call', icon: '🙋', label: '¿Están sentados?', rank: 0 };
+  if (s.held_count) return { ...base, state: 'call', icon: '🙋', label: s.held_kind === 'person' ? '¿Es de la mesa?' : '¿Están sentados?', rank: 0 };
   if (s.waiter_call) return { ...base, state: 'call', icon: '🙋', label: s.waiter_call.newGuest ? 'Quiere entrar' : 'Te llama', rank: 1 };
   if (s.stale) return { ...base, state: 'stale', icon: '⚠', label: 'Colgada', rank: 2 };
   if (s.bill_request && !s.bill_request.ackAt) return { ...base, state: 'bill', icon: '🧾', label: 'Pide la cuenta', rank: 3 };
@@ -95,11 +97,29 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
       }
       @for (s of confirming(); track s.id) {
         <!-- Primer pedido por QR (5.31 #3): el pedido no va a cocina hasta que el mozo confirma. -->
-        <div class="calling" role="alert">
-          <span>🙋 <strong>Mesa {{ s.table_code }}: primer pedido por QR.</strong> ¿Hay clientes sentados en la mesa? Hasta que confirmes, no va a la cocina.</span>
+        <div class="calling held" role="alert">
+          @if (s.held_kind === 'person') {
+            <span>🙋 <strong>Mesa {{ s.table_code }}: se sumó alguien nuevo y pidió.</strong> ¿Es de la mesa? Hasta que confirmes, no va a la cocina.</span>
+          } @else {
+            <span>🙋 <strong>Mesa {{ s.table_code }}: primer pedido por QR.</strong> ¿Hay clientes sentados en la mesa? Hasta que confirmes, no va a la cocina.</span>
+          }
+          <!-- Qué pidió cada uno: para ver de un vistazo si tiene sentido con lo que hay en la mesa. -->
+          <ul class="held-list">
+            @for (h of s.held ?? []; track $index) {
+              <li><strong>{{ h.name }}:</strong> @for (it of h.items; track $index) { {{ it.qty }}× {{ it.name }}@if (!$last) {, } }
+                @if (s.held_kind === 'person' && h.participant && canMove()) {
+                  <button class="link danger" [disabled]="deciding() === s.id" (click)="rejectPerson(s, h.participant!, h.name)">❌ No es de la mesa</button>
+                }
+              </li>
+            }
+          </ul>
           @if (canMove()) {
-            <button class="primary" [disabled]="deciding() === s.id" (click)="decideOpening(s, 'accept')">✅ Sí, están</button>
-            <button [disabled]="deciding() === s.id" (click)="decideOpening(s, 'reject')">❌ No hay nadie</button>
+            <div class="row">
+              <button class="primary" [disabled]="deciding() === s.id" (click)="decideOpening(s, 'accept')">{{ s.held_kind === 'person' ? '✅ Son de la mesa' : '✅ Sí, están' }}</button>
+              @if (s.held_kind !== 'person') {
+                <button [disabled]="deciding() === s.id" (click)="decideOpening(s, 'reject')">❌ No hay nadie</button>
+              }
+            </div>
           }
         </div>
       }
@@ -404,6 +424,10 @@ const STATUS_LABEL: Record<string, string> = { OPEN: 'Abierta', ORDERING: 'Pidie
     .pend .warn { color: var(--warning, #f5a04a); font-weight: 700; }
     .draft-help { background: var(--warning-soft, var(--surface-2)); padding: 10px 12px; border-radius: var(--radius-sm); margin: 6px 0; }
     .main-actions { margin: 0 0 10px; }
+    .calling.held { flex-direction: column; align-items: stretch; }
+    .held-list { margin: 4px 0; padding-left: 18px; font-size: 1.05rem; }
+    .held-list li { margin: 4px 0; }
+    .link.danger { color: var(--danger); margin-left: 8px; min-height: 40px; }
     .people, .people-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: 1.05rem; }
     .people button { min-height: 44px; }
     .people-edit input { width: 80px; font-size: 1.1rem; min-height: 44px; }
@@ -528,10 +552,19 @@ export class StaffTables implements OnInit, OnDestroy {
   // «Primer pedido por QR» (5.31 #3): confirmar manda el pedido a la cocina;
   // rechazar lo cancela y cierra la mesa (los celulares de esa mesa quedan afuera).
   readonly deciding = signal<number | null>(null);
+  rejectPerson(s: OpenSession, participant: string, name: string) {
+    if (!confirm(`¿${name} no es de la mesa ${s.table_code}? Se cancela lo que pidió y queda afuera de la mesa.`)) return;
+    this.postOpening(s, { decision: 'reject', participant });
+  }
   decideOpening(s: OpenSession, decision: 'accept' | 'reject') {
     if (decision === 'reject' && !confirm(`¿Seguro que no hay nadie en la mesa ${s.table_code}? Se cancela el pedido y se cierra la mesa.`)) return;
+    // «Son de la mesa»: sólo las personas que se ven en pantalla.
+    const seen = (s.held ?? []).map((h) => h.participant).filter((p): p is string => !!p);
+    this.postOpening(s, decision === 'accept' && s.held_kind === 'person' ? { decision, participants: seen } : { decision });
+  }
+  private postOpening(s: OpenSession, body: { decision: 'accept' | 'reject'; participant?: string; participants?: string[] }) {
     this.deciding.set(s.id);
-    this.api.post<{ skipped?: { reason: string }[] }>(`/api/tables/sessions/${s.id}/qr-opening`, { decision }).subscribe({
+    this.api.post<{ skipped?: { reason: string }[] }>(`/api/tables/sessions/${s.id}/qr-opening`, body).subscribe({
       next: (r) => {
         this.deciding.set(null);
         if (r?.skipped?.length) this.error.set(`Algo no salió: ${r.skipped.map((x) => x.reason).join(' · ')}`);

@@ -431,10 +431,13 @@ async function removeItem(tenantId, orderId, itemId, actor) {
 // 5.31 #3: la cuenta ya está confirmada; manda los pedidos retenidos por el
 // camino de siempre (atómico e idempotente). El que no puede salir (sin
 // stock, sin ítems) deja de estar retenido: el cliente lo ve y lo corrige.
-async function releaseHeldOrders(tenantId, sessionId, actor) {
+async function releaseHeldOrders(tenantId, sessionId, actor, { participantIds = null } = {}) {
   const submitted = [];
   const skipped = [];
-  for (const id of await repo.listHeldOrders(tenantId, sessionId)) {
+  const ids = participantIds
+    ? (await Promise.all(participantIds.map((p) => repo.listHeldOrdersOf(tenantId, sessionId, p)))).flat().sort((a, b) => a - b)
+    : await repo.listHeldOrders(tenantId, sessionId);
+  for (const id of ids) {
     try {
       await submitOrder(tenantId, id, { kind: 'staff', actorId: actor?.actorId ?? null, req: actor?.req });
       submitted.push(id);
@@ -446,13 +449,23 @@ async function releaseHeldOrders(tenantId, sessionId, actor) {
   return { submitted, skipped };
 }
 
-// 5.31 #3: ¿hay que esperar al mozo? Sólo si el local no lo apagó y la
-// cuenta todavía no tiene nada mandado (las cuentas abiertas antes de este
-// cambio, o que ya consumieron, siguen directo).
-async function needsWaiterConfirm(tenantId, session, conn) {
+// 5.31 #3: ¿hay que esperar al mozo? Tres niveles por sucursal:
+//  - «Libre» (tables.confirm_first_qr_order = false): nunca.
+//  - «Confirmar al abrir la mesa» (de fábrica): el primer pedido de una cuenta
+//    abierta por QR, sin confirmar y sin nada mandado (las cuentas que ya
+//    consumieron siguen directo).
+//  - «Confirmar cada persona nueva» (además tables.qr_confirm_each_person):
+//    también el primer pedido de cada persona que se suma después de que el
+//    mozo confirmó la mesa (o a una mesa que abrió el mozo).
+async function mustHold(tenantId, session, order, conn) {
   const on = (await settingsRepo.get(tenantId, 'tables.confirm_first_qr_order', session.branch_id)) !== false;
   if (!on) return false;
-  return !(await repo.hasConsumedOrders(tenantId, session.id, conn));
+  if (session.opened_by_kind === 'guest' && !session.confirmed_at) {
+    return !(await repo.hasConsumedOrders(tenantId, session.id, conn));
+  }
+  const each = (await settingsRepo.get(tenantId, 'tables.qr_confirm_each_person', session.branch_id)) === true;
+  if (!each || !order.participant_id) return false;
+  return !(await repo.personApproved(tenantId, session.id, order.participant_id, conn));
 }
 
 async function submitOrder(tenantId, orderId, actor) {
@@ -484,12 +497,14 @@ async function submitOrder(tenantId, orderId, actor) {
     // mozo confirme que están sentados. Se decide con la mesa bloqueada (el
     // mismo bloqueo que toma la confirmación): o queda retenido y la
     // confirmación lo manda, o ve la cuenta ya confirmada y sigue directo.
-    if (session && session.opened_by_kind === 'guest' && !session.confirmed_at) {
-      if (actor.kind === 'staff') {
-        // El mozo manda el pedido desde la mesa: está ahí, eso confirma.
-        confirmedNow = await tablesRepo.confirmSession(tenantId, session.id, actor.actorId ?? null, conn);
-      } else if (await needsWaiterConfirm(tenantId, session, conn)) {
-        const first = !(await repo.listHeldOrders(tenantId, session.id, conn)).length;
+    if (session && actor.kind === 'staff' && session.opened_by_kind === 'guest' && !session.confirmed_at) {
+      // El mozo manda el pedido desde la mesa: está ahí, eso confirma.
+      confirmedNow = await tablesRepo.confirmSession(tenantId, session.id, actor.actorId ?? null, conn);
+    } else if (session && actor.kind !== 'staff') {
+      if (await mustHold(tenantId, session, order, conn)) {
+        // Suena con el primer retenido de la mesa y con cada persona nueva que queda esperando.
+        const first = !(await repo.listHeldOrders(tenantId, session.id, conn)).length
+          || (order.participant_id && !(await repo.listHeldOrdersOf(tenantId, session.id, order.participant_id, conn)).length);
         if (await repo.markHeld(tenantId, orderId, conn)) {
           await repo.recordEvent(tenantId, orderId, order.status, order.status, { actorKind: actor.kind, actorId: actor.actorId, reason: 'held_for_waiter' }, conn);
         }

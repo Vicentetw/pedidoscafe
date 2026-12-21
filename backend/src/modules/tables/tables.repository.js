@@ -328,7 +328,14 @@ async function confirmSession(tenantId, sessionId, userId, conn = pool) {
       WHERE tenant_id = :tenantId AND id = :sessionId AND confirmed_at IS NULL`,
     { tenantId, sessionId, userId }
   );
-  return r.affectedRows > 0;
+  if (!r.affectedRows) return false;
+  // Los que están ahora quedan aprobados (nivel «Confirmar cada persona nueva»).
+  await conn.query(
+    `UPDATE session_participants SET approved_at = CURRENT_TIMESTAMP
+      WHERE tenant_id = :tenantId AND session_id = :sessionId AND left_at IS NULL AND approved_at IS NULL`,
+    { tenantId, sessionId }
+  );
+  return true;
 }
 // No cuenta como actividad (igual que anotar el mozo).
 async function setSessionMaxPeople(tenantId, sessionId, maxPeople, conn = pool) {

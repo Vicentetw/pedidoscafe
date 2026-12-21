@@ -226,6 +226,66 @@ async function listHeldOrders(tenantId, sessionId, conn = pool) {
 async function clearHeld(tenantId, orderId, conn = pool) {
   await conn.query('UPDATE orders SET held_at = NULL WHERE tenant_id = :tenantId AND id = :orderId', { tenantId, orderId });
 }
+// Nivel «Confirmar cada persona nueva»: ¿esta persona ya está aprobada? Sí si
+// estaba en la mesa cuando el mozo la confirmó (approved_at, migración 0020)
+// o si ya tiene algo mandado.
+async function personApproved(tenantId, sessionId, participantId, conn = pool) {
+  const [[r]] = await conn.query(
+    `SELECT (p.approved_at IS NOT NULL) AS was_there,
+            EXISTS (SELECT 1 FROM orders o WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId
+                      AND o.participant_id = :participantId AND o.status NOT IN ('DRAFT','REJECTED_STOCK','CANCELLED')) AS consumed
+       FROM table_sessions s JOIN session_participants p ON p.session_id = s.id AND p.id = :participantId
+      WHERE s.tenant_id = :tenantId AND s.id = :sessionId`,
+    { tenantId, sessionId, participantId }
+  );
+  // Persona que no está en esta mesa: ante la duda, se retiene.
+  return !!r && (!!Number(r.was_there) || !!Number(r.consumed));
+}
+// Qué espera al mozo, por persona (para el aviso «qué pidió cada uno»).
+async function heldDetail(tenantId, sessionId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT o.id AS order_id, o.participant_id, p.public_id, COALESCE(p.nickname, p.display_name) AS name,
+            oi.qty, oi.name_snapshot, oi.variant_snapshot
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       LEFT JOIN session_participants p ON p.id = o.participant_id
+      WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId
+        AND o.status IN ('DRAFT','REJECTED_STOCK') AND o.held_at IS NOT NULL
+      ORDER BY o.id, oi.id`,
+    { tenantId, sessionId }
+  );
+  return rows;
+}
+// Todo lo que la persona tiene sin mandar (retenido o a medio armar): al
+// sacarla de la mesa se cancela entero, así no queda un borrador colgado.
+async function listOpenDraftsOf(tenantId, sessionId, participantId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId AND participant_id = :participantId
+        AND status IN ('DRAFT','REJECTED_STOCK') ORDER BY id`,
+    { tenantId, sessionId, participantId }
+  );
+  return rows.map((r) => r.id);
+}
+// «Son de la mesa»: quedan aprobados (aunque su pedido no salga por stock).
+// ids = null: todas las personas con algo retenido.
+async function approveHeldPeople(tenantId, sessionId, ids, conn = pool) {
+  if (Array.isArray(ids) && !ids.length) return;
+  await conn.query(
+    `UPDATE session_participants SET approved_at = CURRENT_TIMESTAMP
+      WHERE tenant_id = :tenantId AND session_id = :sessionId AND approved_at IS NULL
+        ${Array.isArray(ids) ? 'AND id IN (:ids)' : `AND id IN (SELECT o.participant_id FROM orders o WHERE o.tenant_id = :tenantId
+              AND o.session_id = :sessionId AND o.status IN ('DRAFT','REJECTED_STOCK') AND o.held_at IS NOT NULL AND o.participant_id IS NOT NULL)`}`,
+    { tenantId, sessionId, ids }
+  );
+}
+async function listHeldOrdersOf(tenantId, sessionId, participantId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId AND participant_id = :participantId
+        AND status IN ('DRAFT','REJECTED_STOCK') AND held_at IS NOT NULL ORDER BY id`,
+    { tenantId, sessionId, participantId }
+  );
+  return rows.map((r) => r.id);
+}
 // ¿La cuenta ya tiene algo mandado a la operación? (las cuentas abiertas antes
 // de este cambio no se retienen).
 async function hasConsumedOrders(tenantId, sessionId, conn = pool) {
@@ -288,5 +348,5 @@ module.exports = {
   updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, setOrderTotals, recomputeSessionTotal,
   addItem, findItem, listItems, updateItemQty, deleteItem,
   setItemStation, setItemKitchenStatus, setItemAgeCheck, countUnresolvedAgeChecks,
-  recordEvent, listEvents, draftOrdersInSession, markHeld, listHeldOrders, hasConsumedOrders, clearHeld,
+  recordEvent, listEvents, draftOrdersInSession, markHeld, listHeldOrders, hasConsumedOrders, clearHeld, personApproved, heldDetail, listHeldOrdersOf, listOpenDraftsOf, approveHeldPeople,
 };
