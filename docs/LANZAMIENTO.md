@@ -12,7 +12,7 @@ El sistema hace todo el recorrido completo:
 - se cobra en efectivo o con Mercado Pago;
 - hay caja, stock y reportes.
 
-Tiene 402 pruebas automáticas del servidor, todas en verde.
+Tiene 646 pruebas automáticas del servidor, todas en verde (2026-12-22). Lista vigente de lo que falta: `AGENT_HANDOFF.md` §4.
 
 **Está listo para un piloto con un primer cliente** si antes se hace la parte A. **No está listo para vender a varios locales** hasta hacer la parte B: hoy los cobros por Mercado Pago de todas las empresas irían a una sola cuenta.
 
@@ -27,7 +27,7 @@ Tiene 402 pruebas automáticas del servidor, todas en verde.
 | A3 | **Probar que un backup se puede restaurar** | Un backup que nunca se probó no sirve el día que hace falta | Claude + dueño |
 | A4 | **Pase del comensal: revisar las 2 horas** (`SESSION_TOKEN_TTL_HOURS` en Render) | Lo que lo frena de verdad es la inactividad (45 minutos); con 2 horas, un grupo que se queda más tiempo tiene que volver a entrar | Dueño (cambiar el valor en Render) |
 | A5 | **Mercado Pago del cliente:** cargar su token y la clave del webhook en Render, y hacer un pago real de prueba | Hoy hay una sola cuenta para todo el sistema. Con un solo cliente sirve si es la de él | Dueño + cliente |
-| A6 | **Plata que traba mesas** (R3, R4, R5 del mapa) | Pagos de Mercado Pago a medias que nunca vencen, mesa cobrada de más que no cierra y anular lo ya entregado | Claude |
+| A6 | ~~**Plata que traba mesas** (R3, R4, R5 del mapa)~~ **Hecho 2026-12-09**; quedan las fallas de Mercado Pago de `KNOWN_ISSUES.md` 5.36 | Pagos de Mercado Pago a medias que nunca vencen, mesa cobrada de más que no cierra y anular lo ya entregado | Claude |
 | A7 | ~~**Permisos** (R7, R8, R9)~~ **Hecho 2026-12-09** | Avisos en vivo según permiso y sucursal; recalcular Analítica pide permiso de gestión; la configuración de sucursal gana sobre la de empresa | Claude |
 | A8 | **Entorno de pruebas (staging)** | Hoy cada publicación va directo a producción. Con un cliente usándolo, cada cambio tiene que probarse antes en una copia: otro servicio de Render y un canal de vista previa de Firebase | Claude + dueño (costo chico) |
 | A9 | **Facturación:** el sistema emite tickets **no fiscales**; AFIP no está hecho | El local sigue facturando con lo que usa hoy. Dejarlo **acordado por escrito** con el cliente | Dueño |
@@ -36,14 +36,14 @@ Tiene 402 pruebas automáticas del servidor, todas en verde.
 | A12 | **Aviso si se cae:** monitoreo cada 5 minutos con alerta al celular (UptimeRobot o similar, gratis) | Enterarse antes que el cliente | Claude (configurar) |
 | A13 | **Carga del local:** borrar la demo, cargar el menú real con fotos, personal y roles, mesas e imprimir los QR | Arranque limpio | Dueño + cliente (Claude ayuda) |
 | A14 | **Piloto acompañado:** 1 o 2 días con poco movimiento, alguien presente y una lista de lo que falla | Lo que falla en el local real no aparece en las pruebas | Dueño |
-| A15 | **Manual corto por rol** (mozo, cocina, caja, dueño) | Capacitación en 10 minutos | Claude (a partir de los tutoriales) |
+| A15 | ~~**Manual corto por rol** (mozo, cocina, caja, dueño)~~ **Hecho 2026-12-21** (`docs/manual/`, faltan capturas) | Capacitación en 10 minutos | Claude (a partir de los tutoriales) |
 
 ### Arreglos de pantalla que conviene hacer antes del piloto
 De la lista de mejoras (`KNOWN_ISSUES.md`), los que más se van a notar el primer día:
-- **5.5:** en el Menú, al agregar una categoría queda elegida otra, y los productos parecen estar en la nueva.
-- **5.6:** cargar un producto con foto de una sola vez.
-- **4.1:** "Pide la cuenta" aparece aunque nadie la pidió.
-- **4.2:** aviso de "listo" al mozo.
+- **5.5 (hecho):** en el Menú, al agregar una categoría queda elegida otra, y los productos parecen estar en la nueva.
+- **5.6 (hecho):** cargar un producto con foto de una sola vez.
+- **4.1 (hecho):** "Pide la cuenta" aparece aunque nadie la pidió.
+- **4.2 (hecho):** aviso de "listo" al mozo.
 - **8.1:** cobrar con tarjeta o transferencia (hoy sólo efectivo y Mercado Pago).
 
 ---

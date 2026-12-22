@@ -4,7 +4,8 @@
 //
 // Uso (desde la raíz del repo):  node docs/manual/generar-manual.mjs
 // Necesita Chrome o Edge instalado (lo usa para imprimir el PDF).
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -128,6 +129,18 @@ const navegadores = [
 ];
 const nav = navegadores.find(existsSync);
 if (!nav) { console.log('HTML listo; no encontré Chrome/Edge para el PDF:', outHtml); process.exit(0); }
-execFileSync(nav, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer',
-  `--print-to-pdf=${outPdf}`, pathToFileURL(outHtml).href], { stdio: 'ignore' });
+// Se imprime en una carpeta temporal (perfil aparte: con Chrome abierto el
+// modo sin ventana no arranca con el mismo perfil) y después se copia: si el
+// PDF está abierto en otro programa, no se puede pisar y Chrome no avisa.
+const tmp = mkdtempSync(join(tmpdir(), 'manual-'));
+const tmpPdf = join(tmp, 'manual.pdf');
+execFileSync(nav, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', `--user-data-dir=${join(tmp, 'perfil')}`,
+  `--print-to-pdf=${tmpPdf}`, pathToFileURL(outHtml).href], { stdio: 'ignore' });
+if (!existsSync(tmpPdf)) { console.error('No se generó el PDF (Chrome/Edge falló).'); process.exit(1); }
+try {
+  copyFileSync(tmpPdf, outPdf);
+} catch (err) {
+  console.error(`No se pudo guardar ${outPdf}: ¿está abierto en otro programa? Cerralo y volvé a correr. (${err.code})`);
+  process.exit(1);
+}
 console.log('Manual listo:', outPdf);

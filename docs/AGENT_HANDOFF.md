@@ -1,72 +1,119 @@
-# Handoff para el próximo agente
+# Traspaso para el próximo agente
 
-Última actualización: 2026-12-21 · **Publicado 2026-12-21 (migraciones 0018–0021 corridas en Clever): tope de personas por mesa, confirmación del mozo del primer pedido por QR (tres niveles por sucursal, «qué pidió cada uno»), juntar mesas. Suite 629/629. Manual de uso en PDF: `docs/manual/` (regenerar con `node docs/manual/generar-manual.mjs` al cambiar tutoriales). Pendientes: resto del 5.31 #1 (tope de ítems sin mandar, rate limit del QR, Turnstile, /health/db), XSS de «Imprimir QR» (5.31 #2), sucursales (5.31 #4), invitaciones (5.31 #5); «3 + 4» en cocina/Para entregar/Caja; campo Zona en Mesas y QR; «Ahora en el local»; avisos en la base; plano.**
+**Verificado contra el código el 2026-12-22** (rama `feat/ola1-ux`, código en `f37858c`). Suite 646/646, compilación del frontend sin errores, producción respondiendo.
 
-## Estado
-- Producción arriba: backend `https://pedidoscafe.onrender.com`, frontend `restiapedidos.web.app`. El dueño aún no lo usa con clientes reales.
-- Suite backend: 341 tests, 341/341 con `backend/scripts/test-local.sh` (también con `DB_CONNECTION_LIMIT=1`).
-- Falla 2 y `docs/` publicados en `main`.
-- Auditoría completa de solo lectura hecha el 2026-11-03; hallazgos en `KNOWN_ISSUES.md`.
+> Antes de proponer o programar algo, buscalo acá (§3 y §4) **y en el código**. El dueño lo pidió expresamente: no rehacer lo que ya está hecho. Si un documento viejo contradice a este, vale este; si este contradice al código, vale el código.
 
-## Plan de corrección (orden fijado por el dueño)
-| # | Tema | Estado |
+## 1. Qué hay publicado y qué no
+
+| | Estado |
+|---|---|
+| Producción (backend Render + frontend Firebase) | `main` = `b651b83`, publicado el 2026-12-21 |
+| Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
+| **Con commit en la rama, sin publicar** | `b37837a` (manual en PDF), `8400e46` («Pagar»), `f37858c` (devoluciones MP) y el commit de documentación siguiente |
+| Uso real | Todavía sin clientes reales |
+
+**Guardado en la rama y sin publicar (falta el «sí» del dueño para publicar):**
+1. **Devoluciones por Mercado Pago apagadas (F0-pre):** `payments.{service,schema,routes}.js`, `settings.routes.js`, `test/refunds-mp-disabled.test.js`, `payments-page.ts`, `settings-page.ts`. Auditoría del código: APROBADO CON CONDICIONES, ya corregidas (sin una segunda auditoría después de corregir). Diseño en `planes/`.
+2. **«Pagar» en un solo lugar (cliente):** `client/pay-sheet.ts` (nuevo) y `client/order-panel.ts`. Compila; **no se probó en pantalla** con una mesa real.
+3. **Documentación:** esta actualización, `planes/`, `historial/`, `manual/`. `tutorials.ts` tiene textos de 1 y 2.
+
+Al publicar: ninguna migración. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
+
+## 2. Próximo paso (orden recomendado; cada punto espera autorización)
+1. Publicar lo que está en la rama (con «sí» del dueño).
+2. Seguridad chica y grave: escapar el nombre de la mesa en «Imprimir QR» (§4 S1), invitaciones (S2), topes contra el llenado de la base (S3).
+3. Fallas de cobro de Mercado Pago que ya existen (P1 a P4). Tocan el motor de dinero.
+4. Plan v7 de Mercado Pago por empresa (`planes/README.md`). **Bloquea tener un segundo cliente.**
+5. Cocina y avisos (C1 a C4), después el resto de §4.
+6. Piloto en un local real, con servidor y base pagos (`LANZAMIENTO.md`).
+
+## 3. Ya está hecho: no volver a programarlo
+
+| Tema | Dónde |
+|---|---|
+| Cliente: QR sin instalar nada, entrar sin escribir el nombre, menú con fotos y descripción, buscador, aclaración por producto, letra grande «Aa», estado en vivo | `features/client/` |
+| Llamar al mozo, pedir la cuenta, invitar por link que vence | `features/client/`, `core/table-session.ts` |
+| Cobrar mi parte, toda la mesa o partes iguales | `payments.service.js` `chargeSession`, `splitEqual` |
+| Envío individual por defecto (cada uno manda lo suyo) | setting `orders.guest_send_scope` |
+| El mozo confirma el primer pedido por QR; tres niveles por sucursal; el aviso muestra qué pidió cada uno | `tables.confirm_first_qr_order`, `tables.qr_confirm_each_person`; `mesa-confirmar-primer-pedido.test.js` |
+| Tope de personas por mesa, «Personas para hoy», «+ Sumar 1 lugar», lugares editables | `TABLE_FULL`, `table_sessions.max_people` |
+| Juntar y separar mesas; cambiar de mesa | `/sessions/:id/join`, `/unjoin`, `moveSession`; `mesa-juntar.test.js` |
+| Cierre automático de mesas, cuenta colgada, «Liberar mesa» con aviso; un pedido sin mandar no deja que la mesa se libere sola | `tables.housekeeping.js` |
+| Salón en tarjetas con lo urgente primero; «Pagado · en cocina / sin mandar» | `staff/staff-tables.ts` |
+| El mozo carga pedidos en la mesa | `staff/table-order-composer.ts` |
+| Aviso «listo para llevar», «Para entregar», quién entregó | `core/shell/shell.ts`, `staff/to-deliver.ts` |
+| Cocina recuerda la estación | `staff/staff-kds.ts` |
+| «📋 Pedidos de hoy» para el dueño | `/admin/pedidos` |
+| Caja paso 1 (pantalla clara) y cobro en Mostrador | `admin/cash-page.ts`, `staff/counter-charge.ts` |
+| Pago de MP a medias vence solo; si vence y después se aprueba, se acredita | `expireMpPayments`; transición EXPIRED→APPROVED |
+| Reportes con Excel y PDF; cada venta guarda su categoría | `admin/analytics-page.ts`, migraciones 0016 y 0017 |
+| Fotos de productos con recorte | `admin/photo-cropper.ts`, variable `IMAGE_STORAGE` |
+| Cartel «sin conexión, reintentar» | `core/shell/shell.ts` |
+| Ayuda «?» en cada pantalla y manual en PDF | `core/help/tutorials.ts`, `docs/manual/` |
+
+El detalle, por fecha, está en `CHANGELOG.md`.
+
+## 4. Lo que falta de verdad (comprobado en el código el 2026-12-22, salvo donde se aclara)
+
+**Seguridad**
+| # | Qué | Evidencia |
 |---|---|---|
-| 1 | Pedidos con mesa cerrada / participante quitado | Hecho y publicado (`74e1513`) |
-| 2 | Aislamiento multiempresa en pedidos | Hecho y publicado (`7be7f81`) |
-| 3 | Webhook y transiciones de MercadoPago | Hecho y publicado (refund de MP pasa a la 5) |
-| 4 | Efectivo y movimientos de caja | Hecho y publicado (frontend: deploy manual a Firebase) |
-| 5 | Cancelaciones, devoluciones y saldos. **Devoluciones congeladas por decisión del dueño (2026-11-06)**: no tocar `refundPayment` ni el refund de MP hasta que lo pida | Hecho y publicado sin devoluciones (+ ruta 7b) |
-| 6 | Respuestas HTTP y falta de stock | Hecho y publicado (sin stock ahora es 409) |
-| 7 | Analítica y conciliación | Hecho y publicado |
-| 8 | Validaciones adicionales y seguridad | **En curso**. Parte 1 (purga, outbox 10 s, conexión anidada) hecha. Siguen: mesas y login configurables, seguridad del comensal, sesiones mezcladas, `/api/stream`, permisos/locks |
+| S1 ALTA | «Imprimir QR» escribe el nombre de la mesa sin escapar: puede robar la sesión de quien imprime | `admin/tables-page.ts:272` (`document.write` con `t.name`); `firebase.json` sin CSP |
+| S2 MEDIA | Invitar un email que ya tiene cuenta en Firebase la reutiliza sin verificar | `platform/users.service.js` `inviteUser` |
+| S3 ALTA | Sin tope de productos sin mandar por mesa: se puede llenar la base de 10 MB | no se encontró ningún límite en `backend/src` |
+| S4 MEDIA | `/health/db` consulta la base antes del límite de pedidos por minuto | `app.js:31`, antes de `applySecurity` |
+| S5 MEDIA | Un usuario puede operar otra sucursal de su misma empresa | KNOWN_ISSUES 5.31 #4 (anotado el 2026-12-18, no re-probado) |
+| S6 | El cajero y otros roles tienen `payments:refund` | `0002_seed_system_roles.sql`; cambiarlo es migración |
 
-## Diseño aprobado 2026-11-10: mesas y login (falla 8, partes 2A y 2B)
-Dueño: "todo con avisos y configurable sin romper nada". Todo por sucursal vía `settings` (con default si no hay fila).
+**Cobros (motor de dinero: requiere autorización expresa)**
+| # | Qué | Evidencia |
+|---|---|---|
+| P1 | Un pago rechazado y después aprobado no se acredita ni avisa | máquina de estados de pagos: `REJECTED: []`; `applyMpPaymentUpdate`. **Falta reproducirlo con una prueba** |
+| P2 | Un segundo pago aprobado en el mismo link se descarta sin aviso | `mapped === payment.status` en `applyMpPaymentUpdate`. Que MP lo permita es hipótesis |
+| P3 | No se compara lo cobrado por MP con lo esperado; la llamada a MP no tiene tiempo límite; el link no vence en MP; no hay `back_urls` | `payments/providers/mercadopago.provider.js` |
+| P4 | El celular de cada cliente recibe cuánto debe y pagó cada uno | `GET /api/session/payments/balance` |
+| P5 | **Una sola cuenta de MP para todas las empresas** | `config.js:77` |
+| P6 | «Pagar mi parte» no mira la configuración `orders.allow_individual_payment` | `payments.session.routes.js` |
 
-**2A — Mesas** (job periódico + regla al escanear QR):
-1. Sin consumo (ningún pedido confirmado, saldo 0) e inactiva `tables.auto_release_minutes` (60) → `ABANDONED`, mesa libre.
-2. Pagada (saldo 0 con pedidos) e inactiva `tables.paid_autoclose_minutes` (30) → `CLOSED`.
-3. Con saldo: NUNCA se cierra sola. Inactiva `tables.stale_hours` (3) → "mesa colgada": se ve en Mesas y en Conciliación; un QR nuevo NO entra a esa sesión ("pendiente de cierre, llamá al mozo").
-4. `tables.day_close_hour` (4): a esa hora se aplican 1 y 2 sin esperar inactividad; las con saldo quedan marcadas.
-Bug encontrado y NO corregido: el próximo cliente que escanea una mesa abierta entra a la sesión vieja (lo resuelve 2A.3).
+**Cocina y avisos**
+| # | Qué | Evidencia |
+|---|---|---|
+| C1 | El orden de urgencia está al revés (NORMAL sale primero). Hoy no se nota: **ninguna pantalla** permite marcar un pedido como urgente | `kitchen.repository.js:152`, `FIELD(...) DESC`; leído, sin prueba |
+| C2 | Los avisos del salón tapan la pantalla de Cocina al dueño o encargado | KNOWN_ISSUES 5.32 |
+| C3 | Sin contador en el menú ni bandeja de avisos; Cocina no separa «Por empezar / Preparando» | ídem |
+| C4 | Los avisos viven en memoria: se pierden al publicar o reiniciar | KNOWN_ISSUES 5.18, 5.19, 5.25 |
 
+**Producto**
+- Factura electrónica (ARCA/AFIP): `afip.provider.js` es un esqueleto sin implementar.
+- Cobrar con tarjeta o transferencia: solo existen `CASH` y `MERCADOPAGO`.
+- Imprimir comanda y ticket: no existe (solo se imprimen reportes y QR).
+- Propinas: el servidor las acepta; ninguna pantalla las pide.
+- Extras: el servidor los soporta; ninguna pantalla los ofrece. El mozo tampoco puede cargar aclaraciones.
+- «Agotado por hoy» con un toque: no existe (solo por stock en cero).
+- Promociones: el cliente no las ve en el menú.
+- Caja pasos 2 y 3: informe por medio de pago, conteo de billetes, historial de cajas cerradas.
+- Mostrador: menú sin categorías ni buscador.
+- Pagar antes de la cocina, opcional por empresa (5.33). Clientes, cupones y premios desde el celular. Aviso push con la app cerrada.
+- Zona de la mesa: la API la acepta, falta el campo en «Mesas y QR». Plano del salón: no existe.
+- «Mesa 3 + 4» no se ve en Cocina, Para entregar ni Caja. Los dispositivos no se pueden borrar (5.34).
+- Vencimiento de la sesión del personal: no existe (diseño «2B» en `historial/`).
+- Pantallas sin pruebas automáticas y sin CI. Quedan unas 36 ventanas del navegador (`prompt`, `confirm`, `alert`).
+- La API acepta configuraciones que no están en la pantalla: `tables.join_notice`, `tables.qr_mode`, `tables.claim_same_device`, `tables.guest_remove_only_without_orders`, `tables.waiters_can_reassign`, `orders.guest_send_scope`, `orders.reservation_ttl_minutes`, `kitchen.counter_deliver_staff`. Y nadie lee `tips.*`, `loyalty.points_*`, `alcohol.min_age`, `cancellation.free_window_minutes` ni `currency`.
 
-### Estado de 2A: publicada en `main` (b885faf) el 2026-11-20
-Probada: 6/6 y suite 322/322 (también con `DB_CONNECTION_LIMIT=1`). Backend en Render. **Frontend sin subir a Firebase**: la CLI estaba logueada con `tupctw@gmail.com`, sin acceso a `restiapedidos`; el dueño tiene que hacer `firebase login:add` con la cuenta del proyecto o subirlo él (`DEPLOY.md` §6). Pendiente de decisión del dueño: imágenes del menú (¿plan Blaze de Firebase?) o 2B primero.
-- Backend: `tables/tables.housekeeping.js` (reglas puras + política por sucursal con `settingsRepo.getAll`), `tables.repository.js` (`listHousekeepingCandidates`, `housekeepingFacts`, `sessionIdleMinutes`, `idle_minutes` en `listOpenSessions`), `tables.service.js` (`autoFinishSession`, `runHousekeeping`, `reactivateSession`, `listStaleSessions`, `stale`/`idleMinutes` en mesas abiertas, `SESSION_STALE` en `startSession`), `jobs/tableHousekeeping.js` (cada 5 min, arrancado en `server.js`), ruta `POST /api/tables/sessions/:id/reactivate`, `staleSessions` en Conciliación, claves nuevas en `settings.routes.js`.
-- Actividad = `GREATEST(table_sessions.last_activity_at, MAX(orders.updated_at))`, en minutos calculados en SQL (inmune a zona horaria). Hora de cierre en la zona de `branches.timezone`.
-- Frontend: tarjeta "Mesas: cierre automático" en Configuración; marca "Cuenta colgada" + ayuda + botón "Sigue ocupada" en Mesas (staff y admin); línea en Conciliación. Compila.
-- NO se tocó el aviso existente "mesa abierta hace mucho" (`orders.abandon_timeout_minutes`, por tiempo desde que se abrió): es otro contrato.
-- Test: `test/tables-housekeeping.test.js` (tenant 998915, 6 tests).
-- Herramientas nuevas: `backend/scripts/test-local.sh` (MySQL descartable + Firebase simulado, aborta si la base no es la descartable) y `backend/test/support/fake-firebase.js`.
+La lista larga, con detalle, sigue en `KNOWN_ISSUES.md`.
 
-**2B — Login del personal** (no empezado):
-1. Inactividad por tipo: admin/caja `auth.idle_minutes_admin` (30), mozo `auth.idle_minutes_waiter` (240), cocina sin cierre.
-2. Hora de cierre del local: el backend rechaza tokens con `auth_time` anterior al último cierre (no se saltea desde el front).
-3. Aviso 1 min antes con botón "Sigo acá".
+## 5. Pendientes del dueño (el agente no tiene acceso)
+- Render → Environment: decir solo si `MP_WEBHOOK_SECRET` y `TURNSTILE_SECRET` tienen valor, y cuánto vale `SESSION_TOKEN_TTL_HOURS` (`render.yaml` dice 2; el código, 6).
+- Firebase → Authentication: si cualquiera puede crearse una cuenta, y si quedaron usuarios `test-*`.
+- Render: agregar `https://localhost` a `CORS_ORIGINS` para la app Android y regenerar el APK.
+- Revisar los «Lugares» de cada mesa.
 
-## Revisión UX del comensal (2026-11-20, sin implementar)
-Pantalla del comensal (`client/table-session.ts`, `client/order-panel.ts`), en orden de impacto:
-1. El menú queda al fondo, debajo de "Invitá", personas y modo. Poner el menú primero.
-2. Al tocar "+" no hay respuesta visible (el carrito está arriba) y el error sale al final. Barra de carrito fija abajo, cantidad +/−.
-3. No muestra descripción, etiquetas, tiempo de preparación ni modificadores (el backend los manda en el menú público).
-4. "Revisar y confirmar" y "Ya pedimos todo — avisar a cocina" se contradicen. Un solo "Enviar a cocina".
-5. **Bug:** el estado del pedido no se actualiza solo. `openStream` (core/table-session.ts) sólo escucha `participant_joined`, `order_mode_changed` y `session_closed`.
-6. Falta "Llamar al mozo", "Pedir la cuenta" y pagar en efectivo/tarjeta; la propina (`tips.mode`) no aparece.
-7. Precios "ARS 1000.00" (formato es-AR), ids "#a3F9k", `confirm()` nativo.
-Recomendación dada al dueño: 1, 2, 4, 5 y 7 primero (sólo frontend), después imágenes.
-
-## Agenda de funciones nuevas (pedidas 2026-11-06, después del plan)
-1. **Imágenes de productos.** La DB ya tiene `products.image_url` y el backend lo acepta, pero no hay subida ni se muestra en ninguna pantalla. No guardar imágenes en MySQL (límite 10 MB) ni en disco de Render (se borra). Propuesta: Firebase Storage, con subida autorizada por el backend (permiso de catálogo vive en MySQL, no en Firebase) a `tenants/{id}/products/`. Verificar si el bucket `restiapedidos.firebasestorage.app` exige plan Blaze. Tampoco hay campo de foto ni descripción en `admin/catalog-page.ts`.
-2. **Imágenes livianas automáticas.** Achicar en el navegador antes de subir (WebP, ~800 px y miniatura ~300 px, ~50-100 KB), carga diferida (`loading="lazy"`) y tamaño fijo en la grilla. Así la web y la app no se ponen pesadas.
-3. **Carrusel "Ofertas del día"** arriba del menú del comensal.
-4. **Promociones visibles** para el comensal. El módulo `promotions` ya existe (admin + aplicación por el staff); falta mostrarlas en el menú.
-
-Regla: una por vez, con test que falle antes, suite completa e informe; no empezar la siguiente sin visto bueno.
-
-## Entorno local (cuidado)
-- `.env` de la raíz apunta a `127.0.0.1:3307`, ocupado por `mysql_local` (otro proyecto: no tocar).
-- Probar con un MySQL descartable en otro puerto y `DB_*` por variable de entorno (dotenv no las pisa).
-- Firebase: dejar `FIREBASE_SERVICE_ACCOUNT*` vacías o usar un preload que simule `firebase-admin`.
-- Pendiente del dueño: agregar `https://localhost` a `CORS_ORIGINS` en Render (app Android) y regenerar el APK.
-- Pendiente del dueño: revisar en la consola de Firebase si quedaron usuarios `test-*` de la corrida del 2026-10-30.
+## 6. Cómo trabajar acá
+- **Pruebas:** `bash backend/scripts/test-local.sh [archivo]`, con Docker Desktop abierto. Nunca con el `.env` real: apunta al MySQL de otro proyecto y los tests crean usuarios en el Firebase de producción.
+- **Dinero:** `refundPayment` y todo el motor de cobros, solo con autorización expresa y auditor independiente.
+- **Multiempresa siempre:** toda función nueva se configura por empresa, con la sucursal pudiendo pisarla, y lleva prueba de aislamiento.
+- **Publicar:** `main` se despliega solo en Render. El frontend se sube a mano a Firebase (`DEPLOY.md` §6); la cuenta activa de la CLI puede no tener acceso al proyecto.
+- **Render gratis:** se duerme a los 15 minutos. Si no despierta (pasó el 2026-12-18 por una falla de Render), Manual Deploy → Restart service.
+- **Migraciones:** las corre el dueño, desde Git Bash con `export DB_*` (`DEPLOY.md` §3.2).
+- **Respuestas al dueño:** cortas, en castellano simple, lo principal primero.

@@ -1,7 +1,7 @@
 # Estrategia de pruebas
 
 ## Existente
-- Backend: `node --test --test-concurrency=1`, 51 archivos, 283 tests contra MySQL real. Cubre aislamiento por empresa, RBAC, máquinas de estado, flujos de pedido/cocina/pago/webhook, stock, caja, promos, fidelización, fiscal, mesa cerrada.
+- Backend: `node --test --test-concurrency=1`, 99 archivos, 646 tests (2026-12-22) contra MySQL real. Cubre aislamiento por empresa, RBAC, máquinas de estado, flujos de pedido/cocina/pago/webhook, stock, caja, promos, fidelización, fiscal, mesa cerrada.
 - Frontend: **0 tests**. Sin e2e. Sin CI.
 
 ## Cómo correr sin riesgo (forma corta)

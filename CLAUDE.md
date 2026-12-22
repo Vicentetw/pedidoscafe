@@ -2,7 +2,7 @@
 
 Antes de cualquier cambio leé, en este orden:
 0. `docs/SYSTEM_MAP.md` (mapa completo del sistema: módulos, rutas, tablas, flujos, settings, env, jobs)
-1. `docs/AGENT_HANDOFF.md` (estado actual y próxima tarea)
+1. `docs/AGENT_HANDOFF.md` (estado actual, qué ya está hecho, qué falta y próxima tarea; los planes, en `docs/planes/`)
 2. `docs/KNOWN_ISSUES.md`
 3. `docs/CRITICAL_FUNCTIONS.md`
 4. Lo demás de `docs/` según lo que vayas a tocar.

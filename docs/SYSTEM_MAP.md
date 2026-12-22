@@ -1,6 +1,6 @@
 # Mapa completo del sistema
 
-> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado contra el código el 2026-12-08 (commit `6202e8c`). El análisis de estado, riesgos y prioridades está en §15.
+> **Punto de entrada para cualquier agente o programador.** Describe cómo está armado el sistema **hoy**, verificado completo contra el código el 2026-12-08 (commit `6202e8c`) y actualizado con cada cambio hasta el 2026-12-22, sin otra relectura completa. Qué falta hoy: `AGENT_HANDOFF.md` §4. El análisis de §15 es una foto del 2026-12-08.
 > El estado del trabajo en curso está en `AGENT_HANDOFF.md`; los bugs conocidos, en `KNOWN_ISSUES.md`.
 > **Regla:** quien cambie una ruta, tabla, setting, job, evento, permiso o pantalla actualiza la sección correspondiente de este archivo **en el mismo commit**. Ver §14.
 
@@ -73,7 +73,7 @@ pedidoscofee/
 │   ├── migrations/          0001…0017 .sql + run-sql.js (checksum; NUNCA editar una ya aplicada)
 │   ├── seeds/               dev-seed.js (empresa/superadmin) · demo-content.js (demo; no corre en production)
 │   ├── scripts/test-local.sh   ÚNICA forma segura de correr tests (§12)
-│   └── test/                71 archivos node:test, 387 tests; helpers/ y support/fake-firebase.js
+│   └── test/                99 archivos node:test, 646 tests (2026-12-22); helpers/ y support/fake-firebase.js
 ├── frontend/                Angular 20 standalone + signals; Capacitor 8 (android/)
 │   └── src/app/
 │       ├── app.routes.ts    3 superficies (§8)
@@ -226,7 +226,8 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - POST `/sessions/:sid/split-equal`;
   - POST `/orders/:oid/charge` (mostrador; lo usa `staff/counter-charge.ts` desde Mostrador; sólo pedidos confirmados y no cancelados);
   - POST `/:id/check-mp-status`;
-  - POST `/:id/refund` [payments:refund]: **congelado por decisión del dueño, no tocar**.
+  - POST `/:id/refund` [payments:refund]: un pago de MP sólo con `payments.mp_refunds_enabled` (apagado de fábrica) o con `manual: true` (anotar la devolución hecha por fuera, sin llamar a MP; F0-pre 2026-12-22). Efectivo igual que siempre.
+  - GET `/refund-options?branchId=` [payments:refund]: `{ mpRefundsEnabled }`.
 - **Comensal:** GET `/balance` y POST `/`, que paga con MP y devuelve `checkoutUrl`.
 - **Webhook:** POST `/webhooks/mercadopago`. Nunca confía en el payload, siempre vuelve a consultar a MP, y es idempotente (`mp_webhook_events`).
 - `providers/`: `cash.provider.js` y `mercadopago.provider.js` (checkout preference con `notification_url = PUBLIC_BACKEND_URL/webhooks/mercadopago`).
@@ -470,6 +471,7 @@ Además están `/login` (email y contraseña, o Google; recuperar contraseña) y
 - «Se sumó Juan» / «No lo conozco» (desde 2026-12-11, 5.14): `participant_joined` trae `participantPublicId` y `notice` (setting `tables.join_notice`, default true; no avisa cuando alguien vuelve con su llave). `POST /api/session/participants/:publicId/report` → evento `unknown_guest` (tema tables) → cartel en el shell del personal. Un aviso por persona, en memoria.
 - «Soy yo» sólo desde el mismo celular (desde 2026-12-11, 5.15): `POST /api/public/table-sessions` devuelve `claimKey` (JWT `table-claim`, `auth/sessionToken.js issueClaimKey/claimKeyMatches`) y `renamed`; con `claim:true` se reusa a la persona sólo si llega su `claimKey`; si no, entra como «Ana 2». `PATCH /api/session/me {displayName}` para cambiarse el nombre. Setting `tables.claim_same_device` (default true). El celular guarda la llave en `pc.claim.<qr>`.
 - 🧾 Pedir la cuenta (desde 2026-12-10): botón en `features/client/table-session.ts` → `POST /api/session/request-bill` (`DELETE` = "Ya no, gracias", sólo quien la pidió). En memoria en `backend/src/modules/tables/billRequests.js`, separado del llamado: no repite, 60 s de espera tras pedir/atender/cancelar, vence a las 2 h. No toca dinero ni el estado de la mesa. Excepción de inactividad por lista exacta (`IDLE_EXEMPT` en `auth/sessionToken.js`). `GET /api/session` trae `billRequest`. Shell: cola `bills` (después de llamados y platos listos) con «Voy a cobrar»/«Ya voy»/«Después» (90 s); «listo para llevar» también tiene «Después».
+- `features/client/pay-sheet.ts` (2026-12-21): panel «¿Qué querés pagar?» que abre todo botón «Pagar» del comensal (barra y tarjeta): mi parte (INDIVIDUAL), toda la mesa (GROUP) y pedir la cuenta; `order-panel.ts` lo actualiza al volver de Mercado Pago (`pageshow`).
 - `features/client/send-sheet.ts` (desde 2026-12-07): panel "Tu pedido" que abre la barra de abajo; manda el borrador con `submitOrder` en un paso y muestra "👍 Tu pedido ya está en la cocina".
 - `table-session.ts`: guarda el JWT del comensal en localStorage por mesa. Su SSE escucha todos los eventos de la mesa (participantes, modo, `order_*`, `balance_updated`, `session_closed`, disponibilidad del menú) y sube `liveTick`; `order-panel.ts` recarga pedidos y saldo con cada cambio (desde 2026-12-04).
 
@@ -509,6 +511,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 | `tables.housekeeping_enabled` | true | `tables.housekeeping` |
 | `tables.auto_release_minutes` | 60 | idem |
 | `tables.paid_autoclose_minutes` | 30 | idem |
+| `payments.mp_refunds_enabled` | false | `payments.service refundPayment` y `GET /api/payments/refund-options`: devolver por MP desde el sistema (F0-pre, 2026-12-22) |
 | `payments.mp_pending_expire_minutes` | 30 | `payments.service expireStaleMpPayments` (job `expireMpPayments`, cada 5 min): pago de MP a medias → EXPIRED (desde 2026-12-09) |
 | `tables.close_when_paid` | false | idem (desde 2026-12-09). false = la mesa paga sigue abierta (✅ Pagada en Salón, se puede pedir más) hasta "Liberar mesa" o `paid_autoclose_minutes`; true = se cierra al instante |
 | `tables.guest_idle_minutes` | 45 | sin movimiento (entrada o cambio de sus pedidos) → el comensal no puede pedir ni tocar la mesa (409 `GUEST_IDLE`); mirar y pagar sí. Lo lee `auth/sessionToken.js` |
@@ -584,7 +587,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 71 archivos y 387 tests, todos verdes al 2026-12-08. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 99 archivos y 646 tests, todos verdes al 2026-12-22. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;
@@ -620,6 +623,8 @@ Si algo de este mapa no coincide con el código, **manda el código**: corregí 
 
 ## 15. Análisis del sistema (2026-12-08, commit `6202e8c`)
 
+> **Foto vieja (2026-12-08).** Lo vigente está en `AGENT_HANDOFF.md` §3 y §4. Desde entonces se hicieron, entre otros: M1, M2, K2, juntar mesas, confirmación del mozo y manual de uso.
+
 Foto del estado del sistema: qué tamaño tiene, qué está sólido, qué riesgos quedan y en qué orden conviene atacarlos. Cada riesgo dice cómo se verificó:
 - **verificado** = mirado en el código ese día;
 - **reproducido** = probado con un test;
@@ -631,10 +636,10 @@ El detalle de cada punto está en `KNOWN_ISSUES.md` y en `AUDITORIA_UX_2026-12-0
 
 | Qué | Cuánto |
 |---|---|
-| Backend (`backend/src`) | ~10 800 líneas JS; 14 módulos; ~149 rutas |
-| Frontend (`frontend/src/app`) | ~8 600 líneas TS; 21 pantallas con ruta, todas con tutorial |
-| Base | 17 migraciones, ~70 tablas |
-| Tests | 71 archivos, **387/387** con `test-local.sh` (2026-12-08). Frontend: **0 tests automáticos** |
+| Backend (`backend/src`) | ~12 900 líneas JS; 14 módulos; ~200 rutas (2026-12-22) |
+| Frontend (`frontend/src/app`) | ~11 900 líneas TS (2026-12-22); 21 pantallas con ruta, todas con tutorial |
+| Base | 21 migraciones, ~70 tablas |
+| Tests | 99 archivos, **646/646** con `test-local.sh` (2026-12-22). Frontend: **0 tests automáticos** |
 | Dependencias backend | 11 directas (express, mysql2, zod, firebase-admin, jsonwebtoken, helmet, cors, express-rate-limit, geoip-lite, ulid, dotenv) |
 | Archivos más grandes | `orders.service.js` 678, `tables.service.js` 628, `payments.service.js` 615, `client/table-session.ts` 592, `client/order-panel.ts` 560 |
 | Historia | 82 commits en `main`; producción en Render + Firebase, **todavía sin clientes reales** |

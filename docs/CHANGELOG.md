@@ -2,6 +2,23 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-22 — Documentación puesta al día (sin cambios de código)
+- `AGENT_HANDOFF.md` rehecho contra el código: qué está publicado, qué está sin publicar, qué ya está hecho y qué falta, con evidencia. El anterior queda en `historial/`.
+- Carpeta nueva `planes/`: plan v6 de Mercado Pago por empresa (rechazado), informes del auditor y diseño de F0-pre, que estaban fuera del proyecto.
+- `KNOWN_ISSUES.md`: marcado lo que figuraba abierto y ya estaba hecho; nuevo 5.36. Cifras al día en `SYSTEM_MAP.md`, `PROJECT_MAP.md`, `TESTING_STRATEGY.md` y `LANZAMIENTO.md`.
+
+## 2026-12-22 — Devoluciones por Mercado Pago apagadas (F0-pre; sin publicar)
+- Por decisión del dueño, **devolver por Mercado Pago desde el sistema queda apagado de fábrica**, por empresa (la sucursal puede pisarlo) con la configuración `payments.mp_refunds_enabled` (Configuración → «Permitir devolver por Mercado Pago»). La cambia quien tenga `settings:manage` (dueño, administrador general) o el superadmin.
+- Apagado: `POST /api/payments/:id/refund` de un pago de MP responde 409 `MP_REFUNDS_DISABLED`. Con `manual: true` («Registrar devolución hecha por fuera») corre la **misma contabilidad de siempre** (fila `refunds` APPROVED con el número de operación en `provider_ref`, transacción `refunded_manual`, estado del pago, `paid_amount`, Analítica) **sin llamar a Mercado Pago**; auditoría `refund_manual`.
+- Un pago de MP que Mercado Pago ya avisó como devuelto (REFUNDED sin fila en `refunds`) se puede anotar hasta su monto; el aviso posterior no cuenta dos veces.
+- Ruta nueva `GET /api/payments/refund-options?branchId=` [payments:refund] para que Cobros sepa si mostrar «Devolver por Mercado Pago».
+- Efectivo sin cambios. Cambio de contrato aceptado: un pago de MP sin `provider_ref` ahora también pide `manual`.
+- Pruebas: `backend/test/refunds-mp-disabled.test.js` (17, nuevas). Suite 646/646; ninguna prueba existente modificada. Sin migraciones.
+
+## 2026-12-21 — «Pagar» en un solo lugar (cliente; sin publicar)
+- Reporte del dueño: el «Pagar» de la barra de abajo sólo bajaba la pantalla y los que pagaban estaban en una tarjeta más arriba; parecía que no andaba. Ahora todo «Pagar» (barra y tarjeta «Falta pagar») abre `features/client/pay-sheet.ts`: «Pagar mi parte», «Pagar toda la mesa» (Mercado Pago, mismo cobro INDIVIDUAL/GROUP de siempre) y «Pedir la cuenta al mozo». Mientras abre dice «Abriendo Mercado Pago…»; los errores salen en el mismo panel. Al volver con «atrás» (`pageshow` persistido) se actualiza y avisa que puede intentar de nuevo. Sin cambios en el servidor ni en pruebas. Tutorial `cliente-mesa` actualizado.
+- `docs/manual/generar-manual.mjs`: imprime en una carpeta temporal y copia; avisa si el PDF está abierto en otro programa (antes no se regeneraba y no avisaba).
+
 ## 2026-12-21 — Manual de uso en PDF
 - `docs/manual/generar-manual.mjs` arma `manual.html` y `Manual_de_uso_Restia_Pedidos.pdf` (21 páginas, letra grande) con los textos de `tutorials.ts`, ordenados por puesto, más «Problemas frecuentes». Una pantalla nueva sin capítulo sale igual en «Otras pantallas». Sin cambios en la app.
 
