@@ -48,7 +48,7 @@ async function mesaConPedido() {
   return { orderId: o.id, sessionId: sess.id };
 }
 
-async function mandarJuntos(cantidad, preparar = async () => {}, { toleraChoque = false } = {}) {
+async function mandarJuntos(cantidad, preparar = async () => {}) {
   const mesas = [];
   for (let i = 0; i < cantidad; i += 1) mesas.push(await mesaConPedido());
   for (const m of mesas) await preparar(m);
@@ -58,9 +58,7 @@ async function mandarJuntos(cantidad, preparar = async () => {}, { toleraChoque 
   clearTimeout(timer);
   if (r === 'TRABADO') trabado = true;
   assert.notEqual(r, 'TRABADO', 'los pedidos quedaron esperando una conexión que nunca se libera');
-  const errores = r.filter((x) => x.status === 'rejected').map((x) => x.reason)
-    .filter((e) => !(toleraChoque && e.code === 'ER_LOCK_DEADLOCK'));
-  assert.deepEqual(errores.map((e) => e.message), []);
+  assert.deepEqual(r.filter((x) => x.status === 'rejected').map((x) => x.reason.message), []);
   const [rows] = await db.query('SELECT status, held_at FROM orders WHERE id IN (?)', [mesas.map((m) => m.orderId)]);
   return rows;
 }
@@ -77,16 +75,24 @@ test('con «confirmar cada persona nueva» y mesas ya confirmadas tampoco se tra
   await settingsRepo.set(T, 'tables.qr_confirm_each_person', true);
   const rows = await mandarJuntos(9, (m) => db.query('UPDATE table_sessions SET confirmed_at = NOW() WHERE id = ?', [m.sessionId]));
   assert.equal(rows.length, 9);
+  assert.ok(rows.every((r) => r.status === 'DRAFT' && r.held_at), 'cada persona nueva espera al mozo');
 });
 
-// Acá se mide SOLO que el servidor no se trabe. En este nivel MySQL todavía
-// puede cancelar algún envío por deadlock: es otra falla, anotada como
-// KNOWN_ISSUES 5.44; al corregirla, sacar `toleraChoque` y exigir que lleguen los 9.
-test('en nivel «Libre» tampoco se traba, y ningún pedido queda a medias', async () => {
+// KNOWN_ISSUES 5.44: al recalcular el total de una mesa se bloqueaban pedidos
+// de OTRAS mesas y MySQL cancelaba envíos por deadlock (fallaban 4 de 9).
+test('en nivel «Libre» llegan todos a la cocina, cada mesa con su total y sin números de ticket repetidos', async () => {
   assert.equal(trabado, false, 'el servidor ya quedó trabado en la prueba anterior');
   await settingsRepo.set(T, 'tables.confirm_first_qr_order', false);
-  const rows = await mandarJuntos(9, undefined, { toleraChoque: true });
-  assert.equal(rows.length, 9);
-  assert.ok(rows.every((r) => !r.held_at && ['QUEUED', 'DRAFT'].includes(r.status)), 'cada pedido entró a cocina o sigue como borrador');
-  assert.ok(rows.some((r) => r.status === 'QUEUED'));
+  for (let vuelta = 0; vuelta < 3; vuelta += 1) {
+    const rows = await mandarJuntos(9);
+    assert.equal(rows.length, 9);
+    assert.ok(rows.every((r) => r.status === 'QUEUED' && !r.held_at));
+  }
+  const [mal] = await db.query(
+    `SELECT s.id FROM table_sessions s JOIN orders o ON o.session_id = s.id AND o.status = 'QUEUED'
+      WHERE s.tenant_id = ? GROUP BY s.id, s.total_amount HAVING s.total_amount <> SUM(o.total)`, [T]);
+  assert.deepEqual(mal, []);
+  const [[t]] = await db.query('SELECT COUNT(*) AS c, COUNT(DISTINCT sequence_no) AS d FROM kitchen_tickets WHERE tenant_id = ?', [T]);
+  assert.equal(Number(t.c), 27);
+  assert.equal(Number(t.d), 27);
 });

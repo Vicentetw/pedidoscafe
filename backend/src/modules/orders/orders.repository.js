@@ -122,10 +122,13 @@ async function setOrderTotals(tenantId, id, t, conn = pool) {
 }
 async function recomputeSessionTotal(tenantId, sessionId, conn = pool) {
   // total de la mesa = suma de totales de sus orders "en operación" o pagables.
+  // FORCE INDEX: dentro de un UPDATE, MySQL bloquea cada pedido que recorre. Por
+  // el índice de estado recorría pedidos de otras mesas y dos envíos simultáneos
+  // chocaban (deadlock, 5.44). Por el de la mesa toca solo los suyos; suma lo mismo.
   await conn.query(
     `UPDATE table_sessions s
         SET s.total_amount = COALESCE((
-          SELECT SUM(o.total) FROM orders o
+          SELECT SUM(o.total) FROM orders o FORCE INDEX (idx_orders_session)
            WHERE o.session_id = s.id AND o.tenant_id = s.tenant_id
              AND o.status IN ('CONFIRMED','QUEUED','PREPARING','READY','DELIVERED','COMPLETED')
         ), 0)

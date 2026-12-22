@@ -4,7 +4,8 @@ Historial anterior: `git log` y `FASE*.md`.
 
 ## 2026-12-22 — El servidor ya no se traba con pedidos simultáneos (rama, sin publicar, sin migración)
 - `orders.service.js` (`mustHold`): lee la configuración con la conexión de la transacción en vez de pedir otra. No cambia ninguna regla ni ningún importe. Detalle: KNOWN_ISSUES 5.41.
-- Prueba nueva: `pedidos-simultaneos-conexiones.test.js` (3). De paso apareció otra falla, sin corregir: KNOWN_ISSUES 5.44.
+- `orders.repository.js` (`recomputeSessionTotal`): el total de la mesa se lee por el índice de la mesa y ya no bloquea pedidos de otras; los envíos simultáneos dejan de fallar. Mismo total. Detalle: KNOWN_ISSUES 5.44.
+- Prueba nueva: `pedidos-simultaneos-conexiones.test.js` (3).
 
 ## 2026-12-22 — Tres fallas de cobro corregidas (rama, sin publicar, sin migración)
 - **Rechazado y después aprobado** (Mercado Pago): se acredita. «Verificar pago» también sirve para rechazados, vencidos y cancelados. La búsqueda en MP ya no deja que un rechazo nuevo tape un aprobado.
