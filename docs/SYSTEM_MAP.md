@@ -225,7 +225,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
   - POST `/sessions/:sid/split-equal`;
   - POST `/orders/:oid/charge` (mostrador; lo usa `staff/counter-charge.ts` desde Mostrador; sólo pedidos confirmados y no cancelados);
-  - POST `/:id/check-mp-status`;
+  - POST `/:id/check-mp-status`: PENDING y, desde 2026-12-22 (rama), también REJECTED, EXPIRED y CANCELLED;
   - POST `/:id/refund` [payments:refund]: un pago de MP sólo con `payments.mp_refunds_enabled` (apagado de fábrica) o con `manual: true` (anotar la devolución hecha por fuera, sin llamar a MP; F0-pre 2026-12-22). Efectivo igual que siempre.
   - GET `/refund-options?branchId=` [payments:refund]: `{ mpRefundsEnabled }`.
 - **Comensal:** GET `/balance` y POST `/`, que paga con MP y devuelve `checkoutUrl`.
@@ -359,10 +359,11 @@ Reglas:
 CREATED ─► PENDING ─► APPROVED ─► SETTLED ─► (PARTIALLY_)REFUNDED
    └──────────────► APPROVED          PENDING ─► REJECTED | EXPIRED | CANCELLED     EXPIRED ─► APPROVED (pago tardío, 2026-12-09)
 ```
+**Excepción (2026-12-22, rama):** REJECTED o CANCELLED → APPROVED sólo dentro de `applyMpPaymentUpdate`, cuando MP confirma que se pagó. No está en `TRANSITIONS` a propósito (`payment-state.test.js`).
 
 **Modos:**
 - `GROUP`: el saldo de toda la mesa.
-- `INDIVIDUAL`: lo que pidió ese participante.
+- `INDIVIDUAL`: lo que ese participante todavía debe, nunca más que lo que falta en la mesa (`remainingByParticipantCents`, 2026-12-22, rama).
 - `SPLIT`: un monto suelto, o partes iguales con `split-equal`.
 
 **Efectivo:**
@@ -372,6 +373,7 @@ CREATED ─► PENDING ─► APPROVED ─► SETTLED ─► (PARTIALLY_)REFUNDE
 4. Marca los pedidos como PAID: GROUP e INDIVIDUAL siempre; SPLIT sólo si la mesa quedó saldada (`markOrdersIfSessionSettled`).
 
 **MercadoPago:**
+0. GROUP e INDIVIDUAL (2026-12-22, rama): `settleInflightMp` verifica antes los cobros de MP de la mesa (en curso, rechazados, vencidos y cancelados); los acredita, reusa el link o lo vence. Uno «en proceso» se espera hasta `payments.mp_pending_expire_minutes`. Puede responder 409 `PAYMENT_IN_PROGRESS` o `PAYMENT_UNVERIFIED`. No cubre SPLIT ni mostrador.
 1. Crea el pago en PENDING.
 2. `finishMercadoPagoCheckout` arma la preferencia en MP, ya fuera de la transacción.
 3. El cliente paga en MP.

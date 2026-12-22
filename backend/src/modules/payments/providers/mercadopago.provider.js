@@ -21,6 +21,8 @@ const { config } = require('../../../config');
 const { DomainError } = require('../../../errors');
 
 const MP_API_BASE = 'https://api.mercadopago.com';
+const MP_TIMEOUT_MS = 10000; // consultas (no la devolución: cortarla dejaría dudas sobre si se hizo)
+const MP_IN_COURSE = new Set(['pending', 'in_process', 'authorized']);
 
 function assertConfigured() {
   if (!config.mercadopago.accessToken) {
@@ -92,21 +94,56 @@ async function fetchPaymentStatus(mpPaymentId, { fetchImpl = fetch } = {}) {
 async function findPaymentByExternalReference(externalReference, { fetchImpl = fetch } = {}) {
   assertConfigured();
   const url = `${MP_API_BASE}/v1/payments/search?external_reference=${encodeURIComponent(externalReference)}&sort=date_created&criteria=desc`;
-  const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` } });
+  const res = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` }, signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+  });
   const json = await res.json();
   if (!res.ok) {
     throw new DomainError('No se pudo consultar el pago con MercadoPago.', { status: 502, code: 'MP_FETCH_FAILED' });
   }
-  const found = (json.results || [])[0];
+  // Un mismo link puede tener varios intentos. Antes se miraba sólo el más
+  // nuevo y un rechazo tapaba un aprobado (5.36): manda el aprobado, después
+  // el que está en curso y recién después el más nuevo.
+  const results = json.results || [];
+  const approved = results.filter((r) => r.status === 'approved');
+  const found = approved[0] || results.find((r) => MP_IN_COURSE.has(r.status)) || results[0];
   if (!found) return null;
-  return {
-    id: String(found.id),
-    status: found.status,
-    statusDetail: found.status_detail,
-    externalReference: found.external_reference,
-    amount: found.transaction_amount,
-    currency: found.currency_id,
-  };
+  const shape = (r) => ({
+    id: String(r.id),
+    status: r.status,
+    statusDetail: r.status_detail,
+    externalReference: r.external_reference,
+    amount: r.transaction_amount,
+    currency: r.currency_id,
+    createdAt: r.date_created,
+  });
+  // Otros aprobados del mismo link (pagado más de una vez): sólo si los hay.
+  return approved.length > 1 ? { ...shape(found), otherApproved: approved.slice(1).map(shape) } : shape(found);
+}
+
+/** Link de un checkout ya creado (para volver a usarlo en vez de abrir otro cobro). */
+async function getCheckout(preferenceId, { fetchImpl = fetch } = {}) {
+  assertConfigured();
+  const res = await fetchImpl(`${MP_API_BASE}/checkout/preferences/${encodeURIComponent(preferenceId)}`, {
+    headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` }, signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.init_point) {
+    throw new DomainError('No se pudo recuperar el link de pago.', { status: 502, code: 'MP_FETCH_FAILED' });
+  }
+  return { initPoint: json.init_point };
+}
+
+/** Vence un link para que no se pueda (volver a) pagar. */
+async function expireCheckout(preferenceId, { fetchImpl = fetch } = {}) {
+  assertConfigured();
+  const res = await fetchImpl(`${MP_API_BASE}/checkout/preferences/${encodeURIComponent(preferenceId)}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${config.mercadopago.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expires: true, expiration_date_to: new Date().toISOString() }),
+    signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new DomainError('No se pudo vencer el link de pago.', { status: 502, code: 'MP_EXPIRE_FAILED' });
 }
 
 async function refund(mpPaymentId, amount, { fetchImpl = fetch } = {}) {
@@ -147,4 +184,4 @@ function verifyWebhookSignature({ xSignature, xRequestId, dataId, secret }) {
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-module.exports = { createCheckout, fetchPaymentStatus, findPaymentByExternalReference, refund, verifyWebhookSignature, PROVIDER: 'MERCADOPAGO' };
+module.exports = { createCheckout, getCheckout, expireCheckout, fetchPaymentStatus, findPaymentByExternalReference, refund, verifyWebhookSignature, PROVIDER: 'MERCADOPAGO' };

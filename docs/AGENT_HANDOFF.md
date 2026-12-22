@@ -23,8 +23,8 @@ Al publicar: ninguna migración. El PDF del manual quedó viejo: con el PDF cerr
 ## 2. Próximo paso (orden recomendado; cada punto espera autorización)
 1. Publicar lo que está en la rama (con «sí» del dueño).
 2. Seguridad chica y grave: escapar el nombre de la mesa en «Imprimir QR» (§4 S1), invitaciones (S2), topes contra el llenado de la base (S3).
-3. Fallas de cobro de Mercado Pago que ya existen (P1 a P4). Tocan el motor de dinero.
-4. Plan v7 de Mercado Pago por empresa (`planes/README.md`). **Bloquea tener un segundo cliente.**
+3. **Antes que todo lo demás:** fallas de cobro que ya existen (P0, P0b, P1 a P4). Tocan el motor de dinero.
+4. Plan v7 por etapas (`planes/README.md`): A pagar antes en Caja, B pagos de MP que se pierden, C MP por empresa, D pagar antes desde el celular. **Bloquea tener un segundo cliente.**
 5. Cocina y avisos (C1 a C4), después el resto de §4.
 6. Piloto en un local real, con servidor y base pagos (`LANZAMIENTO.md`).
 
@@ -69,8 +69,12 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 **Cobros (motor de dinero: requiere autorización expresa)**
 | # | Qué | Evidencia |
 |---|---|---|
-| P1 | Un pago rechazado y después aprobado no se acredita ni avisa | máquina de estados de pagos: `REJECTED: []`; `applyMpPaymentUpdate`. **Falta reproducirlo con una prueba** |
-| P2 | Un segundo pago aprobado en el mismo link se descarta sin aviso | `mapped === payment.status` en `applyMpPaymentUpdate`. Que MP lo permita es hipótesis |
+| **P0 URGENTE** | El aviso de MP no parece llegar en producción (causa sin confirmar: ver Render y Caja → Historial). Pagar 3 veces lo mismo: corregido en la rama, sin publicar | KNOWN_ISSUES 5.37 |
+| **P0c URGENTE** | `submitOrder` pide una segunda conexión con filas bloqueadas: puede colgar el servidor entero | KNOWN_ISSUES 5.41, **sin corregir** |
+| **P0d** | Dos avisos de MP simultáneos pueden perder un pago; falta autorización | KNOWN_ISSUES 5.42 |
+| ~~P0b~~ | «Pagar mi parte» cobraba de más: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.38 |
+| ~~P1~~ | Rechazado y después aprobado: **corregido en la rama, sin publicar**. `TRANSITIONS` no se toca (`payment-state.test.js:26`) | `applyMpPaymentUpdate`, `cobros-fallas-mp.test.js` |
+| ~~P2~~ | Segundo pago en el mismo link: **corregido en la rama**, queda para devolver en Conciliación | `recordRepeatedMpPayment` |
 | P3 | No se compara lo cobrado por MP con lo esperado; la llamada a MP no tiene tiempo límite; el link no vence en MP; no hay `back_urls` | `payments/providers/mercadopago.provider.js` |
 | P4 | El celular de cada cliente recibe cuánto debe y pagó cada uno | `GET /api/session/payments/balance` |
 | P5 | **Una sola cuenta de MP para todas las empresas** | `config.js:77` |
@@ -81,7 +85,7 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 |---|---|---|
 | C1 | El orden de urgencia está al revés (NORMAL sale primero). Hoy no se nota: **ninguna pantalla** permite marcar un pedido como urgente | `kitchen.repository.js:152`, `FIELD(...) DESC`; leído, sin prueba |
 | C2 | Los avisos del salón tapan la pantalla de Cocina al dueño o encargado | KNOWN_ISSUES 5.32 |
-| C3 | Sin contador en el menú ni bandeja de avisos; Cocina no separa «Por empezar / Preparando» | ídem |
+| C3 | Sin contador 🔔 en el menú ni bandeja de avisos; ningún aviso cuando entra un pago (5.39); Cocina no separa «Por empezar / Preparando» | ídem |
 | C4 | Los avisos viven en memoria: se pierden al publicar o reiniciar | KNOWN_ISSUES 5.18, 5.19, 5.25 |
 
 **Producto**

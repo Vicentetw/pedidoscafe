@@ -3,6 +3,9 @@
 | Archivo | Estado |
 |---|---|
 | `2026-12-22-f0pre-devoluciones-mp-apagadas.md` | ✅ Programado en `feat/ola1-ux`, commit `f37858c`, **sin publicar** |
+| `2026-12-22-plan-v7-pagar-antes-por-etapas.md` | ⏳ Etapa A aprobada con 12 condiciones **sin incorporar todavía**; B rechazada como conjunto. No programar |
+| `2026-12-22-auditoria-plan-v7.md` | Dictamen del v7: qué hay que incorporar |
+| `2026-12-22-ux-admin-mesas.md` | Propuesta del diseñador para Mesas. Falta el «sí» del dueño |
 | `2026-12-21-plan-v6-mp-por-empresa-y-pago-anticipado.md` | ⛔ **RECHAZADO** (acotado). No programar. Base para la v7 |
 | `2026-12-21-auditoria-plan-v6.md` | Qué hay que corregir en la v7 (N-A a N-E, puntos 1 y 7) |
 | `2026-12-21-auditoria-plan-v5.md` | Informe anterior; la v6 respondió a esto |

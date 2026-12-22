@@ -86,6 +86,33 @@ async function totalsByParticipant(tenantId, sessionId, conn = pool) {
   );
   return new Map(rows.map((r) => [r.participant_id, Number(r.total)]));
 }
+// Lo que falta pagar según la marca de cada pedido, por persona (la clave
+// null es lo que cargó el personal). Mismos estados que totalsByParticipant.
+async function unpaidByParticipant(tenantId, sessionId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT participant_id, SUM(total) AS total FROM orders
+      WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND status IN ('CONFIRMED','QUEUED','PREPARING','READY','DELIVERED','COMPLETED')
+        AND payment_status <> 'PAID'
+      GROUP BY participant_id`,
+    { tenantId, sessionId }
+  );
+  return new Map(rows.map((r) => [r.participant_id, Number(r.total)]));
+}
+// Pedidos sin pagar confirmados hasta `until`, en orden (de una persona, o de toda la mesa).
+async function listUnpaidUntil(tenantId, sessionId, participantId, until, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id, total FROM orders
+      WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND (:participantId IS NULL OR participant_id = :participantId)
+        AND status IN ('CONFIRMED','QUEUED','PREPARING','READY','DELIVERED','COMPLETED')
+        AND payment_status <> 'PAID'
+        AND COALESCE(accepted_at, ordered_at, created_at) <= :until
+      ORDER BY COALESCE(accepted_at, ordered_at, created_at), id`,
+    { tenantId, sessionId, participantId: participantId ?? null, until }
+  );
+  return rows;
+}
 async function setOrderTotals(tenantId, id, t, conn = pool) {
   await conn.query(
     `UPDATE orders SET subtotal = :subtotal, discount_total = :discount, tax_total = :tax,
@@ -345,7 +372,7 @@ async function listTodaySummary(tenantId, branchId, sinceUtc, conn = pool) {
 module.exports = {
   listTodaySummary,
   createOrder, findOrder, findOrderByPublicId, findByPublicIdAny, lockOrder, listOrders,
-  updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, setOrderTotals, recomputeSessionTotal,
+  updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, unpaidByParticipant, listUnpaidUntil, setOrderTotals, recomputeSessionTotal,
   addItem, findItem, listItems, updateItemQty, deleteItem,
   setItemStation, setItemKitchenStatus, setItemAgeCheck, countUnresolvedAgeChecks,
   recordEvent, listEvents, draftOrdersInSession, markHeld, listHeldOrders, hasConsumedOrders, clearHeld, personApproved, heldDetail, listHeldOrdersOf, listOpenDraftsOf, approveHeldPeople,

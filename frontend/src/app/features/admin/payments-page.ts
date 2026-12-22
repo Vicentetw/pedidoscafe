@@ -175,7 +175,7 @@ const STATUS_LABEL: Record<string, string> = {
                         <button (click)="refund(p, true)" title="Devolvé la plata desde tu cuenta de Mercado Pago y anotala acá">Registrar devolución hecha por fuera</button>
                         @if (mpRefundsEnabled() && p.status !== 'REFUNDED') { <button (click)="refund(p)">Devolver por Mercado Pago</button> }
                       }
-                      @if (p.provider === 'MERCADOPAGO' && p.status === 'PENDING') {
+                      @if (p.provider === 'MERCADOPAGO' && ['PENDING', 'REJECTED', 'EXPIRED', 'CANCELLED'].includes(p.status)) {
                         <button [disabled]="checking() === p.id" (click)="checkMpStatus(p)">{{ checking() === p.id ? 'Verificando…' : 'Verificar pago' }}</button>
                       }
                     </td>

@@ -146,6 +146,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'En la lista de pagos, la columna <strong>Cobró</strong> dice quién cobró cada uno (o "El cliente (online)" si pagó desde su celular).',
       'Cada cobro en efectivo se suma a la caja abierta; al cerrarla, el sistema compara lo contado con lo esperado.',
       'En <strong>Historial de pagos</strong> ves todos los cobros; en <strong>Conciliación</strong>, los pagos pendientes, las devoluciones a revisar y las <strong>mesas cobradas de más</strong> (cancelaron algo ya pagado: la mesa se cierra igual, y ahí ves cuánto hay que revisar con el cliente).',
+      '<strong>¿Un cliente dice que pagó y no figura?</strong> En el historial buscá su pago de Mercado Pago y tocá <strong>Verificar pago</strong>, aunque diga Rechazado, Vencido o Cancelado: si al final se pagó, se suma a la mesa.',
       '<strong>Devolver un pago de Mercado Pago</strong>: devolvé la plata desde tu cuenta de Mercado Pago y después, en el historial, tocá <strong>Registrar devolución hecha por fuera</strong> (monto, motivo y, si querés, el número de operación). El sistema solo la anota, no mueve plata. Si era un excedente de Conciliación, esa línea sigue apareciendo: no la devuelvas dos veces. El efectivo se devuelve con <strong>Devolver</strong>, como siempre.',
     ],
     tip: 'Los pedidos de mostrador se cobran desde Mostrador, no desde acá.',

@@ -53,6 +53,28 @@ async function listStaleMpPayments(minMinutes, conn = pool) {
   );
   return rows;
 }
+// Cobros de MP de una mesa que todavía pueden terminar pagados.
+async function listInflightMp(tenantId, sessionId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT ${PAYMENT_COLS}, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM payments
+      WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND provider = 'MERCADOPAGO' AND status IN ('CREATED','PENDING') ORDER BY id`,
+    { tenantId, sessionId }
+  );
+  return rows;
+}
+// Todos los links de MP de la mesa que no figuran pagados, del más viejo al más
+// nuevo: los que están en curso y los resueltos cuyo link pudo seguir vivo.
+async function listSessionMpLinks(tenantId, sessionId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT ${PAYMENT_COLS}, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM payments
+      WHERE tenant_id = :tenantId AND session_id = :sessionId AND provider = 'MERCADOPAGO'
+        AND (status IN ('CREATED','PENDING') OR (status IN ('REJECTED','EXPIRED','CANCELLED') AND provider_ref IS NOT NULL))
+      ORDER BY id`,
+    { tenantId, sessionId }
+  );
+  return rows;
+}
 async function lockPayment(tenantId, id, conn) {
   const [[row]] = await conn.query(`SELECT ${PAYMENT_COLS} FROM payments WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`, { tenantId, id });
   return row || null;
@@ -147,6 +169,14 @@ async function listTransactions(tenantId, paymentId, conn = pool) {
   return rows;
 }
 
+async function hasProviderTxn(tenantId, paymentId, providerTxnId, conn = pool) {
+  const [[row]] = await conn.query(
+    'SELECT 1 AS x FROM payment_transactions WHERE tenant_id = :tenantId AND payment_id = :paymentId AND provider_txn_id = :providerTxnId LIMIT 1',
+    { tenantId, paymentId, providerTxnId }
+  );
+  return !!row;
+}
+
 // -------- webhook idempotency
 async function findWebhookEvent(mpNotificationId, conn = pool) {
   const [[row]] = await conn.query(`SELECT id, processed_at FROM mp_webhook_events WHERE mp_notification_id = :id`, { id: mpNotificationId });
@@ -182,7 +212,7 @@ async function sumRefunded(tenantId, paymentId, conn = pool) {
 }
 
 module.exports = {
-  listStaleMpPayments,
+  listStaleMpPayments, listInflightMp, listSessionMpLinks, hasProviderTxn,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,
   addTransaction, listTransactions,

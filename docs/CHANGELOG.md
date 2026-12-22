@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-22 — Tres fallas de cobro corregidas (rama, sin publicar, sin migración)
+- **Rechazado y después aprobado** (Mercado Pago): se acredita. «Verificar pago» también sirve para rechazados, vencidos y cancelados. La búsqueda en MP ya no deja que un rechazo nuevo tape un aprobado.
+- **«Pagar mi parte» no cobra de más** después de pagar la mesa entera o en partes iguales, y nunca más que lo que falta en la mesa. Cambia el valor de `byParticipant[].remaining`; la forma de la respuesta es la misma.
+- **Un cobro de Mercado Pago a la vez** por lo mismo: antes de abrir otro se verifica el anterior; si nadie lo pagó se usa el mismo link o se vence. Códigos nuevos: `PAYMENT_IN_PROGRESS` y `PAYMENT_UNVERIFIED` (409). Un segundo pago en el mismo link queda en Conciliación para devolver. También se revisan los links rechazados, vencidos y cancelados; un pago «en proceso» se espera hasta `payments.mp_pending_expire_minutes` (30) y después deja pagar.
+- **Pedidos marcados como pagados:** si la mesa queda saldada se marcan todos (antes podían quedar sin pagar y faltar en los reportes). Un pago de MP de toda la mesa ya no marca lo que se pidió después de abrir el link.
+- Un pago rechazado o cancelado conserva el link en `provider_ref` (antes se pisaba con el id del pago).
+- Archivos: `payments.service.js`, `payments.repository.js`, `mercadopago.provider.js`, `orders.repository.js` (`unpaidByParticipant`, `listUnpaidUntil`), `payments-page.ts`, `tutorials.ts`; pruebas nuevas `cobros-fallas-mp.test.js` (31).
+
 ## 2026-12-22 — Documentación puesta al día (sin cambios de código)
 - `AGENT_HANDOFF.md` rehecho contra el código: qué está publicado, qué está sin publicar, qué ya está hecho y qué falta, con evidencia. El anterior queda en `historial/`.
 - Carpeta nueva `planes/`: plan v6 de Mercado Pago por empresa (rechazado), informes del auditor y diseño de F0-pre, que estaban fuera del proyecto.
