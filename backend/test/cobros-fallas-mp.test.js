@@ -411,3 +411,26 @@ test('el link tardó y otro toque ya canceló ese cobro: no revive', async () =>
   const [[x]] = await db.query('SELECT status FROM payments WHERE session_id = ?', [s.id]);
   assert.equal(x.status, 'CANCELLED');
 });
+
+// ---------------------------------------------------------------- dos avisos a la vez (5.42)
+test('dos personas pagan por MP en el mismo instante: se suman los dos pagos', async () => {
+  const s = await mesa(2); const [ana, vicente] = s.gente;
+  await pide(s, ana); await pide(s, vicente);
+  const a = await conMp(s, 'INDIVIDUAL', ana); const b = await conMp(s, 'INDIVIDUAL', vicente);
+  const refs = { 'cf-20a': await refDe(a), 'cf-20b': await refDe(b) };
+  WEBHOOK_IDS.push('cf-20a', 'cf-20b');
+  mp.fetchPaymentStatus = async (id) => ({ id, status: 'approved', statusDetail: 'accredited', externalReference: refs[id], amount: 1000 });
+  // Otra conexión retiene la mesa: los dos avisos arrancan y quedan esperándola.
+  const conn = await db.getConnection();
+  let avisos;
+  try {
+    await conn.beginTransaction();
+    await conn.query('SELECT id FROM table_sessions WHERE id = ? FOR UPDATE', [s.id]);
+    avisos = Object.keys(refs).map((dataId) => paySvc.processMpWebhookNotification({ dataId, topic: 'payment', signatureOk: true }));
+    await new Promise((r) => { setTimeout(r, 500); });
+    await conn.commit();
+  } finally { conn.release(); }
+  await Promise.all(avisos);
+  const x = await saldo(s);
+  assert.equal(x.paid_amount, '2000.00'); assert.equal(x.status, 'PAID');
+});

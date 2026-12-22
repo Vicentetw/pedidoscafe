@@ -8,7 +8,8 @@ Historial anterior: `git log` y `FASE*.md`.
 - **Un cobro de Mercado Pago a la vez** por lo mismo: antes de abrir otro se verifica el anterior; si nadie lo pagó se usa el mismo link o se vence. Códigos nuevos: `PAYMENT_IN_PROGRESS` y `PAYMENT_UNVERIFIED` (409). Un segundo pago en el mismo link queda en Conciliación para devolver. También se revisan los links rechazados, vencidos y cancelados; un pago «en proceso» se espera hasta `payments.mp_pending_expire_minutes` (30) y después deja pagar.
 - **Pedidos marcados como pagados:** si la mesa queda saldada se marcan todos (antes podían quedar sin pagar y faltar en los reportes). Un pago de MP de toda la mesa ya no marca lo que se pidió después de abrir el link.
 - Un pago rechazado o cancelado conserva el link en `provider_ref` (antes se pisaba con el id del pago).
-- Archivos: `payments.service.js`, `payments.repository.js`, `mercadopago.provider.js`, `orders.repository.js` (`unpaidByParticipant`, `listUnpaidUntil`), `payments-page.ts`, `tutorials.ts`; pruebas nuevas `cobros-fallas-mp.test.js` (31).
+- Archivos: `payments.service.js`, `payments.repository.js`, `mercadopago.provider.js`, `orders.repository.js` (`unpaidByParticipant`, `listUnpaidUntil`), `payments-page.ts`, `tutorials.ts`; pruebas nuevas `cobros-fallas-mp.test.js` (32).
+- **Dos pagos de Mercado Pago de la misma mesa en el mismo instante** se suman los dos (antes uno podía pisar al otro): `applyApprovedAmount` lee la mesa con bloqueo.
 
 ## 2026-12-22 — Documentación puesta al día (sin cambios de código)
 - `AGENT_HANDOFF.md` rehecho contra el código: qué está publicado, qué está sin publicar, qué ya está hecho y qué falta, con evidencia. El anterior queda en `historial/`.

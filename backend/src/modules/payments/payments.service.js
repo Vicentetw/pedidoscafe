@@ -58,7 +58,10 @@ async function syncSessionStatus(tenantId, sessionId, conn) {
 // (p. ej. dos aprobaciones de MercadoPago para el mismo saldo), el
 // excedente NO se acredita — queda marcado para devolución.
 async function applyApprovedAmount(tenantId, sessionId, amountCents, conn) {
-  const session = await tablesRepo.findSessionById(tenantId, sessionId, conn);
+  // FOR UPDATE también para LEER: una lectura común dentro de la transacción
+  // puede ver la mesa como estaba antes de esperar el bloqueo, y el pago que
+  // entró en ese momento se pisaba (5.42).
+  const session = await tablesRepo.lockSession(tenantId, sessionId, conn);
   const total = toCents(session.total_amount);
   const before = toCents(session.paid_amount);
   let overpayCents = 0;
