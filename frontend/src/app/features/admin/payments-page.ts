@@ -170,7 +170,11 @@ const STATUS_LABEL: Record<string, string> = {
                   <tr>
                     <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
                     <td>
-                      @if (p.status === 'APPROVED' || p.status === 'SETTLED') { <button (click)="refund(p)">Devolver</button> }
+                      @if (p.provider !== 'MERCADOPAGO' && (p.status === 'APPROVED' || p.status === 'SETTLED')) { <button (click)="refund(p)">Devolver</button> }
+                      @if (p.provider === 'MERCADOPAGO' && (p.status === 'APPROVED' || p.status === 'SETTLED' || p.status === 'PARTIALLY_REFUNDED' || p.status === 'REFUNDED')) {
+                        <button (click)="refund(p, true)" title="Devolvé la plata desde tu cuenta de Mercado Pago y anotala acá">Registrar devolución hecha por fuera</button>
+                        @if (mpRefundsEnabled() && p.status !== 'REFUNDED') { <button (click)="refund(p)">Devolver por Mercado Pago</button> }
+                      }
                       @if (p.provider === 'MERCADOPAGO' && p.status === 'PENDING') {
                         <button [disabled]="checking() === p.id" (click)="checkMpStatus(p)">{{ checking() === p.id ? 'Verificando…' : 'Verificar pago' }}</button>
                       }
@@ -256,6 +260,9 @@ export class PaymentsPage implements OnInit {
   readonly reconciliationError = signal('');
   readonly busy = signal(false);
   readonly checking = signal<number | null>(null);
+  // Devolver por Mercado Pago desde el sistema: apagado de fábrica; lo
+  // habilita la empresa o la sucursal en Configuración (F0-pre).
+  readonly mpRefundsEnabled = signal(false);
   readonly error = signal('');
   parts = 2;
 
@@ -358,6 +365,11 @@ export class PaymentsPage implements OnInit {
     this.branchId.set(id);
     this.selected.set(null);
     this.balance.set(null);
+    this.mpRefundsEnabled.set(false);
+    this.api.get<{ mpRefundsEnabled: boolean }>(`/api/payments/refund-options?branchId=${id}`).subscribe({
+      next: (r) => { if (this.branchId() === id) this.mpRefundsEnabled.set(!!r.mpRefundsEnabled); },
+      error: () => {},
+    });
     this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${id}`).subscribe({
       next: (r) => {
         this.sessions.set(r.data);
@@ -439,17 +451,29 @@ export class PaymentsPage implements OnInit {
     if (!confirm(`¿Confirmás dividir la cuenta en ${this.parts} partes iguales y cobrarlas en efectivo?`)) return;
     this.run(this.api.post(`/api/payments/sessions/${this.selected()!.id}/split-equal`, this.withCash({ parts: this.parts })));
   }
-  refund(p: Payment) {
+  refund(p: Payment, manual = false) {
+    // manual = «Registrar devolución hecha por fuera» (Mercado Pago): la
+    // plata se devuelve desde la cuenta de Mercado Pago y acá sólo se anota.
+    if (manual && !confirm(
+      'Primero devolvé la plata desde tu cuenta de Mercado Pago. Esto solo la anota acá.\n\n' +
+      'Si corresponde a un excedente que figura en Conciliación, esa línea va a seguir apareciendo: no la devuelvas dos veces.'
+    )) return;
     // Devolución parcial — pedido explícito de la aceptación (ej. un
     // pedido sin stock: se devuelve sólo la diferencia, no todo el pago).
     // Vacío o igual al monto pagado = devolución total, como antes.
-    const amountStr = prompt(`¿Cuánto devolver? (dejalo vacío para el total: ${p.amount})`, p.amount);
+    const amountStr = prompt(`¿Cuánto ${manual ? 'devolviste' : 'devolver'}? (dejalo vacío para el total: ${p.amount})`, p.amount);
     if (amountStr == null) return;
     const reason = prompt('Motivo de la devolución:');
     if (reason == null) return;
     const body: any = { reason };
     const trimmed = amountStr.trim();
     if (trimmed && trimmed !== p.amount) body.amount = trimmed;
+    if (manual) {
+      body.manual = true;
+      const op = prompt('Número de operación de Mercado Pago (opcional):');
+      if (op == null) return;
+      if (op.trim()) body.mpOperationId = op.trim().slice(0, 40);
+    }
     this.run(this.api.post(`/api/payments/${p.id}/refund`, body));
   }
   checkMpStatus(p: Payment) {

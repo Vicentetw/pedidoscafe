@@ -136,6 +136,10 @@ interface Branch { id: number; name: string; }
             <input type="number" min="5" max="1440" [(ngModel)]="mpExpire" style="width:70px" /> min
             <span class="muted">(así la mesa se puede cobrar de otra forma y cerrar. Si igual lo termina después, el pago se registra: suma a la cuenta, o queda como devolución si ya estaba paga).</span>
           </label>
+          <label class="small"><input type="checkbox" [(ngModel)]="mpRefunds" />
+            Permitir <strong>devolver por Mercado Pago</strong> desde el sistema
+            <span class="muted">(apagado de fábrica, por seguridad: la devolución se hace desde tu cuenta de Mercado Pago y en Cobros se anota con «Registrar devolución hecha por fuera»).</span>
+          </label>
           <label class="small">El link de <strong>📤 Invitar</strong> que comparten los clientes dura
             <input type="number" min="10" max="1440" [(ngModel)]="inviteMinutes" style="width:70px" /> min
             <span class="muted">(y deja de servir apenas se cierra la mesa, lo que pase primero).</span>
@@ -223,13 +227,15 @@ export class SettingsPage implements OnInit {
   staleMinutes = 120;
   private readonly MOZO_KEY = 'staff.mozo_can_charge';
   // Mantenimiento de mesas (backend: tables.housekeeping.js). Mismos defaults que el backend.
-  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid', 'tables.confirm_first_qr_order', 'tables.qr_confirm_each_person', 'payments.mp_pending_expire_minutes'];
+  private readonly HK_KEYS = ['tables.housekeeping_enabled', 'tables.auto_release_minutes', 'tables.paid_autoclose_minutes', 'tables.stale_hours', 'tables.day_close_hour', 'tables.invite_minutes', 'tables.guest_idle_minutes', 'tables.close_when_paid', 'tables.confirm_first_qr_order', 'tables.qr_confirm_each_person', 'payments.mp_pending_expire_minutes', 'payments.mp_refunds_enabled'];
   inviteMinutes = 60;
   guestIdleMinutes = 45;
   readonly hkEnabled = signal(true);
   autoRelease = 60;
   paidClose = 30;
   mpExpire = 30; // pago de MP a medias → vence (2026-12-09)
+  mpRefunds = false; // devolver por MP desde el sistema (F0-pre, de fábrica apagado)
+  private mpRefundsLoaded = false; // valor al cargar: sólo se guarda si cambia (auditoría F0-pre H1)
   closeWhenPaid = false; // de fábrica: la mesa paga sigue abierta (2026-12-09)
   // Pedidos por QR (5.31 #3): 'off' Libre · 'open' Confirmar al abrir la mesa (de fábrica) · 'person' Confirmar cada persona nueva.
   qrLevel: 'off' | 'open' | 'person' = 'open';
@@ -263,6 +269,9 @@ export class SettingsPage implements OnInit {
       ['tables.invite_minutes', Number(this.inviteMinutes)],
       ['tables.guest_idle_minutes', Number(this.guestIdleMinutes)],
     ];
+    // Interruptor de seguridad: sólo si lo tocaron. Si no, la sucursal sigue
+    // heredando lo que diga la empresa (no queda un true/false propio).
+    if ((this.mpRefunds === true) !== this.mpRefundsLoaded) pairs.push(['payments.mp_refunds_enabled', this.mpRefunds === true]);
     const next = (i: number) => {
       if (i >= pairs.length) { this.msg.set('Guardado.'); this.load(); return; }
       this.saveKey(pairs[i][0], pairs[i][1], () => next(i + 1));
@@ -319,6 +328,8 @@ export class SettingsPage implements OnInit {
         this.closeWhenPaid = d['tables.close_when_paid'] === true;
         this.qrLevel = d['tables.confirm_first_qr_order'] === false ? 'off' : d['tables.qr_confirm_each_person'] === true ? 'person' : 'open';
         this.mpExpire = typeof d['payments.mp_pending_expire_minutes'] === 'number' ? d['payments.mp_pending_expire_minutes'] as number : 30;
+        this.mpRefunds = d['payments.mp_refunds_enabled'] === true;
+        this.mpRefundsLoaded = this.mpRefunds;
         this.guestIdleMinutes = typeof d['tables.guest_idle_minutes'] === 'number' ? d['tables.guest_idle_minutes'] as number : 45;
         this.inviteMinutes = typeof d['tables.invite_minutes'] === 'number' ? d['tables.invite_minutes'] as number : 60;
         this.staleHours = typeof d['tables.stale_hours'] === 'number' ? d['tables.stale_hours'] as number : 3;

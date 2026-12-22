@@ -560,18 +560,45 @@ async function expireStaleMpPayments() {
 }
 
 // ============================================================ devoluciones
+// Devoluciones por MercadoPago (F0-pre, 2026-12-22, decisión del dueño):
+// APAGADAS de fábrica, por empresa (la sucursal puede pisarlo) con
+// `payments.mp_refunds_enabled`. Apagadas, un pago de MP sólo se puede
+// ANOTAR como «devolución hecha por fuera» (`manual: true`): mismo camino
+// contable que siempre, sin llamar a MercadoPago. El efectivo no cambia.
+const MP_REFUNDS_KEY = 'payments.mp_refunds_enabled';
+async function mpRefundsEnabled(tenantId, branchId) {
+  const all = await require('../platform/settings.repository').getAll(tenantId, branchId ?? null); // sucursal pisa empresa
+  return all[MP_REFUNDS_KEY] === true;
+}
+
 async function refundPayment(tenantId, paymentId, input, actor) {
+  const manual = input.manual === true;
+  const peek = await repo.findPayment(tenantId, paymentId);
+  if (!peek) throw new NotFoundError('Ese pago no existe.');
+  const isMp = peek.provider === 'MERCADOPAGO';
+  if (isMp && !manual && !(await mpRefundsEnabled(tenantId, peek.branch_id))) {
+    throw new ConflictError(
+      'Las devoluciones por Mercado Pago están apagadas. Hacela desde tu cuenta de Mercado Pago y después registrala acá con «Registrar devolución hecha por fuera».',
+      { code: 'MP_REFUNDS_DISABLED' }
+    );
+  }
+  const manualMp = isMp && manual;
+
   const result = await withTransaction(async (conn) => {
     const payment = await repo.lockPayment(tenantId, paymentId, conn);
     if (!payment) throw new NotFoundError('Ese pago no existe.');
-    if (!SETTLED_LIKE.has(payment.status)) throw new ConflictError('Ese pago no se puede devolver en su estado actual.');
+    // Un pago de MP que MercadoPago ya avisó como devuelto (REFUNDED por el
+    // webhook, sin fila en refunds) se puede ANOTAR hasta su monto: es el
+    // caso normal si el dueño devuelve desde el panel de MercadoPago.
+    const alreadyRefundedByMp = manualMp && payment.status === 'REFUNDED';
+    if (!SETTLED_LIKE.has(payment.status) && !alreadyRefundedByMp) throw new ConflictError('Ese pago no se puede devolver en su estado actual.');
 
     const alreadyRefunded = await repo.sumRefunded(tenantId, paymentId, conn);
     const refundableCents = toCents(payment.amount) - toCents(alreadyRefunded);
     const amountCents = input.amount != null ? toCents(input.amount) : refundableCents;
     if (amountCents <= 0 || amountCents > refundableCents) throw new ValidationError('El monto de la devolución no es válido.');
 
-    if (payment.provider === 'MERCADOPAGO' && payment.provider_ref) {
+    if (payment.provider === 'MERCADOPAGO' && payment.provider_ref && !manualMp) {
       await mpProvider.refund(payment.provider_ref, fromCents(amountCents)); // tira DomainError humano si falla
     }
     if (payment.provider === 'CASH' && payment.cash_session_id) {
@@ -584,13 +611,18 @@ async function refundPayment(tenantId, paymentId, input, actor) {
         }, conn);
       }
     }
-    await repo.createRefund(tenantId, paymentId, { amount: fromCents(amountCents), reason: input.reason, createdBy: actor.actorId ?? null }, conn);
-    await repo.addTransaction(tenantId, paymentId, { type: 'REFUND', amount: fromCents(-amountCents), status: 'refunded' }, conn);
+    await repo.createRefund(tenantId, paymentId, {
+      amount: fromCents(amountCents), reason: input.reason, createdBy: actor.actorId ?? null,
+      providerRef: manualMp ? input.mpOperationId ?? null : null,
+    }, conn);
+    await repo.addTransaction(tenantId, paymentId, { type: 'REFUND', amount: fromCents(-amountCents), status: manualMp ? 'refunded_manual' : 'refunded' }, conn);
 
     const fullyRefunded = toCents(alreadyRefunded) + amountCents >= toCents(payment.amount);
-    const newStatus = fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
-    assertPaymentTransition(payment.status, newStatus);
-    await repo.setPaymentStatus(tenantId, paymentId, newStatus, {}, conn);
+    if (!alreadyRefundedByMp) { // ya está REFUNDED: el estado no cambia
+      const newStatus = fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+      assertPaymentTransition(payment.status, newStatus);
+      await repo.setPaymentStatus(tenantId, paymentId, newStatus, {}, conn);
+    }
 
     if (payment.session_id) {
       const session = await tablesRepo.findSessionById(tenantId, payment.session_id, conn);
@@ -606,7 +638,11 @@ async function refundPayment(tenantId, paymentId, input, actor) {
     }
     return { branchId: payment.branch_id, sessionId: payment.session_id };
   });
-  await writeAudit({ req: actor.req, tenantId, branchId: result.branchId, entityType: 'payment', entityId: paymentId, action: 'refund', reason: input.reason, after: { amount: input.amount ?? null } });
+  await writeAudit({
+    req: actor.req, tenantId, branchId: result.branchId, entityType: 'payment', entityId: paymentId,
+    action: manualMp ? 'refund_manual' : 'refund', reason: input.reason,
+    after: manualMp ? { amount: input.amount ?? null, mpOperationId: input.mpOperationId ?? null } : { amount: input.amount ?? null },
+  });
   if (result.sessionId) await notifySession(tenantId, result.sessionId, result.branchId);
   return getPayment(tenantId, paymentId);
 }
@@ -679,6 +715,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
 }
 
 module.exports = {
+  mpRefundsEnabled,
   getSessionBalance, chargeSession, splitEqual, chargeOrder,
   processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments,
   getPayment, listPayments, getReconciliation,

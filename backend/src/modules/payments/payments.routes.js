@@ -29,6 +29,15 @@ router.get('/reconciliation', requirePermission('payments:view'), asyncHandler(a
   if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
   res.json(await svc.getReconciliation(req.tenantId, branchId, { staleMinutes: req.query.staleMinutes ? +req.query.staleMinutes : undefined }));
 }));
+// Si la empresa/sucursal habilitó devolver por MercadoPago desde el sistema
+// (F0-pre): la pantalla de Cobros lo usa para ofrecer el botón automático.
+router.get('/refund-options', requirePermission('payments:refund'), asyncHandler(async (req, res) => {
+  const branchId = req.query.branchId != null && req.query.branchId !== '' ? Number(req.query.branchId) : null;
+  if (branchId !== null && !(Number.isInteger(branchId) && branchId > 0)) {
+    return res.status(400).json({ error: 'branchId inválido.', code: 'BRANCH_INVALID' });
+  }
+  res.json({ mpRefundsEnabled: await svc.mpRefundsEnabled(req.tenantId, branchId) });
+}));
 router.get('/:id', view, asyncHandler(async (req, res) => res.json(await svc.getPayment(req.tenantId, +req.params.id))));
 router.post('/:id/refund', requirePermission('payments:refund'), asyncHandler(async (req, res) =>
   res.json(await svc.refundPayment(req.tenantId, +req.params.id, s.refund.parse(req.body), staffActor(req)))));

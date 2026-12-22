@@ -31,6 +31,10 @@ const chargeOrder = z.object({
 const refund = z.object({
   amount: money.optional(), // sin monto = devolución total de lo que quede pendiente
   reason: z.string().trim().min(2).max(300),
+  // «Registrar devolución hecha por fuera» (MP): literal true, nunca coerce
+  // ("false" se volvería true). Ignorado en efectivo.
+  manual: z.literal(true).optional(),
+  mpOperationId: z.string().trim().max(40).optional(),
 });
 
 module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund };

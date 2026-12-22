@@ -37,6 +37,7 @@ const KEYS = {
   'tables.auto_release_minutes': z.number().int().min(5).max(720),   // sin consumo → se libera (default 60)
   'tables.paid_autoclose_minutes': z.number().int().min(5).max(720), // saldada → se cierra (default 30)
   'payments.mp_pending_expire_minutes': z.number().int().min(5).max(1440), // pago de MP a medias → vence (default 30)
+  'payments.mp_refunds_enabled': z.boolean(),             // devolver por MP desde el sistema (default false: sólo anotar la hecha por fuera; F0-pre)
   'tables.close_when_paid': z.boolean(),                  // true = se cierra apenas queda paga; default false (sigue abierta)
   'tables.guest_remove_only_without_orders': z.boolean(), // el comensal sólo saca a quien no pidió (default true; 5.14)
   'orders.guest_send_scope': z.enum(['own', 'table']),     // "Ya pedimos todo": sólo lo propio (default 'own') o toda la mesa
