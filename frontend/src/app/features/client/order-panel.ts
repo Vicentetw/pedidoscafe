@@ -1,10 +1,11 @@
 import { GuestFeedback } from '../../core/guest-feedback';
-import { Component, Input, OnInit, inject, signal, effect } from '@angular/core';
+import { Component, HostListener, Input, OnInit, inject, signal, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TableSessionService } from '../../core/table-session';
 import { thumbUrl } from '../../core/image-utils';
 import { ProductSheet, SheetProduct } from './product-sheet';
 import { SendSheet } from './send-sheet';
+import { PaySheet } from './pay-sheet';
 import { PesosPipe, pesos } from '../../core/labels';
 
 type MenuProduct = SheetProduct;
@@ -22,7 +23,7 @@ const STATUS_BADGE: Record<string, string> = {
 // confirmar -> seguimiento. El precio siempre viene del backend.
 @Component({
   selector: 'app-order-panel',
-  imports: [FormsModule, ProductSheet, SendSheet, PesosPipe],
+  imports: [FormsModule, ProductSheet, SendSheet, PaySheet, PesosPipe],
   template: `
     <div class="card menu-card">
       <div class="menu-head">
@@ -187,16 +188,10 @@ const STATUS_BADGE: Record<string, string> = {
 
     @if (hasBalance() && remaining() > 0) {
       <div class="card">
-        <h3>Pagar</h3>
-        <p class="muted small">Saldo pendiente de la mesa: <strong>{{ balance()?.remaining | pesos }}</strong></p>
-        @if (payError()) { <p class="err">{{ payError() }}</p> }
-        <div class="row">
-          <button class="primary" [disabled]="payBusy() || !myShare()" (click)="pay('INDIVIDUAL')">
-            Pagar mi parte @if (myShare(); as m) { — {{ m | pesos }} }
-          </button>
-          <button [disabled]="payBusy()" (click)="pay('GROUP')">Pagar todo — {{ balance()?.remaining | pesos }}</button>
-        </div>
-        <p class="muted small">Se paga online (MercadoPago).</p>
+        <!-- Un solo botón: abre el panel «¿Qué querés pagar?» (pay-sheet.ts), igual que «Pagar» de la barra de abajo. -->
+        <p class="pay-line">🧾 Falta pagar en la mesa: <strong>{{ balance()?.remaining | pesos }}</strong></p>
+        @if (payNotice()) { <p class="muted small" aria-live="polite">{{ payNotice() }}</p> }
+        <button type="button" class="primary block" (click)="openPay()">💳 Pagar</button>
       </div>
     } @else if (hasBalance() && hasTotal()) {
       <div class="card paid-card"><p class="muted small">La mesa ya está saldada 🎉</p></div>
@@ -215,6 +210,11 @@ const STATUS_BADGE: Record<string, string> = {
           <span>{{ b.text }}</span><strong>{{ b.action }} ›</strong>
         </button>
       }
+    }
+
+    @if (payOpen()) {
+      <app-pay-sheet [remaining]="balance()?.remaining" [myShare]="myShare()" [busy]="payBusy()" [error]="payError()"
+        [billing]="billing()" [billMsg]="billMsg()" (pay)="pay($event)" (bill)="askBill()" (close)="payOpen.set(false)" />
     }
 
     @if (sendOpen()) {
@@ -411,7 +411,7 @@ export class OrderPanel implements OnInit {
   // Un borrador vacío (agregó y quitó) no se muestra: no hay nada que ver
   // ni que confirmar. Se sigue reusando como borrador (draftId).
   // Barra fija de abajo (auditoría C2): qué tiene el comensal en curso.
-  stickyBar(): { text: string; action: string; send?: boolean; hint?: boolean } | null {
+  stickyBar(): { text: string; action: string; send?: boolean; pay?: boolean; hint?: boolean } | null {
     const mine = this.visibleMine();
     const draft = mine.find((o: any) => o.status === 'DRAFT' && o.items?.length);
     if (draft) {
@@ -425,7 +425,7 @@ export class OrderPanel implements OnInit {
     if (st.includes('READY')) return { text: '🍽️ ¡Listo! Ya te lo traen', action: 'Ver' };
     if (st.some((s: string) => ['CONFIRMED', 'QUEUED', 'PREPARING'].includes(s))) return { text: '👨‍🍳 Preparando tu pedido', action: 'Ver' };
     if (this.hasBalance() && this.remaining() > 0 && mine.length) {
-      return { text: `🧾 Falta pagar ${pesos(this.balance()?.remaining)}`, action: 'Pagar' };
+      return { text: `🧾 Falta pagar ${pesos(this.balance()?.remaining)}`, action: 'Pagar', pay: true };
     }
     if (mine.length) return { text: `🧾 Mis pedidos (${mine.length})`, action: 'Ver' };
     if (this.cats().length) return { text: 'Tocá + en lo que quieras', action: '', hint: true };
@@ -435,9 +435,43 @@ export class OrderPanel implements OnInit {
   // (send-sheet.ts); si no, baja a Mis pedidos como antes.
   readonly sendOpen = signal(false);
   readonly sent = signal(false);
-  stickyClick(b: { send?: boolean }) {
+  stickyClick(b: { send?: boolean; pay?: boolean }) {
     if (b.send) { this.error.set(''); this.sent.set(false); this.sendOpen.set(true); }
+    else if (b.pay) this.openPay();
     else this.goToMine();
+  }
+  // «Pagar» (2026-12-21): todo botón «Pagar» abre el mismo panel.
+  readonly payOpen = signal(false);
+  readonly payNotice = signal('');
+  readonly billing = signal(false);
+  readonly billMsg = signal('');
+  openPay() {
+    this.payError.set(''); this.billMsg.set('');
+    this.payOpen.set(true);
+    void this.refreshBalance();
+  }
+  async askBill() {
+    this.billing.set(true);
+    try {
+      const r = await this.svc.requestBill();
+      this.billMsg.set(r.cooldown ? 'Ya le avisamos al mozo. Enseguida viene.' : 'Listo: le avisamos al mozo que querés la cuenta.');
+    } catch (e: any) {
+      this.payError.set(e?.error?.error ?? 'No se pudo avisar al mozo. Probá de nuevo o llamalo.');
+    } finally {
+      this.billing.set(false);
+    }
+  }
+  // Al volver de Mercado Pago con «atrás», el navegador puede mostrar la
+  // pantalla tal como quedó al irse (con «Abriendo Mercado Pago…»). Se
+  // actualiza y se avisa que, si no terminó, puede intentar de nuevo.
+  @HostListener('window:pageshow', ['$event'])
+  onPageShow(ev: PageTransitionEvent) {
+    if (!ev.persisted) return;
+    this.payBusy.set(false);
+    this.payOpen.set(false);
+    this.payNotice.set('Si no terminaste de pagar en Mercado Pago, tocá «Pagar» y probá de nuevo.');
+    void this.refreshOrders();
+    void this.refreshBalance();
   }
   currentDraft(): any {
     return this.visibleMine().find((o: any) => o.status === 'DRAFT') ?? null;
@@ -580,16 +614,17 @@ export class OrderPanel implements OnInit {
     try {
       const res = await this.svc.pay(mode);
       if (res.checkoutUrl) {
+        this.payNotice.set('Si no terminaste de pagar en Mercado Pago, tocá «Pagar» y probá de nuevo.');
         window.location.href = res.checkoutUrl;
+        return; // se queda «Abriendo Mercado Pago…» hasta que cambie la página
       } else {
         this.payError.set('El pago quedó iniciado. Actualizá en un momento.');
       }
     } catch (e: any) {
       this.payError.set(e?.error?.error ?? 'No se pudo iniciar el pago. Probá de nuevo.');
-    } finally {
-      this.payBusy.set(false);
-      await this.refreshBalance();
     }
+    this.payBusy.set(false);
+    await this.refreshBalance();
   }
 
   private async refreshOrders() {
