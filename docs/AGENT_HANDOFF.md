@@ -70,7 +70,8 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 | # | Qué | Evidencia |
 |---|---|---|
 | **P0 URGENTE** | El aviso de MP no parece llegar en producción (causa sin confirmar: ver Render y Caja → Historial). Pagar 3 veces lo mismo: corregido en la rama, sin publicar | KNOWN_ISSUES 5.37 |
-| **P0c URGENTE** | `submitOrder` pide una segunda conexión con filas bloqueadas: puede colgar el servidor entero | KNOWN_ISSUES 5.41, **sin corregir** |
+| ~~P0c~~ | `submitOrder` pedía una segunda conexión y colgaba el servidor: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.41 |
+| **P0e ALTA** | Envíos a cocina simultáneos: MySQL cancela algunos por deadlock y el cliente ve un error | KNOWN_ISSUES 5.44, **sin corregir** |
 | ~~P0d~~ | Dos avisos de MP simultáneos perdían un pago: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.42 |
 | ~~P0b~~ | «Pagar mi parte» cobraba de más: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.38 |
 | ~~P1~~ | Rechazado y después aprobado: **corregido en la rama, sin publicar**. `TRANSITIONS` no se toca (`payment-state.test.js:26`) | `applyMpPaymentUpdate`, `cobros-fallas-mp.test.js` |

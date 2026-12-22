@@ -457,13 +457,15 @@ async function releaseHeldOrders(tenantId, sessionId, actor, { participantIds = 
 //  - «Confirmar cada persona nueva» (además tables.qr_confirm_each_person):
 //    también el primer pedido de cada persona que se suma después de que el
 //    mozo confirmó la mesa (o a una mesa que abrió el mozo).
+// Todo se lee con la conexión de la transacción (conn): pedir otra con la mesa
+// bloqueada traba el servidor cuando se mandan varios pedidos juntos (5.41).
 async function mustHold(tenantId, session, order, conn) {
-  const on = (await settingsRepo.get(tenantId, 'tables.confirm_first_qr_order', session.branch_id)) !== false;
+  const on = (await settingsRepo.get(tenantId, 'tables.confirm_first_qr_order', session.branch_id, conn)) !== false;
   if (!on) return false;
   if (session.opened_by_kind === 'guest' && !session.confirmed_at) {
     return !(await repo.hasConsumedOrders(tenantId, session.id, conn));
   }
-  const each = (await settingsRepo.get(tenantId, 'tables.qr_confirm_each_person', session.branch_id)) === true;
+  const each = (await settingsRepo.get(tenantId, 'tables.qr_confirm_each_person', session.branch_id, conn)) === true;
   if (!each || !order.participant_id) return false;
   return !(await repo.personApproved(tenantId, session.id, order.participant_id, conn));
 }
