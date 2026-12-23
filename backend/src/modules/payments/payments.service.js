@@ -411,6 +411,19 @@ async function finishMercadoPagoCheckout(tenantId, step1, description) {
   }
 }
 
+// Entró un pago online: avisa a Caja y al mozo qué mesa pagó y cuánto (5.39).
+// Se llama después de guardar el pago; si no se puede armar el detalle, el
+// aviso sale igual sólo con el id. Nunca hace fallar un cobro ya acreditado.
+async function announceApproved(tenantId, branchId, paymentId) {
+  let detail = null;
+  try {
+    detail = await repo.approvedNotice(tenantId, paymentId);
+  } catch (err) {
+    require('../../logger').logger.warn('payment_notice_failed', { paymentId, message: err.message });
+  }
+  publish({ tenantId, branchId, topic: 'payments', event: 'payment_approved', data: { ...detail, paymentId } });
+}
+
 async function notifySession(tenantId, sessionId, branchId) {
   const session = await tablesRepo.findSessionById(tenantId, sessionId);
   publish({
@@ -643,7 +656,7 @@ async function processMpWebhookNotification({ dataId, topic, signatureOk }) {
     return { paidLink, duplicate: false, paymentId: payment.id, tenantId, branchId: payment.branch_id, sessionId: payment.session_id, mapped, sessionStatus };
   }).then(async ({ paidLink, ...result }) => {
     if (!result.duplicate && !result.ignored && !result.unmatched && result.mapped === 'APPROVED') {
-      publish({ tenantId: result.tenantId, branchId: result.branchId, topic: 'payments', event: 'payment_approved', data: { paymentId: result.paymentId } });
+      await announceApproved(result.tenantId, result.branchId, result.paymentId);
       if (result.sessionId) await notifySession(result.tenantId, result.sessionId, result.branchId);
     }
     if (paidLink) await closeMpLink(paidLink);
@@ -680,7 +693,7 @@ async function applyFoundMpPayment(tenantId, paymentId, real, actor) {
     return { checked: true, found: true, mapped, sessionStatus, paidLink, branchId: payment.branch_id, sessionId: payment.session_id };
   });
   if (outcome.mapped === 'APPROVED') {
-    publish({ tenantId, branchId: outcome.branchId, topic: 'payments', event: 'payment_approved', data: { paymentId } });
+    await announceApproved(tenantId, outcome.branchId, paymentId);
     if (outcome.sessionId) await notifySession(tenantId, outcome.sessionId, outcome.branchId);
     await writeAudit({ req: actor.req, tenantId, branchId: outcome.branchId, entityType: 'payment', entityId: paymentId, action: 'check_mp_status', after: { mapped: outcome.mapped } });
   }
@@ -744,7 +757,7 @@ async function expireStaleMpPayments() {
         await writeAudit({ req: null, tenantId: p.tenant_id, branchId: p.branch_id, entityType: 'payment', entityId: p.id, action: 'auto_expire', before: { status: p.status }, after: { status: res.target } });
       } else {
         out.resolved += 1;
-        if (res.mapped === 'APPROVED') publish({ tenantId: p.tenant_id, branchId: p.branch_id, topic: 'payments', event: 'payment_approved', data: { paymentId: p.id } });
+        if (res.mapped === 'APPROVED') await announceApproved(p.tenant_id, p.branch_id, p.id);
       }
       if (p.session_id) await notifySession(p.tenant_id, p.session_id, p.branch_id);
     } catch (err) {

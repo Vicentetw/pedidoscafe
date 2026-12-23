@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import * as QRCode from 'qrcode';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
+import { LiveEvents, debounced } from '../../core/live-events';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
@@ -208,9 +209,16 @@ export class TablesPage implements OnInit, OnDestroy {
     });
     // Sin esto, una mesa nueva (alguien entró por QR) sólo se veía al
     // recargar la página a mano — mismo patrón de polling que ya usa Cocina.
-    this.poll = setInterval(() => { if (this.branchId() && this.openSession() == null) { this.loadTables(); this.loadSessions(); } }, 8000);
+    // Con el canal en vivo alcanza con un respaldo cada 32 s; sin él, cada 8.
+    // También con una mesa abierta (5.39): antes ahí no se enteraba de un pago.
+    let turn = 0;
+    this.poll = setInterval(() => { turn += 1; if (!this.live.connected() || turn % 4 === 0) this.refresh(); }, 8000);
   }
-  ngOnDestroy() { clearInterval(this.poll); }
+  ngOnDestroy() { clearInterval(this.poll); this.offLive(); }
+  readonly live = inject(LiveEvents);
+  private readonly refreshSoon = debounced(() => this.refresh(), 600);
+  private readonly offLive = this.live.on(() => this.refreshSoon());
+  private refresh() { if (this.branchId()) { this.loadTables(); this.loadSessions(); } }
   private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
 
   pickBranch(id: number) {

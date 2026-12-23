@@ -2,6 +2,12 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-22 — Avisos de pago y pantallas que se actualizan solas (rama, sin publicar, sin migración)
+- El aviso en vivo `payment_approved` ahora lleva mesa, monto, saldo, excedente y mozo (antes sólo el id): `announceApproved` en `payments.service.js`, `approvedNotice` en `payments.repository.js`. No cambia cómo se acredita un pago; si falla el detalle, sale igual con el id.
+- `core/payment-alerts.ts` (nuevo) y `shell.ts`: tira «💳 Mesa 5: pagaron $ X» con sonido, que no tapa la pantalla. Llega a caja y encargados (`cash:open`) y a los mozos (si la mesa tiene uno asignado, sólo a ese, aunque el local deje cobrar a los mozos).
+- Caja (`payments-page.ts`) y `/admin/mesas` (`tables-page.ts`) escuchan los avisos en vivo, también con una mesa abierta. Si la cuenta cambia mientras se cobra en efectivo, Caja lo dice y pide revisar el monto.
+- Tutoriales de Salón, Caja y Mesas. Prueba nueva: `pagos-avisos.test.js` (9).
+
 ## 2026-12-22 — El servidor ya no se traba con pedidos simultáneos (rama, sin publicar, sin migración)
 - `orders.service.js` (`mustHold`): lee la configuración con la conexión de la transacción en vez de pedir otra. No cambia ninguna regla ni ningún importe. Detalle: KNOWN_ISSUES 5.41.
 - `orders.repository.js` (`recomputeSessionTotal`): el total de la mesa se lee por el índice de la mesa y ya no bloquea pedidos de otras; los envíos simultáneos dejan de fallar. Mismo total. Detalle: KNOWN_ISSUES 5.44.

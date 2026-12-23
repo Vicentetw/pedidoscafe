@@ -86,7 +86,7 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 |---|---|---|
 | C1 | El orden de urgencia está al revés (NORMAL sale primero). Hoy no se nota: **ninguna pantalla** permite marcar un pedido como urgente | `kitchen.repository.js:152`, `FIELD(...) DESC`; leído, sin prueba |
 | C2 | Los avisos del salón tapan la pantalla de Cocina al dueño o encargado | KNOWN_ISSUES 5.32 |
-| C3 | Sin contador 🔔 en el menú ni bandeja de avisos; ningún aviso cuando entra un pago (5.39); Cocina no separa «Por empezar / Preparando» | ídem |
+| C3 | Sin contador 🔔 en el menú ni bandeja de avisos; el aviso cuando entra un pago está **hecho en la rama, sin publicar** (5.39); Cocina no separa «Por empezar / Preparando» | ídem |
 | C4 | Los avisos viven en memoria: se pierden al publicar o reiniciar | KNOWN_ISSUES 5.18, 5.19, 5.25 |
 
 **Producto**

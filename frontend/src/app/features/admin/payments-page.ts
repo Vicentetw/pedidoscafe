@@ -1,10 +1,11 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
+import { LiveEvents, debounced } from '../../core/live-events';
 import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
@@ -22,14 +23,19 @@ const STATUS_LABEL: Record<string, string> = {
   REFUNDED: 'Devuelto', PARTIALLY_REFUNDED: 'Devuelto parcial',
 };
 
+// Avisos en vivo que cambian algo de lo que muestra Caja. Los de cocina que
+// sólo mueven platos quedan para el refresco de cada 30 s.
+const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_status', 'order_confirmed', 'order_cancelled', 'order_held', 'session_opened', 'session_updated', 'session_closed']);
+
 // Caja — cobrar mesas abiertas, dividir la cuenta, ver pagos y hacer
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
 @Component({
   selector: 'app-payments-page',
   imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink, PesosPipe],
   template: `
-    <div class="page-head"><h1>Caja</h1><app-screen-help id="admin-caja" /></div>
+    <div class="page-head"><h1>Caja</h1>@if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }<app-screen-help id="admin-caja" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
+    @if (changedNotice()) { <p class="notice" role="alert">{{ changedNotice() }}</p> }
 
     @if (branches().length > 1) {
       <div class="card">
@@ -41,7 +47,7 @@ const STATUS_LABEL: Record<string, string> = {
     }
 
     <div class="tabs">
-      <button [class.active]="mode() === 'mesas'" (click)="mode.set('mesas')">Mesas abiertas</button>
+      <button [class.active]="mode() === 'mesas'" (click)="showTables()">Mesas abiertas</button>
       <button [class.active]="mode() === 'historial'" (click)="showHistory()">Historial de pagos</button>
     </div>
 
@@ -217,6 +223,7 @@ const STATUS_LABEL: Record<string, string> = {
     }
   `,
   styles: [`
+    .live { color: var(--success); font-size: .85rem; }
     .cols { display:grid; grid-template-columns: 260px 1fr; gap:16px; }
     @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
     ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
@@ -243,12 +250,14 @@ const STATUS_LABEL: Record<string, string> = {
     .cash-modal label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
   `],
 })
-export class PaymentsPage implements OnInit {
+export class PaymentsPage implements OnInit, OnDestroy {
   private readonly api = inject(Api);
   private readonly route = inject(ActivatedRoute);
   private readonly currentUser = inject(CurrentUserService);
   // Llegada directa desde "💳 Cobrar en Caja" en Mesas (?branchId=&sessionId=)
   private pendingSessionId: number | null = null;
+  // «Ver» de un aviso de pago (?aviso=ID; demas=1 si pagaron de más).
+  private pendingPayment: { warn: boolean } | null = null;
 
   readonly branches = signal<Branch[]>([]);
   readonly branchId = signal<number | null>(null);
@@ -309,6 +318,11 @@ export class PaymentsPage implements OnInit {
   overpaid(m: { paid_amount: string; total_amount: string }) { return (Number(m.paid_amount) - Number(m.total_amount)).toFixed(2); }
   whoCharged(p: Payment) { return p.created_by_name || (p.provider === 'MERCADOPAGO' ? 'El cliente (online)' : '—'); }
 
+  showTables() {
+    this.changedNotice.set('');
+    this.mode.set('mesas');
+    this.refreshLive();
+  }
   showHistory() {
     this.mode.set('historial');
     this.historyOffset = 0;
@@ -319,7 +333,8 @@ export class PaymentsPage implements OnInit {
     this.historyOffset = 0;
     this.fetchHistory();
   }
-  private fetchHistory() {
+  private historyAsked = ''; // descarta respuestas de otra página, filtro o sucursal
+  private fetchHistory(silent = false) {
     const params = new URLSearchParams({
       branchId: String(this.branchId()),
       limit: String(this.historyLimit),
@@ -328,9 +343,11 @@ export class PaymentsPage implements OnInit {
     if (this.historyFrom) params.set('from', this.historyFrom);
     if (this.historyTo) params.set('to', this.historyTo + ' 23:59:59');
     if (this.historyStatus) params.set('status', this.historyStatus);
+    const asked = params.toString();
+    this.historyAsked = asked;
     this.api.get<{ data: Payment[]; total: number }>(`/api/payments?${params}`).subscribe({
-      next: (r) => { this.historyPayments.set(r.data); this.historyTotal.set(r.total); },
-      error: (e) => this.fail(e, 'No se pudo cargar el historial.'),
+      next: (r) => { if (this.historyAsked !== asked) return; this.historyPayments.set(r.data); this.historyTotal.set(r.total); },
+      error: (e) => { if (!silent) this.fail(e, 'No se pudo cargar el historial.'); },
     });
   }
   historyHasMore() { return this.historyOffset + this.historyLimit < this.historyTotal(); }
@@ -348,6 +365,7 @@ export class PaymentsPage implements OnInit {
     const qp = this.route.snapshot.queryParamMap;
     const qBranch = qp.get('branchId') ? +qp.get('branchId')! : null;
     this.pendingSessionId = qp.get('sessionId') ? +qp.get('sessionId')! : null;
+    this.pendingPayment = qp.get('aviso') ? { warn: qp.get('demas') === '1' } : null;
 
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
       next: (r) => {
@@ -357,6 +375,70 @@ export class PaymentsPage implements OnInit {
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
+    // «Ver» desde un aviso de pago estando ya en Caja: cambia sólo la URL.
+    this.offParams = this.route.queryParamMap.subscribe((m) => {
+      const sid = Number(m.get('sessionId'));
+      const bid = Number(m.get('branchId')) || this.branchId();
+      if (!this.branchId() || !m.get('aviso')) return; // recién entra: lo hace la carga de arriba
+      if (!this.branches().some((b) => b.id === bid)) return;
+      this.mode.set('mesas');
+      if (sid && this.selected()?.id === sid) return;
+      this.pendingSessionId = sid || null;
+      this.pendingPayment = { warn: m.get('demas') === '1' };
+      this.pickBranch(bid!);
+    });
+    this.poll = setInterval(() => this.refreshLive(), 30000); // respaldo si el canal en vivo se corta
+  }
+  ngOnDestroy() { clearInterval(this.poll); this.offLive(); this.offParams?.unsubscribe(); }
+
+  // -------- Caja se actualiza sola (5.39)
+  readonly live = inject(LiveEvents);
+  readonly changedNotice = signal('');
+  private poll?: ReturnType<typeof setInterval>;
+  private offParams?: { unsubscribe(): void };
+  private readonly refreshSoon = debounced(() => this.refreshLive(), 600);
+  private readonly offLive = this.live.on((e) => {
+    if (e.event === 'payment_approved' || e.event === 'session_closed') this.reconciliationAt = 0;
+    if (LIVE_REFRESH.has(e.event)) this.refreshSoon();
+  });
+  // Conciliación son 7 consultas y el servidor tiene pocas conexiones: sola se
+  // relee con un pago o un cierre, y si no como mucho una vez por minuto.
+  private reconciliationAt = 0;
+
+  /** Vuelve a leer lo que está en pantalla sin mover al cajero de donde está. */
+  private refreshLive() {
+    const bid = this.branchId();
+    if (!bid || this.busy()) return;
+    if (this.selected()) this.reload(true); else this.loadSessions(bid);
+    if (this.mode() === 'historial') this.fetchHistory(true);
+    else if (Date.now() - this.reconciliationAt > 60_000) this.loadReconciliation(bid, true);
+  }
+  private loadSessions(bid: number) {
+    this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${bid}`).subscribe({
+      next: (r) => { if (this.branchId() === bid) this.sessions.set(r.data); },
+      error: () => {},
+    });
+  }
+  private loadReconciliation(bid: number, silent = false) {
+    this.reconciliationAt = Date.now();
+    this.api.get<any>(`/api/payments/reconciliation?branchId=${bid}`).subscribe({
+      next: (r) => { if (this.branchId() === bid) { this.reconciliation.set(r); this.reconciliationError.set(''); } },
+      error: (e) => {
+        if (silent || this.branchId() !== bid) return;
+        this.reconciliation.set(null);
+        this.reconciliationError.set(e?.error?.error ?? 'No se pudo cargar la conciliación. Probá de nuevo en un momento.');
+      },
+    });
+  }
+  // El cajero está cobrando en efectivo y la cuenta cambió (pagaron por
+  // Mercado Pago o pidieron algo más): el monto y el vuelto ya no valen.
+  private checkCashPrompt(b: Balance) {
+    const cp = this.cashPrompt();
+    if (!cp || this.busy()) return;
+    const due = cp.kind === 'GROUP' ? b.remaining : b.byParticipant.find((p) => p.participantId === cp.participantId)?.remaining ?? '0';
+    if (Math.abs(Number(due) - cp.amountDue) < 0.005) return;
+    this.cashPrompt.set(null);
+    this.changedNotice.set(`⚠ La cuenta cambió mientras cobrabas. ${cp.label}: ahora falta ${pesos(due)}. Revisalo antes de recibir la plata.`);
   }
   private fail = (e: any, m: string) => this.error.set(e?.error?.error ?? m);
 
@@ -365,6 +447,7 @@ export class PaymentsPage implements OnInit {
     this.branchId.set(id);
     this.selected.set(null);
     this.balance.set(null);
+    this.changedNotice.set('');
     this.mpRefundsEnabled.set(false);
     this.api.get<{ mpRefundsEnabled: boolean }>(`/api/payments/refund-options?branchId=${id}`).subscribe({
       next: (r) => { if (this.branchId() === id) this.mpRefundsEnabled.set(!!r.mpRefundsEnabled); },
@@ -372,30 +455,39 @@ export class PaymentsPage implements OnInit {
     });
     this.api.get<{ data: OpenSession[] }>(`/api/tables/sessions/open?branchId=${id}`).subscribe({
       next: (r) => {
+        if (this.branchId() !== id) return; // respuesta de la sucursal anterior
         this.sessions.set(r.data);
-        if (this.pendingSessionId) {
-          const match = r.data.find((s) => s.id === this.pendingSessionId);
-          this.pendingSessionId = null;
-          if (match) this.select(match);
+        const pay = this.pendingPayment;
+        const match = this.pendingSessionId ? r.data.find((s) => s.id === this.pendingSessionId) : undefined;
+        const wanted = this.pendingSessionId;
+        this.pendingSessionId = null;
+        this.pendingPayment = null;
+        if (match) this.select(match);
+        else if (pay) {
+          // La mesa ya se cerró, o el pago es de mostrador: se muestra dónde está.
+          const why = wanted ? 'Esa mesa ya se cerró.' : 'Ese pago no es de una mesa abierta.';
+          if (!pay.warn) {
+            this.historyFrom = this.historyTo = this.historyStatus = ''; // un filtro puesto lo escondería
+            this.showHistory();
+          }
+          this.changedNotice.set(pay.warn ? `⚠ ${why} Pagaron de más: revisalo en Conciliación, acá abajo.` : `${why} El pago está en esta lista.`);
         }
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
     // Si falla, se avisa en vez de esconder la tarjeta (antes desaparecía sin decir nada).
     this.reconciliationError.set('');
-    this.api.get<any>(`/api/payments/reconciliation?branchId=${id}`).subscribe({
-      next: (r) => this.reconciliation.set(r),
-      error: (e) => { this.reconciliation.set(null); this.reconciliationError.set(e?.error?.error ?? 'No se pudo cargar la conciliación. Probá de nuevo en un momento.'); },
-    });
+    this.loadReconciliation(id);
     if (this.mode() === 'historial') this.loadHistory();
     this.loadCash(); // al cambiar de sucursal, loadCash descarta la caja elegida de la otra
   }
   select(s: OpenSession) {
     this.selected.set(s);
     this.cashPrompt.set(null);
+    this.changedNotice.set('');
     this.reload();
   }
-  private reload() {
+  private reload(silent = false) {
     const id = this.selected()!.id;
     // Los contadores de «sin mandar» / «en cocina» cambian: se vuelven a leer con la lista.
     const bid = this.branchId();
@@ -409,8 +501,11 @@ export class PaymentsPage implements OnInit {
       },
       error: () => {},
     });
-    this.api.get<Balance>(`/api/payments/sessions/${id}/balance`).subscribe({ next: (b) => this.balance.set(b), error: (e) => this.fail(e, 'No se pudo cargar el saldo.') });
-    this.api.get<{ data: Payment[] }>(`/api/payments?sessionId=${id}`).subscribe({ next: (r) => this.payments.set(r.data), error: () => {} });
+    this.api.get<Balance>(`/api/payments/sessions/${id}/balance`).subscribe({
+      next: (b) => { if (this.selected()?.id === id) { this.balance.set(b); this.checkCashPrompt(b); } },
+      error: (e) => { if (!silent) this.fail(e, 'No se pudo cargar el saldo.'); },
+    });
+    this.api.get<{ data: Payment[] }>(`/api/payments?sessionId=${id}`).subscribe({ next: (r) => { if (this.selected()?.id === id) this.payments.set(r.data); }, error: () => {} });
   }
 
   // -------- cobro en efectivo: monto que entrega el cliente + vuelto ----
@@ -422,6 +517,7 @@ export class PaymentsPage implements OnInit {
 
   openCash(kind: 'GROUP' | 'INDIVIDUAL', label: string, amountDue: number, participantId?: string) {
     this.error.set('');
+    this.changedNotice.set('');
     this.tendered = '';
     this.cashPrompt.set({ kind, label, amountDue, participantId });
   }

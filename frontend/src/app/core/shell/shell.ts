@@ -9,6 +9,7 @@ import { homeUrlFor } from '../home-route';
 import { Api } from '../api';
 import { LiveEvents } from '../live-events';
 import { OrderAlerts } from '../order-alerts';
+import { PaymentAlerts, PaymentNotice } from '../payment-alerts';
 
 interface NavItem {
   label: string;
@@ -98,6 +99,22 @@ interface NavItem {
         }
       </main>
     </div>
+
+    @if (payAlerts.shown().length) {
+      <!-- «💳 Mesa 5: pagaron $ X» (5.39): no tapa la pantalla ni la traba. -->
+      <div class="pay-toasts" role="status" aria-live="polite">
+        @for (p of payAlerts.shown(); track p.paymentId) {
+          <div class="pay-toast" [class.warn-toast]="p.warn">
+            <div class="pay-text"><strong>{{ p.warn ? '⚠' : '💳' }} {{ p.title }}</strong>@if (p.detail) { <span>{{ p.detail }}</span> }</div>
+            <button (click)="openPayment(p)">Ver</button>
+            <button class="icon-btn" (click)="payAlerts.dismiss(p.paymentId)" aria-label="Cerrar aviso de pago">✕</button>
+          </div>
+        }
+        @if (payAlerts.shown().length > 1) {
+          <button class="pay-clear" (click)="payAlerts.clear()">{{ payAlerts.more() ? 'Hay ' + payAlerts.more() + ' más · ' : '' }}Cerrar todos</button>
+        }
+      </div>
+    }
 
     @if (calls()[0]; as c) {
       <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
@@ -339,6 +356,13 @@ interface NavItem {
         position: fixed; inset: 0; background: rgba(20, 16, 12, 0.5);
         display: grid; place-items: center; z-index: 50; padding: var(--space-4);
       }
+      .pay-toasts { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 24px)); }
+      .pay-toast { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--success); border-radius: var(--radius); box-shadow: var(--shadow-2); padding: 12px; }
+      .pay-toast.warn-toast { border-left-color: var(--danger); }
+      .pay-text { flex: 1; display: flex; flex-direction: column; font-size: 1.05rem; }
+      .pay-clear { align-self: flex-end; }
+      /* En celular, debajo de la barra con ☰. Va después de la regla general: si no, no pisa. */
+      @media (max-width: 880px) { .pay-toasts { top: calc(72px + env(safe-area-inset-top)); } }
       .held-list { text-align: left; margin: 6px 0 10px; padding-left: 20px; font-size: 1.05rem; }
       .modal-card {
         background: var(--surface); border-radius: var(--radius); padding: var(--space-5);
@@ -387,6 +411,7 @@ export class Shell implements OnDestroy {
   // Avisos de pedidos nuevos: ver core/order-alerts.ts.
   readonly alerts = inject(OrderAlerts);
   private readonly live = inject(LiveEvents);
+  readonly payAlerts = inject(PaymentAlerts);
   readonly watching = signal(false);
   // "🙋 Llamar al mozo": llamados que llegaron en vivo, para quien atiende el
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
@@ -561,6 +586,16 @@ export class Shell implements OnDestroy {
   canCharge() { return this.currentUser.hasPermission('payments:charge') && this.currentUser.hasPermission('payments:view'); }
   // Mismo criterio que el servidor (tables:open_session o payments:charge): a quien no puede atenderla no le suena.
   canAttendBill() { return this.currentUser.hasPermission('tables:open_session') || this.currentUser.hasPermission('payments:charge'); }
+  // «Ver» un pago: quien cobra va a Caja con esa mesa; el mozo, a Salón.
+  // `aviso` sólo hace distinta la URL: así «Ver» anda aunque ya esté en Caja.
+  openPayment(p: PaymentNotice) {
+    this.payAlerts.dismiss(p.paymentId);
+    if (this.canCharge()) {
+      this.router.navigate([this.router.url.startsWith('/admin') ? '/admin/caja' : '/staff/caja'], { queryParams: { branchId: p.branchId, sessionId: p.sessionId, aviso: p.paymentId, demas: p.warn ? 1 : null } });
+    } else {
+      this.router.navigate(['/staff/mesas'], { queryParams: { sesion: p.sessionId, sucursal: p.branchId } });
+    }
+  }
   // "Voy a cobrar" / "Ya voy": queda atendida (el comensal ve "Ya vienen con
   // la cuenta"). "Voy a cobrar" además abre Caja; el cobro se confirma ahí.
   attendBill(b: { sessionId: number }, toCash: boolean) {

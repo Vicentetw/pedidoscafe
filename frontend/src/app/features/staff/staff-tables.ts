@@ -692,6 +692,7 @@ export class StaffTables implements OnInit, OnDestroy {
           const hit = r.data.find((x) => x.id === this.openOnLoad);
           this.openOnLoad = null;
           if (hit) this.openFromCall(hit);
+          else this.error.set('Esa mesa ya no está abierta: se cerró o se liberó.');
         }
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),

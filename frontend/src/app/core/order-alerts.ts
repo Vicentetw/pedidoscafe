@@ -82,12 +82,12 @@ export class OrderAlerts {
    * "🙋 Llamar al mozo": mismo ding-dong y vibración que un pedido nuevo, y
    * notificación del navegador si la pestaña está en segundo plano.
    */
-  ring(title: string) {
+  ring(title: string, body = 'Tocá para ver las mesas.', tag = 'llamado-mozo') {
     this.beep();
     try { navigator.vibrate?.([200, 100, 200, 100, 200]); } catch { /* sin vibración */ }
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
       try {
-        const note = new Notification(title, { body: 'Tocá para ver las mesas.', tag: 'llamado-mozo', renotify: true } as NotificationOptions);
+        const note = new Notification(title, { body, tag, renotify: true } as NotificationOptions);
         note.onclick = () => { window.focus(); note.close(); };
       } catch { /* algunos celulares sólo permiten notificaciones desde un service worker */ }
     }

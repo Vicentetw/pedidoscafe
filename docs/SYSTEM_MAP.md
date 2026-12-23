@@ -553,7 +553,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 **SSE (`http/sse.js`, en memoria):**
 - `/api/stream?branchId&topics=`: staff. Los topics son orders, kitchen, tables, session, payments, menu, stock y order_tracking; cada uno llega sólo con un permiso que lo habilite (`sse.js` `TOPIC_PERMISSIONS`; `?topics=` recorta, no amplía; sin ninguno, 403). Con `default_branch_id`, sólo esa sucursal (la query se ignora). El superadmin escucha la empresa elegida (`?tenantId=`); sin empresa, 400 `TENANT_REQUIRED`.
-- Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Cocina, Mostrador ("Por cobrar" y el cobro por MP) y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
+- Frontend del personal: **un solo canal por pestaña**, `core/live-events.ts` (lee el stream con `fetch` para mandar el token; reconecta solo). Lo arranca el shell junto con los avisos. Lo usan Mesas, el detalle de la mesa, Caja, `/admin/mesas`, Cocina, Mostrador ("Por cobrar" y el cobro por MP) y `order-alerts.ts`; todos mantienen un refresco de respaldo cada 30 s.
 - Frontend del comensal: `core/table-session.ts openStream` sube `liveTick` con cada evento de su mesa; `order-panel.ts` recarga pedidos y saldo.
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
@@ -564,7 +564,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - **tables:** session_opened, session_updated, session_closed, y desde 2026-12-07 waiter_called (`{sessionId, tableId, tableCode, by}`; el shell hace sonar y muestra "Mesa N te llama") y waiter_call_cleared.
 - **kitchen:** ticket_new, ticket_advanced, ticket_updated, ticket_removed.
 - **orders:** order_confirmed, order_status, order_cancelled, payment_status.
-- **payments:** payment_approved, balance_updated.
+- **payments:** payment_approved (desde 2026-12-22 `{paymentId, amount, sessionId, orderId, branchId, tableCode, waiterUserId, branchName (sólo con más de una sucursal), remaining, excess}`; `core/payment-alerts.ts` lo muestra y lo hace sonar), balance_updated.
 - **session:** waiter_call (desde 2026-12-07, `{pending}`), table_moved (desde 2026-12-06, "Cambiar de mesa"), participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed, y desde 2026-12-04 order_updated (modificación del personal), order_cancelled y session_closed (cierre normal, forzado o automático).
 - **menu:** availability_changed.
 - **order_tracking:** order_ready.

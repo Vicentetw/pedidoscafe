@@ -211,11 +211,30 @@ async function sumRefunded(tenantId, paymentId, conn = pool) {
   return Number(s);
 }
 
+// Lo que dice el aviso «💳 Mesa 5: pagaron $ X» del personal (5.39). Sólo lectura.
+async function approvedNotice(tenantId, paymentId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT p.amount, p.session_id AS sessionId, p.order_id AS orderId, p.branch_id AS branchId,
+            t.code AS tableCode, s.waiter_user_id AS waiterUserId,
+            IF((SELECT COUNT(*) FROM branches x WHERE x.tenant_id = p.tenant_id) > 1, b.name, NULL) AS branchName,
+            CASE WHEN s.id IS NULL THEN NULL ELSE GREATEST(s.total_amount - s.paid_amount, 0) END AS remaining,
+            (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r
+              WHERE r.tenant_id = p.tenant_id AND r.payment_id = p.id AND r.status = 'PENDING') AS excess
+       FROM payments p
+       LEFT JOIN branches b ON b.id = p.branch_id AND b.tenant_id = p.tenant_id
+       LEFT JOIN table_sessions s ON s.id = p.session_id AND s.tenant_id = p.tenant_id
+       LEFT JOIN tables t ON t.id = s.table_id AND t.tenant_id = p.tenant_id
+      WHERE p.tenant_id = :tenantId AND p.id = :paymentId`,
+    { tenantId, paymentId }
+  );
+  return row || null;
+}
+
 module.exports = {
   listStaleMpPayments, listInflightMp, listSessionMpLinks, hasProviderTxn,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,
   addTransaction, listTransactions,
   findWebhookEvent, insertWebhookEvent, markWebhookProcessed,
-  createRefund, sumRefunded,
+  createRefund, sumRefunded, approvedNotice,
 };

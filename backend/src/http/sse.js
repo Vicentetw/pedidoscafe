@@ -14,7 +14,8 @@ const clients = new Set();
 
 // Tema del stream del personal → permisos que lo habilitan (alcanza uno).
 // 'payments' incluye tables:view porque el Salón refresca el saldo de la
-// mesa con esos avisos (sólo llevan ids, nunca montos ni datos del pago).
+// mesa con esos avisos. payment_approved lleva mesa, monto y saldo (lo mismo
+// que ya ve el Salón), nunca datos del pagador ni de la tarjeta (5.39).
 const TOPIC_PERMISSIONS = {
   orders: ['orders:view', 'kitchen:view', 'tables:view'],
   kitchen: ['kitchen:view', 'orders:view'],
