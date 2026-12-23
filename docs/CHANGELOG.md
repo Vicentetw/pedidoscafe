@@ -2,18 +2,23 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-22 — Avisos de pago y pantallas que se actualizan solas (rama, sin publicar, sin migración)
+## 2026-12-23 — Detalle en Conciliación y publicación
+- Caja → Conciliación muestra una línea por caso: mesa o pedido, monto, hora y motivo. `getReconciliation` suma `table_code` y `order_public_id`; sólo lectura, no cambia importes ni quita campos.
+- Prueba nueva: `conciliacion-detalle.test.js` (3). Suite: 693 de 693.
+- Publicado todo lo de la rama (página y servidor), sin migraciones.
+
+## 2026-12-22 — Avisos de pago y pantallas que se actualizan solas (publicado 2026-12-23, sin migración)
 - El aviso en vivo `payment_approved` ahora lleva mesa, monto, saldo, excedente y mozo (antes sólo el id): `announceApproved` en `payments.service.js`, `approvedNotice` en `payments.repository.js`. No cambia cómo se acredita un pago; si falla el detalle, sale igual con el id.
 - `core/payment-alerts.ts` (nuevo) y `shell.ts`: tira «💳 Mesa 5: pagaron $ X» con sonido, que no tapa la pantalla. Llega a caja y encargados (`cash:open`) y a los mozos (si la mesa tiene uno asignado, sólo a ese, aunque el local deje cobrar a los mozos).
 - Caja (`payments-page.ts`) y `/admin/mesas` (`tables-page.ts`) escuchan los avisos en vivo, también con una mesa abierta. Si la cuenta cambia mientras se cobra en efectivo, Caja lo dice y pide revisar el monto.
 - Tutoriales de Salón, Caja y Mesas. Prueba nueva: `pagos-avisos.test.js` (9).
 
-## 2026-12-22 — El servidor ya no se traba con pedidos simultáneos (rama, sin publicar, sin migración)
+## 2026-12-22 — El servidor ya no se traba con pedidos simultáneos (publicado 2026-12-23, sin migración)
 - `orders.service.js` (`mustHold`): lee la configuración con la conexión de la transacción en vez de pedir otra. No cambia ninguna regla ni ningún importe. Detalle: KNOWN_ISSUES 5.41.
 - `orders.repository.js` (`recomputeSessionTotal`): el total de la mesa se lee por el índice de la mesa y ya no bloquea pedidos de otras; los envíos simultáneos dejan de fallar. Mismo total. Detalle: KNOWN_ISSUES 5.44.
 - Prueba nueva: `pedidos-simultaneos-conexiones.test.js` (3).
 
-## 2026-12-22 — Tres fallas de cobro corregidas (rama, sin publicar, sin migración)
+## 2026-12-22 — Tres fallas de cobro corregidas (publicado 2026-12-23, sin migración)
 - **Rechazado y después aprobado** (Mercado Pago): se acredita. «Verificar pago» también sirve para rechazados, vencidos y cancelados. La búsqueda en MP ya no deja que un rechazo nuevo tape un aprobado.
 - **«Pagar mi parte» no cobra de más** después de pagar la mesa entera o en partes iguales, y nunca más que lo que falta en la mesa. Cambia el valor de `byParticipant[].remaining`; la forma de la respuesta es la misma.
 - **Un cobro de Mercado Pago a la vez** por lo mismo: antes de abrir otro se verifica el anterior; si nadie lo pagó se usa el mismo link o se vence. Códigos nuevos: `PAYMENT_IN_PROGRESS` y `PAYMENT_UNVERIFIED` (409). Un segundo pago en el mismo link queda en Conciliación para devolver. También se revisan los links rechazados, vencidos y cancelados; un pago «en proceso» se espera hasta `payments.mp_pending_expire_minutes` (30) y después deja pagar.
@@ -27,7 +32,7 @@ Historial anterior: `git log` y `FASE*.md`.
 - Carpeta nueva `planes/`: plan v6 de Mercado Pago por empresa (rechazado), informes del auditor y diseño de F0-pre, que estaban fuera del proyecto.
 - `KNOWN_ISSUES.md`: marcado lo que figuraba abierto y ya estaba hecho; nuevo 5.36. Cifras al día en `SYSTEM_MAP.md`, `PROJECT_MAP.md`, `TESTING_STRATEGY.md` y `LANZAMIENTO.md`.
 
-## 2026-12-22 — Devoluciones por Mercado Pago apagadas (F0-pre; sin publicar)
+## 2026-12-22 — Devoluciones por Mercado Pago apagadas (F0-pre; publicado 2026-12-23)
 - Por decisión del dueño, **devolver por Mercado Pago desde el sistema queda apagado de fábrica**, por empresa (la sucursal puede pisarlo) con la configuración `payments.mp_refunds_enabled` (Configuración → «Permitir devolver por Mercado Pago»). La cambia quien tenga `settings:manage` (dueño, administrador general) o el superadmin.
 - Apagado: `POST /api/payments/:id/refund` de un pago de MP responde 409 `MP_REFUNDS_DISABLED`. Con `manual: true` («Registrar devolución hecha por fuera») corre la **misma contabilidad de siempre** (fila `refunds` APPROVED con el número de operación en `provider_ref`, transacción `refunded_manual`, estado del pago, `paid_amount`, Analítica) **sin llamar a Mercado Pago**; auditoría `refund_manual`.
 - Un pago de MP que Mercado Pago ya avisó como devuelto (REFUNDED sin fila en `refunds`) se puede anotar hasta su monto; el aviso posterior no cuenta dos veces.
@@ -35,7 +40,7 @@ Historial anterior: `git log` y `FASE*.md`.
 - Efectivo sin cambios. Cambio de contrato aceptado: un pago de MP sin `provider_ref` ahora también pide `manual`.
 - Pruebas: `backend/test/refunds-mp-disabled.test.js` (17, nuevas). Suite 646/646; ninguna prueba existente modificada. Sin migraciones.
 
-## 2026-12-21 — «Pagar» en un solo lugar (cliente; sin publicar)
+## 2026-12-21 — «Pagar» en un solo lugar (cliente; publicado 2026-12-23)
 - Reporte del dueño: el «Pagar» de la barra de abajo sólo bajaba la pantalla y los que pagaban estaban en una tarjeta más arriba; parecía que no andaba. Ahora todo «Pagar» (barra y tarjeta «Falta pagar») abre `features/client/pay-sheet.ts`: «Pagar mi parte», «Pagar toda la mesa» (Mercado Pago, mismo cobro INDIVIDUAL/GROUP de siempre) y «Pedir la cuenta al mozo». Mientras abre dice «Abriendo Mercado Pago…»; los errores salen en el mismo panel. Al volver con «atrás» (`pageshow` persistido) se actualiza y avisa que puede intentar de nuevo. Sin cambios en el servidor ni en pruebas. Tutorial `cliente-mesa` actualizado.
 - `docs/manual/generar-manual.mjs`: imprime en una carpeta temporal y copia; avisa si el PDF está abierto en otro programa (antes no se regeneraba y no avisaba).
 

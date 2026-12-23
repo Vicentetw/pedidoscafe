@@ -8,20 +8,22 @@
 
 | | Estado |
 |---|---|
-| Producción (backend Render + frontend Firebase) | `main` = `b651b83`, publicado el 2026-12-21 |
+| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-23** para que el dueño pruebe (antes: `b651b83`) |
 | Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
-| **Con commit en la rama, sin publicar** | `b37837a` (manual en PDF), `8400e46` («Pagar»), `f37858c` (devoluciones MP) y el commit de documentación siguiente |
+| Con commit y publicado el 2026-12-23 | Nada |
 | Uso real | Todavía sin clientes reales |
 
-**Guardado en la rama y sin publicar (falta el «sí» del dueño para publicar):**
-1. **Devoluciones por Mercado Pago apagadas (F0-pre):** `payments.{service,schema,routes}.js`, `settings.routes.js`, `test/refunds-mp-disabled.test.js`, `payments-page.ts`, `settings-page.ts`. Auditoría del código: APROBADO CON CONDICIONES, ya corregidas (sin una segunda auditoría después de corregir). Diseño en `planes/`.
-2. **«Pagar» en un solo lugar (cliente):** `client/pay-sheet.ts` (nuevo) y `client/order-panel.ts`. Compila; **no se probó en pantalla** con una mesa real.
-3. **Documentación:** esta actualización, `planes/`, `historial/`, `manual/`. `tutorials.ts` tiene textos de 1 y 2.
+**Publicado el 2026-12-23 (sin migraciones):** «Pagar» en un solo lugar, devoluciones por MP apagadas, fallas de cobro (5.36 a 5.38, 5.42), traba del servidor (5.41), envíos simultáneos (5.44), avisos de pago (5.39 b) y detalle de Conciliación (5.47).
 
-Al publicar: ninguna migración. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
+**Se publicó sin comprobar (hacerlo en la prueba):**
+- que Mercado Pago acepte vencer un link (cuenta de prueba);
+- si `PUBLIC_BACKEND_URL` y `MP_WEBHOOK_SECRET` tienen valor en Render: sin eso los pagos se registran tarde (5.37);
+- nada de esto se vio en un celular real; el detalle de Conciliación no pasó por el auditor.
+
+**Volver atrás:** `git revert` de los commits posteriores a `b651b83` en `main` y publicar el frontend de esa versión. No hay cambios de base que deshacer. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
 
 ## 2. Próximo paso (orden recomendado; cada punto espera autorización)
-1. Publicar lo que está en la rama (con «sí» del dueño).
+1. Probar con el dueño lo publicado el 2026-12-23 (lista de arriba).
 2. Seguridad chica y grave: escapar el nombre de la mesa en «Imprimir QR» (§4 S1), invitaciones (S2), topes contra el llenado de la base (S3).
 3. **Antes que todo lo demás:** fallas de cobro que ya existen (P0, P0b, P1 a P4). Tocan el motor de dinero.
 4. Plan v7 por etapas (`planes/README.md`): A pagar antes en Caja, B pagos de MP que se pierden, C MP por empresa, D pagar antes desde el celular. **Bloquea tener un segundo cliente.**
@@ -69,12 +71,12 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 **Cobros (motor de dinero: requiere autorización expresa)**
 | # | Qué | Evidencia |
 |---|---|---|
-| **P0 URGENTE** | Los pagos de MP del dueño figuran Aprobados, pero parece que tarde: sospecha de que el aviso de MP no llega (ver Render). Pagar varias veces lo mismo: corregido en la rama, sin publicar | KNOWN_ISSUES 5.37 |
-| ~~P0c~~ | `submitOrder` pedía una segunda conexión y colgaba el servidor: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.41 |
-| ~~P0e~~ | Envíos a cocina simultáneos que fallaban por deadlock: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.44 |
-| ~~P0d~~ | Dos avisos de MP simultáneos perdían un pago: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.42 |
-| ~~P0b~~ | «Pagar mi parte» cobraba de más: **corregido en la rama, sin publicar** | KNOWN_ISSUES 5.38 |
-| ~~P1~~ | Rechazado y después aprobado: **corregido en la rama, sin publicar**. `TRANSITIONS` no se toca (`payment-state.test.js:26`) | `applyMpPaymentUpdate`, `cobros-fallas-mp.test.js` |
+| **P0 URGENTE** | Los pagos de MP del dueño figuran Aprobados, pero parece que tarde: sospecha de que el aviso de MP no llega (ver Render). Pagar varias veces lo mismo: corregido y publicado el 2026-12-23 | KNOWN_ISSUES 5.37 |
+| ~~P0c~~ | `submitOrder` pedía una segunda conexión y colgaba el servidor: **corregido y publicado el 2026-12-23** | KNOWN_ISSUES 5.41 |
+| ~~P0e~~ | Envíos a cocina simultáneos que fallaban por deadlock: **corregido y publicado el 2026-12-23** | KNOWN_ISSUES 5.44 |
+| ~~P0d~~ | Dos avisos de MP simultáneos perdían un pago: **corregido y publicado el 2026-12-23** | KNOWN_ISSUES 5.42 |
+| ~~P0b~~ | «Pagar mi parte» cobraba de más: **corregido y publicado el 2026-12-23** | KNOWN_ISSUES 5.38 |
+| ~~P1~~ | Rechazado y después aprobado: **corregido y publicado el 2026-12-23**. `TRANSITIONS` no se toca (`payment-state.test.js:26`) | `applyMpPaymentUpdate`, `cobros-fallas-mp.test.js` |
 | ~~P2~~ | Segundo pago en el mismo link: **corregido en la rama**, queda para devolver en Conciliación | `recordRepeatedMpPayment` |
 | P3 | No se compara lo cobrado por MP con lo esperado; la llamada a MP no tiene tiempo límite; el link no vence en MP; no hay `back_urls` | `payments/providers/mercadopago.provider.js` |
 | P4 | El celular de cada cliente recibe cuánto debe y pagó cada uno | `GET /api/session/payments/balance` |
@@ -86,7 +88,7 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 |---|---|---|
 | C1 | El orden de urgencia está al revés (NORMAL sale primero). Hoy no se nota: **ninguna pantalla** permite marcar un pedido como urgente | `kitchen.repository.js:152`, `FIELD(...) DESC`; leído, sin prueba |
 | C2 | Los avisos del salón tapan la pantalla de Cocina al dueño o encargado | KNOWN_ISSUES 5.32 |
-| C3 | Sin contador 🔔 en el menú ni bandeja de avisos; el aviso cuando entra un pago está **hecho en la rama, sin publicar** (5.39); Cocina no separa «Por empezar / Preparando» | ídem |
+| C3 | Sin contador 🔔 en el menú ni bandeja de avisos; el aviso cuando entra un pago está **hecho y publicado el 2026-12-23** (5.39); Cocina no separa «Por empezar / Preparando» | ídem |
 | C4 | Los avisos viven en memoria: se pierden al publicar o reiniciar | KNOWN_ISSUES 5.18, 5.19, 5.25 |
 
 **Producto**

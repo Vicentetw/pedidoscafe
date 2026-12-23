@@ -864,10 +864,15 @@ async function refundPayment(tenantId, paymentId, input, actor) {
 async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {}) {
   const [staleRes, unpaidRes, forceClosedRes, refundsRes, cancelledPaidRes, overpaidRes] = await Promise.all([
     pool.query(
-      `SELECT id, public_id, kind, amount, currency, created_at FROM payments
-        WHERE tenant_id = :tenantId AND branch_id = :branchId AND status = 'PENDING'
-          AND created_at < DATE_SUB(NOW(), INTERVAL :staleMinutes MINUTE)
-        ORDER BY created_at`,
+      `SELECT p.id, p.public_id, p.kind, p.amount, p.currency, p.created_at,
+              t.code AS table_code, o.public_id AS order_public_id
+         FROM payments p
+         LEFT JOIN table_sessions s ON s.id = p.session_id AND s.tenant_id = p.tenant_id
+         LEFT JOIN tables t ON t.id = s.table_id AND t.tenant_id = s.tenant_id
+         LEFT JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
+        WHERE p.tenant_id = :tenantId AND p.branch_id = :branchId AND p.status = 'PENDING'
+          AND p.created_at < DATE_SUB(NOW(), INTERVAL :staleMinutes MINUTE)
+        ORDER BY p.created_at`,
       { tenantId, branchId, staleMinutes }
     ),
     pool.query(
@@ -878,15 +883,20 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
       { tenantId, branchId }
     ),
     pool.query(
-      `SELECT id, public_id, total_amount, paid_amount, currency, closed_at FROM table_sessions
-        WHERE tenant_id = :tenantId AND branch_id = :branchId AND status = 'FORCE_CLOSED'
-          AND paid_amount < total_amount
-        ORDER BY closed_at DESC LIMIT 100`,
+      `SELECT s.id, s.public_id, s.total_amount, s.paid_amount, s.currency, s.closed_at, t.code AS table_code
+         FROM table_sessions s LEFT JOIN tables t ON t.id = s.table_id AND t.tenant_id = s.tenant_id
+        WHERE s.tenant_id = :tenantId AND s.branch_id = :branchId AND s.status = 'FORCE_CLOSED'
+          AND s.paid_amount < s.total_amount
+        ORDER BY s.closed_at DESC LIMIT 100`,
       { tenantId, branchId }
     ),
     pool.query(
-      `SELECT r.id, r.payment_id, r.amount, r.reason, r.created_at, p.public_id AS payment_public_id
+      `SELECT r.id, r.payment_id, r.amount, r.reason, r.created_at, p.public_id AS payment_public_id,
+              t.code AS table_code, o.public_id AS order_public_id
          FROM refunds r JOIN payments p ON p.id = r.payment_id
+         LEFT JOIN table_sessions s ON s.id = p.session_id AND s.tenant_id = p.tenant_id
+         LEFT JOIN tables t ON t.id = s.table_id AND t.tenant_id = s.tenant_id
+         LEFT JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
         WHERE p.tenant_id = :tenantId AND p.branch_id = :branchId AND r.status = 'PENDING'
         ORDER BY r.created_at DESC LIMIT 100`,
       { tenantId, branchId }
@@ -894,10 +904,14 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
     // pedidos cancelados que ya estaban cobrados: el dinero sigue cobrado,
     // alguien tiene que decidir qué hacer (falla 5, sin devolución automática)
     pool.query(
-      `SELECT id, public_id, session_id, total, currency, payment_status, cancel_reason, cancelled_at FROM orders
-        WHERE tenant_id = :tenantId AND branch_id = :branchId AND status = 'CANCELLED'
-          AND payment_status IN ('PAID','PARTIALLY_PAID')
-        ORDER BY cancelled_at DESC LIMIT 100`,
+      `SELECT o.id, o.public_id, o.session_id, o.total, o.currency, o.payment_status, o.cancel_reason, o.cancelled_at,
+              t.code AS table_code
+         FROM orders o
+         LEFT JOIN table_sessions s ON s.id = o.session_id AND s.tenant_id = o.tenant_id
+         LEFT JOIN tables t ON t.id = s.table_id AND t.tenant_id = s.tenant_id
+        WHERE o.tenant_id = :tenantId AND o.branch_id = :branchId AND o.status = 'CANCELLED'
+          AND o.payment_status IN ('PAID','PARTIALLY_PAID')
+        ORDER BY o.cancelled_at DESC LIMIT 100`,
       { tenantId, branchId }
     ),
     // Mesas cobradas de MÁS (cancelaron o quitaron algo ya pagado; R4/T1,

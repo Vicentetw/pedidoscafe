@@ -55,13 +55,43 @@ const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_st
       @if (reconciliation(); as rec) {
         <div class="card">
           <h3>Conciliación</h3>
-          <p class="muted small">A partir del propio registro del sistema (sin cuenta real de MercadoPago conectada todavía).</p>
+          <p class="muted small">Lo que conviene revisar, según lo que registró el sistema.</p>
           <ul>
-            <li>Pagos pendientes hace rato: {{ rec.stalePending.length }}</li>
-            <li>Pedidos de mostrador entregados sin cobrar: {{ rec.unpaidCounterOrders.length }}</li>
-            <li>Mesas cerradas por la fuerza con saldo: {{ rec.forceClosedWithBalance.length }}</li>
-            <li>Devoluciones pendientes: {{ rec.pendingRefunds.length }}</li>
-            <li title="Se cancelaron después de cobrarlos: el dinero sigue cobrado. Revisá cada caso con el cliente.">Pedidos cancelados ya cobrados (revisar): {{ rec.cancelledPaidOrders?.length ?? 0 }}</li>
+            <li>Pagos pendientes hace rato: {{ rec.stalePending.length }}
+              @if (rec.stalePending?.length) {
+                <details [open]="rec.stalePending.length <= 5"><summary>Ver detalle</summary>
+                  <ul class="det">@for (x of rec.stalePending; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.amount | pesos }}</strong> · {{ x.created_at | fecha }}</li> }</ul>
+                </details>
+              }
+            </li>
+            <li>Pedidos de mostrador entregados sin cobrar: {{ rec.unpaidCounterOrders.length }}
+              @if (rec.unpaidCounterOrders?.length) {
+                <details [open]="rec.unpaidCounterOrders.length <= 5"><summary>Ver detalle</summary>
+                  <ul class="det">@for (x of rec.unpaidCounterOrders; track x.id) { <li><strong>Pedido #{{ x.public_id.slice(-5) }} · {{ x.total | pesos }}</strong> · {{ x.delivered_at | fecha }}</li> }</ul>
+                </details>
+              }
+            </li>
+            <li>Mesas cerradas por la fuerza con saldo: {{ rec.forceClosedWithBalance.length }}
+              @if (rec.forceClosedWithBalance?.length) {
+                <details [open]="rec.forceClosedWithBalance.length <= 5"><summary>Ver detalle</summary>
+                  <ul class="det">@for (x of rec.forceClosedWithBalance; track x.id) { <li><strong>{{ caseRef(x) }} · faltó cobrar {{ owed(x) | pesos }}</strong> · {{ x.closed_at | fecha }}</li> }</ul>
+                </details>
+              }
+            </li>
+            <li>Devoluciones pendientes: {{ rec.pendingRefunds.length }}
+              @if (rec.pendingRefunds?.length) {
+                <details [open]="rec.pendingRefunds.length <= 5"><summary>Ver detalle</summary>
+                  <ul class="det">@for (x of rec.pendingRefunds; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.amount | pesos }}</strong> · {{ x.created_at | fecha }}@if (x.reason) { · {{ x.reason }} }</li> }</ul>
+                </details>
+              }
+            </li>
+            <li title="Se cancelaron después de cobrarlos: el dinero sigue cobrado. Revisá cada caso con el cliente.">Pedidos cancelados ya cobrados (revisar): {{ rec.cancelledPaidOrders?.length ?? 0 }}
+              @if (rec.cancelledPaidOrders?.length) {
+                <details [open]="rec.cancelledPaidOrders.length <= 5"><summary>Ver detalle</summary>
+                  <ul class="det">@for (x of rec.cancelledPaidOrders; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.total | pesos }}</strong> · {{ x.cancelled_at | fecha }}@if (x.cancel_reason) { · {{ x.cancel_reason }} }</li> }</ul>
+                </details>
+              }
+            </li>
             <li title="Se cobró más de lo que quedó en la cuenta (cancelaron o quitaron algo ya pagado). La mesa se puede cerrar; revisá con el cliente si hay que devolver la diferencia.">Mesas cobradas de más (revisar): {{ rec.overpaidSessions?.length ?? 0 }}
               @for (m of rec.overpaidSessions ?? []; track m.id) { <span class="badge badge-warning">Mesa {{ m.table_code }} · {{ overpaid(m) | pesos }} de más</span> }
             </li>
@@ -224,6 +254,8 @@ const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_st
   `,
   styles: [`
     .live { color: var(--success); font-size: .85rem; }
+    .det { margin: 4px 0 8px; padding-left: 12px; border-left: 3px solid var(--border); }
+    details summary { cursor: pointer; }
     .cols { display:grid; grid-template-columns: 260px 1fr; gap:16px; }
     @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
     ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
@@ -315,6 +347,13 @@ export class PaymentsPage implements OnInit, OnDestroy {
 
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
   /** Quién cobró: la persona del personal, o "el cliente" si pagó online desde su celular. */
+  owed(m: { paid_amount: string; total_amount: string }) { return (Number(m.total_amount) - Number(m.paid_amount)).toFixed(2); }
+  /** De qué es cada caso de Conciliación: la mesa o, si no hay, el pedido. */
+  caseRef(x: { table_code?: string | null; order_public_id?: string | null; public_id?: string }) {
+    if (x.table_code) return `Mesa ${x.table_code}`;
+    const id = x.order_public_id ?? x.public_id;
+    return id ? `Pedido #${id.slice(-5)}` : 'Sin mesa';
+  }
   overpaid(m: { paid_amount: string; total_amount: string }) { return (Number(m.paid_amount) - Number(m.total_amount)).toFixed(2); }
   whoCharged(p: Payment) { return p.created_by_name || (p.provider === 'MERCADOPAGO' ? 'El cliente (online)' : '—'); }
 
