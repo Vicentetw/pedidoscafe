@@ -16,6 +16,8 @@ export interface CurrentUserProfile {
   defaultBranchId: number | null;
   timeZone?: string;
   isSuperadmin: boolean;
+  /** ¿La empresa cobra online? (undefined = servidor anterior) */
+  onlinePayment?: boolean;
   permissions: string[];
 }
 

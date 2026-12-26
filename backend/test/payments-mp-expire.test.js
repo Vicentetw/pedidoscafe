@@ -55,6 +55,7 @@ after(async () => {
 beforeEach(async () => {
   await db.query('DELETE FROM settings WHERE tenant_id = ?', [T]);
   await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'tables.confirm_first_qr_order', 'false')", [T]); // 5.31 #3: se prueba aparte
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'payments.mp_platform_account', 'true')", [T]); // empresa habilitada para cobrar online
   mpProvider.findPaymentByExternalReference = async () => null;
 });
 

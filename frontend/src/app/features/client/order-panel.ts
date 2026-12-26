@@ -213,7 +213,7 @@ const STATUS_BADGE: Record<string, string> = {
     }
 
     @if (payOpen()) {
-      <app-pay-sheet [remaining]="balance()?.remaining" [myShare]="myShare()" [busy]="payBusy()" [error]="payError()"
+      <app-pay-sheet [online]="onlinePayment()" [remaining]="balance()?.remaining" [myShare]="myShare()" [busy]="payBusy()" [error]="payError()"
         [billing]="billing()" [billMsg]="billMsg()" (pay)="pay($event)" (bill)="askBill()" (close)="payOpen.set(false)" />
     }
 
@@ -370,6 +370,7 @@ export class OrderPanel implements OnInit {
   readonly balance = signal<any>(null);
   readonly hasBalance = () => this.balance() != null;
   readonly remaining = () => Number(this.balance()?.remaining ?? 0);
+  readonly onlinePayment = () => this.svc.state()?.onlinePayment !== false;
   // "Saldada" sólo tiene sentido si HABÍA algo que pagar — si todavía no
   // se confirmó ningún pedido, total=0 y remaining=0 por igual, pero eso
   // no es "ya pagaste", es "todavía no pediste nada" (bug real reportado:
@@ -622,6 +623,8 @@ export class OrderPanel implements OnInit {
       }
     } catch (e: any) {
       this.payError.set(e?.error?.error ?? 'No se pudo iniciar el pago. Probá de nuevo.');
+      // Lo apagaron con la mesa abierta: el panel deja de ofrecer pagar online.
+      if (e?.error?.code === 'ONLINE_PAYMENT_DISABLED') void this.svc.refresh();
     }
     this.payBusy.set(false);
     await this.refreshBalance();

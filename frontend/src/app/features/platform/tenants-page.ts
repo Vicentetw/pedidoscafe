@@ -13,6 +13,7 @@ interface Tenant {
   status: string;
   branch_count: number;
   user_count: number;
+  online_payments?: boolean;
 }
 
 // Sólo el operador de la plataforma. Acá elige con qué empresa operar —
@@ -39,11 +40,17 @@ interface Tenant {
     } @else {
       <div class="card">
         <table>
-          <thead><tr><th>Nombre</th><th>Slug</th><th>Estado</th><th>Sucursales</th><th>Usuarios</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Slug</th><th>Estado</th><th>Sucursales</th><th>Usuarios</th><th>Cobro online</th><th></th></tr></thead>
           <tbody>
             @for (t of tenants(); track t.id) {
               <tr [class.active-row]="selected()?.id === t.id">
                 <td>{{ t.name }}</td><td>{{ t.slug }}</td><td>{{ t.status | es:'status' }}</td><td>{{ t.branch_count }}</td><td>{{ t.user_count }}</td>
+                <td>
+                  @if (t.online_payments === undefined) { — } @else {
+                    {{ t.online_payments ? '✅ Sí' : 'No' }}
+                    <button class="link" [disabled]="saving()" (click)="toggleOnline(t)">{{ t.online_payments ? 'Apagar' : 'Habilitar' }}</button>
+                  }
+                </td>
                 <td>
                   @if (selected()?.id === t.id) {
                     <span class="badge badge-primary">activa</span>
@@ -53,7 +60,7 @@ interface Tenant {
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="muted">Sin empresas.</td></tr>
+              <tr><td colspan="7" class="muted">Sin empresas.</td></tr>
             }
           </tbody>
         </table>
@@ -111,6 +118,20 @@ export class TenantsPage implements OnInit {
     this.currentUser.setSelectedTenant({ id: t.id, name: t.name });
     this.currentUser.reload(); // zona horaria y datos de esa empresa
     this.router.navigateByUrl('/admin/inicio');
+  }
+  // Hay una sola cuenta de Mercado Pago para todo el sistema: habilitar acá
+  // hace que lo que cobre esa empresa entre en esa cuenta.
+  toggleOnline(t: Tenant) {
+    const on = !t.online_payments;
+    if (!confirm(on
+      ? `Lo que ${t.name} cobre con Mercado Pago va a entrar en TU cuenta, no en la de ellos.\n\n¿Habilitar igual?`
+      : `Los clientes de ${t.name} ya no van a poder pagar desde el celular. Los pagos ya empezados se acreditan igual.\n\n¿Apagar el cobro online?`)) return;
+    this.error.set('');
+    this.saving.set(true);
+    this.api.put(`/api/platform/tenants/${t.id}/online-payments`, { enabled: on }).subscribe({
+      next: () => { this.saving.set(false); this.load(); if (this.selected()?.id === t.id) this.currentUser.reload(); },
+      error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? 'No se pudo cambiar el cobro online.'); },
+    });
   }
   clear() {
     this.currentUser.setSelectedTenant(null);

@@ -49,6 +49,7 @@ async function getMe(req) {
     tenantName,
     defaultBranchId: req.appUser.defaultBranchId,
     isSuperadmin: req.appUser.isSuperadmin,
+    onlinePayment: tz ? await require('../payments/onlinePayments').isAvailable(tz) : false,
     permissions: [...req.appUser.permissions].sort(),
   };
 }

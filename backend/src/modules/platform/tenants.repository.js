@@ -52,4 +52,13 @@ async function update(id, patch, conn = pool) {
   await conn.query(`UPDATE tenants SET ${fields.join(', ')} WHERE id = :id`, params);
 }
 
-module.exports = { list, findById, findBySlug, create, update };
+/** Empresas con esa configuración en `true` a nivel empresa. */
+async function withSetting(key, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT tenant_id FROM settings WHERE \`key\` = :key AND branch_id IS NULL AND value = CAST('true' AS JSON)`,
+    { key }
+  );
+  return new Set(rows.map((r) => r.tenant_id));
+}
+
+module.exports = { withSetting, list, findById, findBySlug, create, update };

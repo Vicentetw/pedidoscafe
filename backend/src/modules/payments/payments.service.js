@@ -12,6 +12,7 @@ const { enqueue } = require('../../events/outbox');
 const { writeAudit } = require('../../audit/audit');
 const { NotFoundError, ConflictError, ValidationError } = require('../../errors');
 const mpProvider = require('./providers/mercadopago.provider');
+const onlinePayments = require('./onlinePayments');
 const cashService = require('../cash/cash.service');
 const cashRepo = require('../cash/cash.repository');
 const loyaltyService = require('../loyalty/loyalty.service');
@@ -319,6 +320,7 @@ async function settleInflightMp(tenantId, sessionId, input, actor) {
  */
 async function chargeSession(tenantId, sessionId, input, actor) {
   const { mode, provider } = input;
+  if (provider === 'MERCADOPAGO') await onlinePayments.assertCanOpen(tenantId);
   const oneAtATime = provider === 'MERCADOPAGO' && ['GROUP', 'INDIVIDUAL'].includes(mode);
   if (oneAtATime) {
     const reuse = await settleInflightMp(tenantId, sessionId, input, actor);
@@ -482,6 +484,7 @@ async function splitEqual(tenantId, sessionId, parts, actor, requestedCashSessio
 // ============================================================ cobrar un pedido de mostrador
 async function chargeOrder(tenantId, orderId, input, actor) {
   const { provider } = input;
+  if (provider === 'MERCADOPAGO') await onlinePayments.assertCanOpen(tenantId);
   const step1 = await withTransaction(async (conn) => {
     const order = await ordersRepo.lockOrder(tenantId, orderId, conn);
     if (!order) throw new NotFoundError('Ese pedido no existe.');

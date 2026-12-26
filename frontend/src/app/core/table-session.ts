@@ -29,6 +29,8 @@ export interface GuestSessionState {
   billRequest?: { at: string; by: string | null; ackAt: string | null } | null;
   you: number;
   allowIndividualPayment: boolean;
+  /** ¿Este local cobra online? (undefined = servidor anterior: se ofrece como siempre) */
+  onlinePayment?: boolean;
   participants: GuestParticipant[];
 }
 

@@ -1,6 +1,7 @@
 const repo = require('./tenants.repository');
 const { NotFoundError, ConflictError } = require('../../errors');
 const { writeAudit } = require('../../audit/audit');
+const onlinePayments = require('../payments/onlinePayments');
 
 function slugify(name) {
   return name
@@ -13,7 +14,9 @@ function slugify(name) {
 }
 
 async function listTenants(query) {
-  return repo.list(query);
+  const rows = await repo.list(query);
+  const on = await repo.withSetting(onlinePayments.KEY);
+  return rows.map((t) => ({ ...t, online_payments: on.has(t.id) }));
 }
 
 async function getTenant(id) {
@@ -46,4 +49,15 @@ async function updateTenant(id, patch, req) {
   return after;
 }
 
-module.exports = { listTenants, getTenant, createTenant, updateTenant, slugify };
+async function setOnlinePayments(id, enabled, req) {
+  await getTenant(id); // 404 si no existe
+  const before = await onlinePayments.isEnabled(id);
+  await onlinePayments.setEnabled(id, enabled, req.appUser?.id ?? null);
+  await writeAudit({
+    req, tenantId: id, entityType: 'tenant', entityId: id, action: 'online_payments',
+    before: { enabled: before }, after: { enabled },
+  });
+  return { id, online_payments: enabled };
+}
+
+module.exports = { listTenants, getTenant, createTenant, updateTenant, setOnlinePayments, slugify };

@@ -32,7 +32,9 @@ interface CashSession { id: number; register_code: string; register_name: string
       @if (mode() === 'pick') {
         <div class="two">
           <button type="button" class="big primary" [disabled]="busy()" (click)="mode.set('cash')">💵 Efectivo</button>
-          <button type="button" class="big" [disabled]="busy()" (click)="startMp()">{{ busy() ? 'Generando…' : '📱 Mercado Pago' }}</button>
+          @if (onlinePayment()) {
+            <button type="button" class="big" [disabled]="busy()" (click)="startMp()">{{ busy() ? 'Generando…' : '📱 Mercado Pago' }}</button>
+          }
         </div>
       }
 
@@ -107,6 +109,7 @@ export class CounterCharge implements OnInit, OnDestroy {
   cashSessionId: number | null = null;
   tendered: number | null = null;
 
+  onlinePayment() { return this.currentUser.profile()?.onlinePayment !== false; }
   canOpenCash() { return this.currentUser.hasPermission('cash:open'); }
 
   ngOnInit() {

@@ -220,6 +220,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
 ### payments — `/api/payments`, `/api/session/payments`, `/webhooks/mercadopago`
 - **Staff:**
   - GET `/`, `/:id`; la lista trae `created_by_name` (desde 2026-12-07; columna "Cobró" en Caja);
+  - abrir un cobro de MP exige la empresa habilitada por el superadmin (`onlinePayments.js`, setting `payments.mp_platform_account`);
   - GET `/reconciliation` [payments:view]: conciliación (cada caso con mesa o pedido) y mesas colgadas;
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);

@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-26 — Sólo cobra online la empresa habilitada (rama, sin publicar, sin migración)
+- Hay una sola cuenta de Mercado Pago para todo el sistema: una empresa nueva ya no puede cobrar en ella. De fábrica, **ninguna** cobra online; el superadmin la habilita en **Empresas** (`PUT /api/platform/tenants/:id/online-payments`, auditado). Error nuevo: `ONLINE_PAYMENT_DISABLED` (409).
+- Se guarda en `settings` (`payments.mp_platform_account`, por empresa). No está en las claves de `settings.routes.js` a propósito: el dueño no puede prenderla solo.
+- Los pagos ya empezados se acreditan igual (webhook, «Verificar pago» y vencimiento no cambian). El efectivo no cambia.
+- `GET /api/session` y `/users/me` informan `onlinePayment`: sin habilitar, el cliente ve «se paga en la caja o con el mozo» y Mostrador no muestra Mercado Pago.
+- **Al publicar:** habilitar la empresa del dueño, o deja de cobrar online (DEPLOY.md §8).
+- Auditoría independiente: APROBADO CON CONDICIONES; corregidas (tutoriales, DEPLOY.md, textos), sin una segunda auditoría. Con la empresa apagada, tocar «Pagar» ya no recupera un pago anterior: queda para el webhook, «Verificar pago» y el vencimiento.
+- Prueba nueva: `mp-solo-habilitadas.test.js` (6). Tres archivos de prueba que cobran con MP habilitan su empresa en la preparación; no cambió lo que verifican. Suite: 699 de 699.
+
 ## 2026-12-26 — «Imprimir QR» seguro (rama, sin publicar, sin migración)
 - El nombre de la mesa se escribe como texto y ya no puede ejecutar código (KNOWN_ISSUES 5.31 #2). La hoja se ve igual; se imprime cuando el QR terminó de dibujarse. Archivos: `admin/qr-print.ts` (nuevo), `admin/tables-page.ts`.
 

@@ -18,10 +18,12 @@ const updateTenant = z.object({
   status: z.enum(['active', 'suspended', 'closed']).optional(),
 });
 
+const onlinePayments = z.object({ enabled: z.boolean() });
+
 const listQuery = z.object({
   q: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-module.exports = { createTenant, updateTenant, listQuery, slug };
+module.exports = { createTenant, updateTenant, onlinePayments, listQuery, slug };

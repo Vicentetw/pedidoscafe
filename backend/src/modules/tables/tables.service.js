@@ -696,6 +696,8 @@ async function getGuestSession(scope) {
     billRequest: s.status === 'PAID' ? null : billRequests.view(billRequests.get(scope.tenantId, scope.sessionId)),
     you: scope.participantId,
     allowIndividualPayment: await allowsIndividualPayment(scope.tenantId, scope.branchId),
+    // ¿Se puede pagar desde el celular? Si no, la pantalla sólo ofrece pedir la cuenta.
+    onlinePayment: await require('../payments/onlinePayments').isAvailable(scope.tenantId),
     participants: participants
       .filter((p) => !p.left_at)
       .map((p) => ({

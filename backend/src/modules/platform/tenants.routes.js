@@ -41,4 +41,13 @@ router.patch(
   })
 );
 
+// Cobrar online con la cuenta de Mercado Pago del sistema: empresa por empresa.
+router.put(
+  '/:id/online-payments',
+  asyncHandler(async (req, res) => {
+    const { enabled } = schema.onlinePayments.parse(req.body);
+    res.json(await service.setOnlinePayments(Number(req.params.id), enabled, req));
+  })
+);
+
 module.exports = router;

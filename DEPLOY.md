@@ -210,6 +210,8 @@ CORS_ORIGINS=https://TU-PROYECTO.web.app,https://TU-PROYECTO.firebaseapp.com,htt
    - guardá y copiá la **clave secreta** a `MP_WEBHOOK_SECRET` en Render.
 4. Cada cobro manda además su propia dirección de aviso, armada con `PUBLIC_BACKEND_URL`. Sin esa variable los pagos **sólo** se confirman tocando "Verificar pago" en Caja.
 
+5. **Habilitá tu empresa:** como superadmin, en **Empresas → Cobro online → Habilitar**. De fábrica ninguna cobra online, porque todo entra en la única cuenta de `MP_ACCESS_TOKEN`: habilitá solo la tuya. **Al publicar por primera vez este control (versión del 2026-12-26), hacelo apenas suba el backend**: hasta entonces nadie puede pagar desde el celular.
+
 Sin `MP_ACCESS_TOKEN`, pagar online responde "MercadoPago no está configurado". El efectivo funciona igual.
 
 > Las devoluciones están **congeladas** por decisión del dueño: no se usan ni se modifican.

@@ -13,24 +13,29 @@ import { PesosPipe } from '../../core/labels';
   template: `
     <div class="sheet-backdrop" (click)="!busy && close.emit()"></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Pagar">
-      <h2>¿Qué querés pagar?</h2>
+      <h2>{{ online ? '¿Qué querés pagar?' : '¿Cómo pago?' }}</h2>
       <p class="muted">Falta pagar en la mesa: <strong>{{ remaining | pesos }}</strong></p>
       @if (error) { <p class="err" role="alert">{{ error }}</p> }
       @if (busy) {
         <p class="opening" aria-live="polite">Abriendo Mercado Pago…</p>
       }
-      @if (myShare) {
-        <button type="button" class="primary big" [disabled]="busy" (click)="pay.emit('INDIVIDUAL')">
-          💳 Pagar mi parte — {{ myShare | pesos }}
+      @if (online) {
+        @if (myShare) {
+          <button type="button" class="primary big" [disabled]="busy" (click)="pay.emit('INDIVIDUAL')">
+            💳 Pagar mi parte — {{ myShare | pesos }}
+          </button>
+        } @else {
+          <p class="ok">✅ Tu parte ya está paga (o todavía no pediste nada).</p>
+        }
+        <button type="button" class="big" [class.primary]="!myShare" [disabled]="busy" (click)="pay.emit('GROUP')">
+          💳 Pagar toda la mesa — {{ remaining | pesos }}
         </button>
+        <p class="muted small">Con tarjeta o dinero en cuenta, por Mercado Pago.</p>
+        <hr />
       } @else {
-        <p class="ok">✅ Tu parte ya está paga (o todavía no pediste nada).</p>
+        @if (myShare) { <p>Tu parte: <strong>{{ myShare | pesos }}</strong></p> }
+        <p>En este local se paga <strong>en la caja o con el mozo</strong>.</p>
       }
-      <button type="button" class="big" [class.primary]="!myShare" [disabled]="busy" (click)="pay.emit('GROUP')">
-        💳 Pagar toda la mesa — {{ remaining | pesos }}
-      </button>
-      <p class="muted small">Con tarjeta o dinero en cuenta, por Mercado Pago.</p>
-      <hr />
       <button type="button" class="big" [disabled]="busy || billing" (click)="bill.emit()">
         {{ billing ? 'Avisando…' : '🙋 Pedir la cuenta al mozo' }}
       </button>
@@ -60,6 +65,8 @@ import { PesosPipe } from '../../core/labels';
   `],
 })
 export class PaySheet {
+  /** false = este local no cobra online: sólo se ofrece pedir la cuenta. */
+  @Input() online = true;
   @Input() remaining: any = null;
   @Input() myShare: any = null;
   @Input() busy = false;

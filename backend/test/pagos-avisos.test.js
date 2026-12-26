@@ -39,6 +39,7 @@ before(async () => {
   orig.token = config.mercadopago.accessToken;
   for (const k of ['createCheckout', 'findPaymentByExternalReference', 'fetchPaymentStatus', 'getCheckout', 'expireCheckout']) orig[k] = mp[k];
   config.mercadopago.accessToken = 'TEST-token';
+  await db.query("INSERT INTO settings (tenant_id, branch_id, `key`, value) VALUES (?, NULL, 'payments.mp_platform_account', 'true')", [T]); // empresa habilitada para cobrar online
 });
 beforeEach(() => {
   created = []; expired = []; inMp = new Map();
