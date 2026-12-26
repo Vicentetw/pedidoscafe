@@ -2,6 +2,9 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-26 — «Imprimir QR» seguro (rama, sin publicar, sin migración)
+- El nombre de la mesa se escribe como texto y ya no puede ejecutar código (KNOWN_ISSUES 5.31 #2). La hoja se ve igual; se imprime cuando el QR terminó de dibujarse. Archivos: `admin/qr-print.ts` (nuevo), `admin/tables-page.ts`.
+
 ## 2026-12-23 — Detalle en Conciliación y publicación
 - Caja → Conciliación muestra una línea por caso: mesa o pedido, monto, hora y motivo. `getReconciliation` suma `table_code` y `order_public_id`; sólo lectura, no cambia importes ni quita campos.
 - Prueba nueva: `conciliacion-detalle.test.js` (3). Suite: 693 de 693.

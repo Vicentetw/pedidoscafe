@@ -10,7 +10,7 @@
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-23** para que el dueño pruebe (antes: `b651b83`) |
 | Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
-| Con commit y publicado el 2026-12-23 | Nada |
+| En la rama, sin publicar | «Imprimir QR» seguro (2026-12-26) |
 | Uso real | Todavía sin clientes reales |
 
 **Publicado el 2026-12-23 (sin migraciones):** «Pagar» en un solo lugar, devoluciones por MP apagadas, fallas de cobro (5.36 a 5.38, 5.42), traba del servidor (5.41), envíos simultáneos (5.44), avisos de pago (5.39 b) y detalle de Conciliación (5.47).
@@ -23,6 +23,10 @@
 **Volver atrás:** `git revert` de los commits posteriores a `b651b83` en `main` y publicar el frontend de esa versión. No hay cambios de base que deshacer. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
 
 ## 2. Próximo paso (orden recomendado; cada punto espera autorización)
+**Plan aprobado por el dueño el 2026-12-26** (auditoría sobre `6ef4d07`; un paso por vez, cada uno espera su «sí» para guardar y publicar):
+0. Dueño: pago de prueba `APRO` y ver si llega el aviso de MP. 1. «Imprimir QR» seguro (**hecho en la rama**). 2. Bloquear MP a empresas sin cuenta propia (dinero). 3. Tope de productos sin mandar y límite por persona en vez de por IP (`security.js`: el Wi-Fi del local comparte los 300/min y los OPTIONS también cuentan). 4. Comparar el monto de MP con el esperado y tiempo límite en `createCheckout` y `fetchPaymentStatus` (dinero). 5. Sucursales, empresa suspendida (hoy `tenants.status` no corta el acceso) e invitaciones. 6. Librerías y CI. Comprobado el 2026-12-26 en todas las ramas: MP por empresa no existe; lo único previo es el permiso `payments:manage_mp_credentials`, a reutilizar. 7. Dueño: base y servidor pagos con copias. 8. Piloto; después 🔔, Mesas, MP por empresa y pagar antes.
+
+Orden anterior:
 1. Probar con el dueño lo publicado el 2026-12-23 (lista de arriba).
 2. Seguridad chica y grave: escapar el nombre de la mesa en «Imprimir QR» (§4 S1), invitaciones (S2), topes contra el llenado de la base (S3).
 3. **Antes que todo lo demás:** fallas de cobro que ya existen (P0, P0b, P1 a P4). Tocan el motor de dinero.
@@ -61,7 +65,7 @@ El detalle, por fecha, está en `CHANGELOG.md`.
 **Seguridad**
 | # | Qué | Evidencia |
 |---|---|---|
-| S1 ALTA | «Imprimir QR» escribe el nombre de la mesa sin escapar: puede robar la sesión de quien imprime | `admin/tables-page.ts:272` (`document.write` con `t.name`); `firebase.json` sin CSP |
+| ~~S1~~ | «Imprimir QR» ejecutaba código escondido en el nombre de la mesa: **corregido en la rama el 2026-12-26, sin publicar** (falta una CSP en `firebase.json`) | `admin/qr-print.ts` |
 | S2 MEDIA | Invitar un email que ya tiene cuenta en Firebase la reutiliza sin verificar | `platform/users.service.js` `inviteUser` |
 | S3 ALTA | Sin tope de productos sin mandar por mesa: se puede llenar la base de 10 MB | no se encontró ningún límite en `backend/src` |
 | S4 MEDIA | `/health/db` consulta la base antes del límite de pedidos por minuto | `app.js:31`, antes de `applySecurity` |

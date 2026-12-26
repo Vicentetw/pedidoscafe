@@ -9,6 +9,7 @@ import { SessionOrderDetail } from '../shared/session-order-detail';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 import { EsPipe, parseServerDate } from '../../core/labels';
+import { writeQrSheet } from './qr-print';
 
 interface Branch { id: number; code: string; name: string; }
 interface Table {
@@ -277,17 +278,7 @@ export class TablesPage implements OnInit, OnDestroy {
     if (!img) return;
     const w = window.open('', '_blank', 'width=420,height=560');
     if (!w) return;
-    w.document.write(`<!doctype html><html><head><title>QR ${t.code}</title><style>
-      body{font-family:system-ui,sans-serif;text-align:center;padding:32px;}
-      h1{margin:0 0 4px;} p{color:#555;margin:0 0 24px;} img{width:320px;height:320px;}
-    </style></head><body>
-      <h1>${t.name || 'Mesa ' + t.code}</h1>
-      <p>Escaneá para pedir</p>
-      <img src="${img}" />
-    </body></html>`);
-    w.document.close();
-    w.focus();
-    w.print();
+    writeQrSheet(w.document, { code: t.code, name: t.name, img }, () => { w.focus(); w.print(); });
   }
   close(s: OpenSession) {
     this.api.post(`/api/tables/sessions/${s.id}/close`, {}).subscribe({
