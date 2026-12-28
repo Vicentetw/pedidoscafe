@@ -222,6 +222,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - GET `/`, `/:id`; la lista trae `created_by_name` (desde 2026-12-07; columna "Cobró" en Caja);
   - abrir un cobro de MP exige la empresa habilitada por el superadmin (`onlinePayments.js`, setting `payments.mp_platform_account`);
   - GET `/reconciliation` [payments:view]: conciliación (cada caso con mesa o pedido) y mesas colgadas;
+  - GET `/reconciliation/cases` y `/reconciliation/resolved` [payments:view]; POST `/reconciliation/resolve` y `/reconciliation/resolved/:id/reopen` [+ tables:force_close]: Conciliación como lista de tareas (`reconciliation.service.js`; archiva, no mueve plata);
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
   - POST `/sessions/:sid/split-equal`;
@@ -287,6 +288,7 @@ MySQL 8, InnoDB, utf8mb4, fechas en UTC devueltas como string. Cada conexión fi
 | 0016 | order_items.category_id: categoría del producto al agregar el ítem (Analítica por categoría no reclasifica al mover un producto; sin FK, `ALGORITHM=INSTANT`) |
 | 0017 | relleno de `order_items.category_id` con la categoría actual del producto (idempotente; se corre después de publicar el backend) |
 | 0021 | `tables.joined_to_session_id`: juntar mesas (vale sólo mientras esa cuenta está abierta; `ALGORITHM=INSTANT`, antes del backend) |
+| 0022 | `reconciliation_resolutions`: casos de Conciliación archivados (quién, cuándo, motivo). Tabla nueva; el backend funciona sin ella, pero no deja archivar |
 | 0020 | `session_participants.approved_at`: presentes al confirmar la mesa (nivel «Confirmar cada persona nueva»; `ALGORITHM=INSTANT`, antes del backend) |
 | 0019 | `orders.held_at` (pedido mandado esperando que el mozo confirme la mesa: sigue DRAFT), `table_sessions.confirmed_at` / `confirmed_by` (`ALGORITHM=INSTANT`; correr antes de publicar el backend) |
 | 0018 | `table_sessions.max_people` (NULL = usa `tables.seats`): tope de personas por QR para esa cuenta (`ALGORITHM=INSTANT`, compatible con el código viejo; se corre antes de publicar el backend) |

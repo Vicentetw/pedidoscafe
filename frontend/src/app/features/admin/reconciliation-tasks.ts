@@ -1,0 +1,351 @@
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Api } from '../../core/api';
+import { CurrentUserService } from '../../core/current-user';
+import { FechaPipe, PesosPipe, fecha, pesos } from '../../core/labels';
+
+type CaseType = 'EXCESS' | 'UNPAID_ORDER' | 'FORCED' | 'CANCELLED' | 'OVERPAID' | 'STALE' | 'STALE_TABLE';
+type Resolution = 'TEST' | 'LOSS' | 'NOT_CLAIMED' | 'EXCHANGED';
+export interface ReconCase {
+  type: CaseType; id: number; amount: string; at: string | null; label: string; reason: string | null;
+  held: boolean; partial: boolean; tableOpen: boolean; canCheck: boolean; options: Resolution[];
+}
+export interface ReconData { cases: ReconCase[]; truncated: boolean; archiveReady: boolean; }
+interface Resolved { id: number; amount: string; resolution: Resolution; label: string; case_at: string | null; resolved_at: string; resolved_by_name: string | null; }
+
+const GROUP: Record<CaseType, 'dev' | 'cob' | 'rev'> = {
+  EXCESS: 'dev', CANCELLED: 'dev', OVERPAID: 'dev', UNPAID_ORDER: 'cob', FORCED: 'cob', STALE_TABLE: 'cob', STALE: 'rev',
+};
+const GROUP_LABEL = { dev: 'Para devolver', cob: 'Falta cobrar', rev: 'Para verificar' };
+const ACTION: Record<Resolution, { button: string; ask: string; done: string }> = {
+  LOSS: { button: 'No se pudo cobrar', ask: 'Queda anotado como no cobrado. No cambia la caja ni las ventas.', done: 'No se pudo cobrar' },
+  NOT_CLAIMED: { button: 'El cliente no lo reclamó', ask: 'La plata queda en el local y el caso sale de la lista.', done: 'No lo reclamaron' },
+  EXCHANGED: { button: 'Se lo cambiamos por otra cosa', ask: 'No se devuelve plata. Queda anotado y el caso sale de la lista.', done: 'Cambiado por otra cosa' },
+  TEST: { button: 'Era una prueba', ask: 'Sale de esta lista. Los reportes de ventas no cambian.', done: 'Era una prueba' },
+};
+const PAGE = 30; // con cientos de casos no se dibujan todos de una
+
+// Conciliación como lista de tareas (KNOWN_ISSUES 5.58, etapa 1): qué pasó,
+// qué conviene hacer y botones para sacar el caso de la lista. No mueve plata.
+@Component({
+  selector: 'app-reconciliation-tasks',
+  imports: [FormsModule, FechaPipe, PesosPipe],
+  template: `
+    <h3>Para resolver</h3>
+    <p class="sum">{{ summary() }}</p>
+    @if (data().truncated) { <p class="muted">Hay más casos de los que entran acá. Resolvé estos y van a aparecer los que siguen.</p> }
+
+    <div class="row" role="group" aria-label="Filtrar casos">
+      @for (f of filters; track f.key) {
+        <button class="chip" [attr.aria-pressed]="filter() === f.key" (click)="setFilter(f.key)">
+          {{ f.label }}@if (f.key !== 'res') { ({{ count(f.key) }}) }
+        </button>
+      }
+    </div>
+
+    @if (message()) { <p class="ok" role="status">{{ message() }}</p> }
+    @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+
+    @if (filter() === 'res') {
+      @for (r of resolved(); track r.id) {
+        <article>
+          <div class="top"><strong>{{ r.label }} · {{ r.amount | pesos }}</strong><span class="badge badge-success">{{ action[r.resolution].done }}</span></div>
+          <p class="muted">Lo resolvió {{ r.resolved_by_name || 'el sistema' }}, {{ r.resolved_at | fecha }}@if (r.case_at) { · el caso era de {{ r.case_at | fecha }} }</p>
+          @if (canArchive()) { <button class="quiet" [disabled]="busy()" (click)="reopen(r)">Volver a la lista</button> }
+        </article>
+      } @empty { @if (!loadingResolved()) { <p class="empty">Todavía no se resolvió ningún caso.</p> } }
+      @if (resolved().length < resolvedTotal()) { <button [disabled]="loadingResolved()" (click)="loadResolved(true)">Ver más</button> }
+    } @else {
+      @if (data().cases.length > 5) {
+        <input type="search" aria-label="Buscar" placeholder="Buscar mesa, pedido o monto" [ngModel]="search()" (ngModelChange)="search.set($event); shown.set(${PAGE})" />
+      }
+      @if (canArchive() && testable().length > 1) {
+        <div class="row">
+          <button (click)="togglePicking()">{{ picking() ? 'Dejar de elegir' : 'Elegir varios' }}</button>
+          @if (picking()) { <button (click)="pickAll()">Elegir todos ({{ pickable().length }})</button> }
+        </div>
+      }
+      @if (count('dev')) {
+        <p class="info"><strong>¿Ya devolviste la plata?</strong> Todavía no hay un botón para anotarlo acá: dejá el caso en la lista y avisale a tu equipo, así nadie la devuelve dos veces.</p>
+      }
+      @for (d of days(); track d.day) {
+        <h4>{{ d.day }}</h4>
+        @for (c of d.cases; track key(c)) {
+          <article>
+            @if (picking() && c.options.includes('TEST')) {
+              <label class="pick"><input type="checkbox" [checked]="picked().has(key(c))" (change)="togglePick(c)" /> Elegir</label>
+            }
+            <div class="top">
+              <strong>{{ c.label }} · {{ lead(c) }} {{ c.amount | pesos }}</strong>
+              <span class="badge" [class.badge-danger]="group(c) === 'dev'" [class.badge-warning]="group(c) === 'cob'">{{ groupLabel(c) }}</span>
+            </div>
+            <p class="muted">{{ c.at | fecha }}@if (c.reason && (c.type === 'CANCELLED' || c.type === 'OVERPAID' || c.type === 'FORCED')) { · Motivo: {{ c.reason }} }</p>
+            <p>{{ why(c) }}</p>
+            <p class="do">{{ todo(c) }}</p>
+            @if (asking()?.key === key(c)) {
+              <div class="ask">
+                <p>{{ action[asking()!.resolution].ask }}</p>
+                <div class="row">
+                  <button class="primary" [disabled]="busy()" (click)="archive([c], asking()!.resolution)">{{ busy() ? 'Guardando…' : 'Sí, confirmar' }}</button>
+                  <button [disabled]="busy()" (click)="asking.set(null)">Volver</button>
+                </div>
+              </div>
+            } @else if (!picking()) {
+              <div class="row">
+                @if (c.type === 'STALE' && c.canCheck && canCharge()) {
+                  <button class="primary" [disabled]="busy()" (click)="check(c)">{{ busy() ? 'Verificando…' : 'Verificar ahora' }}</button>
+                }
+                @if (c.tableOpen && (c.type === 'OVERPAID' || c.type === 'STALE_TABLE')) { <button class="primary" (click)="openTable.emit(c)">Ver la mesa</button> }
+                @if (canArchive()) {
+                  @for (r of c.options; track r) {
+                    <button [class.quiet]="r === 'TEST'" (click)="ask(c, r)">{{ action[r].button }}</button>
+                  }
+                }
+              </div>
+            }
+          </article>
+        }
+      } @empty {
+        <p class="empty">{{ data().cases.length ? 'No hay casos con ese filtro.' : 'Todo resuelto. No hay nada para revisar.' }}</p>
+      }
+      @if (visible().length > shown()) { <button (click)="shown.set(shown() + ${PAGE})">Ver más ({{ visible().length - shown() }})</button> }
+      @if (data().cases.length && !canArchive()) {
+        <p class="muted">{{ data().archiveReady ? 'Para sacar un caso de la lista, pedíselo al encargado o al dueño.' : 'Todavía no se pueden archivar casos: falta actualizar la base de datos.' }}</p>
+      }
+      @if (picking() && picked().size) {
+        <div class="bulk">
+          <strong>{{ picked().size }} {{ picked().size === 1 ? 'elegido' : 'elegidos' }}</strong>
+          @if (confirmBulk()) {
+            <span>{{ action.TEST.ask }}</span>
+            <button class="primary" [disabled]="busy()" (click)="archivePicked()">{{ busy() ? 'Guardando…' : 'Sí, archivar' }}</button>
+            <button [disabled]="busy()" (click)="confirmBulk.set(false)">Volver</button>
+          } @else {
+            <button class="primary" (click)="confirmBulk.set(true)">Eran pruebas: archivar</button>
+          }
+        </div>
+      }
+    }
+  `,
+  styles: [`
+    :host { display: block; max-width: 820px; font-size: 1.05rem; }
+    p { margin: 0; }
+    .sum { margin: 2px 0 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+    button { min-height: var(--tap); }
+    .chip[aria-pressed='true'] { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+    input[type='search'] { width: 100%; min-height: var(--tap); }
+    h4 { margin: 20px 0 8px; color: var(--muted); }
+    article { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 0 0 12px; }
+    .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .top strong { font-size: 1.25rem; line-height: 1.25; }
+    .info { background: var(--info-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 10px 0; }
+    .do { font-weight: 600; margin-top: 4px; }
+    .ask { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; margin-top: 10px; }
+    .quiet { background: none; border-color: transparent; color: var(--muted); text-decoration: underline; }
+    .pick { display: flex; align-items: center; gap: 10px; min-height: var(--tap); cursor: pointer; }
+    .pick input { width: 24px; height: 24px; }
+    .bulk { position: sticky; bottom: 12px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-2); padding: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .empty { text-align: center; padding: 32px 12px; background: var(--success-soft); border-radius: var(--radius); }
+    .ok { color: var(--success); font-weight: 600; margin: 8px 0; }
+    .err { color: var(--danger); margin: 8px 0; }
+    @media (max-width: 560px) { article .row button:not(.quiet) { width: 100%; } }
+  `],
+})
+export class ReconciliationTasks {
+  private readonly api = inject(Api);
+  private readonly user = inject(CurrentUserService);
+
+  readonly branchId = input.required<number>();
+  readonly data = input.required<ReconData>();
+  /** Algo se resolvió o se verificó: hay que volver a leer la lista. */
+  readonly changed = output<void>();
+  readonly openTable = output<ReconCase>();
+
+  readonly action = ACTION;
+  readonly filters = [
+    { key: 'todos', label: 'Todos' }, { key: 'dev', label: GROUP_LABEL.dev }, { key: 'cob', label: GROUP_LABEL.cob },
+    { key: 'rev', label: GROUP_LABEL.rev }, { key: 'res', label: 'Resueltos' },
+  ];
+  readonly filter = signal('todos');
+  readonly search = signal('');
+  readonly shown = signal(PAGE);
+  readonly asking = signal<{ key: string; resolution: Resolution } | null>(null);
+  readonly picking = signal(false);
+  readonly picked = signal<Set<string>>(new Set());
+  readonly confirmBulk = signal(false);
+  readonly busy = signal(false);
+  readonly message = signal('');
+  readonly error = signal('');
+  readonly resolved = signal<Resolved[]>([]);
+  readonly resolvedTotal = signal(0);
+  readonly loadingResolved = signal(false);
+
+  readonly visible = computed(() => {
+    const f = this.filter();
+    const clean = (s: string) => s.toLowerCase().replace(/[.$\s]/g, '');
+    const q = clean(this.search());
+    return this.data().cases.filter((c) => (f === 'todos' || GROUP[c.type] === f)
+      && (!q || clean(`${c.label}|${pesos(c.amount)}|${c.reason ?? ''}`).includes(q)));
+  });
+  readonly days = computed(() => {
+    const out: { day: string; cases: ReconCase[] }[] = [];
+    for (const c of this.visible().slice(0, this.shown())) {
+      const day = c.at ? fecha(c.at).replace(/\s+\d{1,2}:\d{2}.*$/, '') : 'Sin fecha';
+      const name = day.charAt(0).toUpperCase() + day.slice(1);
+      const last = out[out.length - 1];
+      if (last?.day === name) last.cases.push(c); else out.push({ day: name, cases: [c] });
+    }
+    return out;
+  });
+  readonly testable = computed(() => this.data().cases.filter((c) => c.options.includes('TEST')));
+  readonly pickable = computed(() => this.visible().filter((c) => c.options.includes('TEST')));
+  readonly summary = computed(() => {
+    const cs = this.data().cases;
+    if (!cs.length) return 'No hay nada pendiente.';
+    const sum = (g: string) => cs.filter((c) => GROUP[c.type] === g).reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0) / 100;
+    return `${cs.length} ${cs.length === 1 ? 'caso' : 'casos'} · ${pesos(sum('dev').toFixed(2))} para devolver · ${pesos(sum('cob').toFixed(2))} sin cobrar`;
+  });
+
+  constructor() {
+    // Otra sucursal: nada de lo elegido o abierto vale.
+    effect(() => {
+      this.branchId();
+      untracked(() => { this.setFilter('todos'); this.search.set(''); });
+    });
+    // La lista se actualiza sola: lo que ya no está deja de estar elegido.
+    effect(() => {
+      const keys = new Set(this.data().cases.map((c) => this.key(c)));
+      untracked(() => {
+        const left = [...this.picked()].filter((k) => keys.has(k));
+        if (left.length !== this.picked().size) this.picked.set(new Set(left));
+        if (this.asking() && !keys.has(this.asking()!.key)) this.asking.set(null);
+      });
+    });
+  }
+
+  canArchive() { return this.data().archiveReady && this.user.hasPermission('tables:force_close'); }
+  canCharge() { return this.user.hasPermission('payments:charge'); }
+  key(c: ReconCase) { return `${c.type}:${c.id}:${c.amount}`; }
+  group(c: ReconCase) { return GROUP[c.type]; }
+  groupLabel(c: ReconCase) { return GROUP_LABEL[GROUP[c.type]]; }
+  count(f: string) { return f === 'todos' ? this.data().cases.length : this.data().cases.filter((c) => GROUP[c.type] === f).length; }
+
+  lead(c: ReconCase) {
+    if (c.type === 'EXCESS') return c.held ? 'entraron' : 'sobraron';
+    if (c.type === 'OVERPAID') return 'sobraron';
+    if (c.type === 'CANCELLED') return 'se cobraron';
+    if (c.type === 'FORCED') return 'faltó cobrar';
+    if (c.type === 'STALE') return 'en duda';
+    return 'falta cobrar';
+  }
+  why(c: ReconCase) {
+    switch (c.type) {
+      case 'EXCESS': return c.held ? 'Mercado Pago recibió un monto distinto del pedido y no se sumó a la cuenta.' : 'Pagaron dos veces, o el pago llegó cuando ya estaba saldado.';
+      case 'OVERPAID': return c.reason ? 'Se canceló un pedido que ya estaba pago.' : 'Se sacó algo de la cuenta después de cobrarla.';
+      case 'CANCELLED': return c.partial ? 'Se canceló un pedido que ya estaba pago, y ya se devolvió una parte.' : 'Se canceló un pedido que ya estaba pago.';
+      case 'UNPAID_ORDER': return 'Se entregó un pedido de mostrador y nadie registró el cobro.';
+      case 'FORCED': return 'La mesa se cerró por la fuerza con plata sin cobrar.';
+      case 'STALE': return 'Se abrió un cobro y no sabemos si se terminó de pagar.';
+      case 'STALE_TABLE': return 'La mesa debe plata y hace rato que no tiene movimiento.';
+    }
+  }
+  todo(c: ReconCase) {
+    switch (c.type) {
+      case 'EXCESS': return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago y cobrá de nuevo.'
+        : c.tableOpen ? 'Devolvele la diferencia al cliente. No la registres en los pagos de la mesa: quedaría debiendo de más.' : 'Devolvele la diferencia al cliente.';
+      case 'OVERPAID': return c.tableOpen ? 'Si piden algo más, se descuenta solo. Si no, devolvele la diferencia.' : 'Devolvele la diferencia al cliente o anotá qué arreglaste.';
+      case 'CANCELLED': return c.partial ? 'Mirá en Historial de pagos cuánto falta devolver.' : 'Devolvele la plata al cliente o anotá qué arreglaste.';
+      case 'UNPAID_ORDER': return 'Cobralo desde Mostrador (los muy viejos pueden no figurar ahí) o anotá que no se pudo.';
+      case 'FORCED': return 'Anotá qué pasó para sacarla de la lista.';
+      case 'STALE': return 'Verificalo antes de cobrar de nuevo.';
+      case 'STALE_TABLE': return 'Fijate si siguen sentados: cobrala o liberala.';
+    }
+  }
+
+  setFilter(f: string) {
+    this.filter.set(f);
+    this.shown.set(PAGE);
+    this.stopPicking();
+    this.asking.set(null);
+    this.message.set('');
+    this.error.set('');
+    if (f === 'res') this.loadResolved();
+  }
+  ask(c: ReconCase, resolution: Resolution) {
+    this.message.set('');
+    this.error.set('');
+    this.asking.set({ key: this.key(c), resolution });
+  }
+  private stopPicking() { this.picking.set(false); this.picked.set(new Set()); this.confirmBulk.set(false); }
+  togglePicking() {
+    const on = !this.picking();
+    this.stopPicking();
+    this.asking.set(null);
+    this.picking.set(on);
+  }
+  togglePick(c: ReconCase) {
+    const s = new Set(this.picked());
+    if (!s.delete(this.key(c))) s.add(this.key(c));
+    this.picked.set(s);
+    this.confirmBulk.set(false);
+  }
+  pickAll() { this.picked.set(new Set(this.pickable().map((c) => this.key(c)))); this.confirmBulk.set(false); }
+  archivePicked() { this.archive(this.data().cases.filter((c) => this.picked().has(this.key(c))), 'TEST'); }
+
+  archive(cases: ReconCase[], resolution: Resolution) {
+    const now = cases.slice(0, 200); // tope del servidor por vez
+    if (!now.length || this.busy()) return;
+    this.begin();
+    this.api.post<{ resolved: number; skipped: number }>('/api/payments/reconciliation/resolve', {
+      branchId: this.branchId(), resolution, cases: now.map((c) => ({ type: c.type, id: c.id, amount: c.amount })),
+    }).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.asking.set(null);
+        this.stopPicking();
+        const rest = cases.length - now.length;
+        this.message.set((r.resolved === 1 ? 'Listo: 1 caso pasó a Resueltos.' : `Listo: ${r.resolved} casos pasaron a Resueltos.`)
+          + (r.skipped ? ` ${r.skipped} ya no estaban o cambiaron: revisalos.` : '') + (rest ? ` Quedan ${rest} por archivar.` : ''));
+        this.changed.emit();
+      },
+      error: (e) => this.fail(e, 'No se pudo guardar. Probá de nuevo.'),
+    });
+  }
+  reopen(r: Resolved) {
+    this.begin();
+    this.api.post(`/api/payments/reconciliation/resolved/${r.id}/reopen`, {}).subscribe({
+      next: () => { this.busy.set(false); this.message.set(`${r.label}: volvió a la lista.`); this.loadResolved(); this.changed.emit(); },
+      error: (e) => { this.fail(e, 'No se pudo volver a la lista.'); this.loadResolved(); },
+    });
+  }
+  check(c: ReconCase) {
+    this.begin();
+    this.api.post<{ foundUpdate: boolean; needsReview?: boolean }>(`/api/payments/${c.id}/check-mp-status`, {}).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.message.set(r.needsReview ? 'Entró un pago con otro monto: quedó en esta lista para devolver.'
+          : r.foundUpdate ? `${c.label}: verificado, el pago quedó actualizado.` : 'Mercado Pago todavía no tiene registrado este pago. Probá de nuevo en un momento.');
+        this.changed.emit();
+      },
+      error: (e) => this.fail(e, 'No se pudo verificar el pago.'),
+    });
+  }
+  loadResolved(more = false) {
+    const branch = this.branchId();
+    const offset = more ? this.resolved().length : 0;
+    this.loadingResolved.set(true);
+    if (!more) { this.resolved.set([]); this.resolvedTotal.set(0); }
+    this.api.get<{ data: Resolved[]; total: number }>(`/api/payments/reconciliation/resolved?branchId=${branch}&offset=${offset}`).subscribe({
+      next: (r) => {
+        this.loadingResolved.set(false);
+        if (this.branchId() !== branch) return;
+        const had = new Set(more ? this.resolved().map((x) => x.id) : []);
+        this.resolved.set([...(more ? this.resolved() : []), ...r.data.filter((x) => !had.has(x.id))]);
+        this.resolvedTotal.set(r.total);
+      },
+      error: (e) => { this.loadingResolved.set(false); this.fail(e, 'No se pudieron cargar los casos resueltos.'); },
+    });
+  }
+  private begin() { this.busy.set(true); this.message.set(''); this.error.set(''); }
+  private fail(e: any, m: string) { this.busy.set(false); this.error.set(e?.error?.error ?? m); }
+}

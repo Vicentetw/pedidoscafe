@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Conciliación como lista de tareas, etapa 1 (migración 0022)
+- Caja → **Conciliación (N)**: botón propio con la cantidad de casos. Cada caso dice qué pasó y qué conviene hacer; filtros, buscador, agrupado por día y «Elegir varios».
+- Archivar con motivo (no se pudo cobrar, no lo reclamó, se lo cambiamos, era una prueba): pasa a **Resueltos** con quién y cuándo, y se puede volver a la lista. **No mueve plata ni cambia ventas.** Pide `tables:force_close`; el cajero ve la lista pero no archiva.
+- Un pedido cancelado que dejó la mesa cobrada de más se muestra una sola vez. Hasta 200 casos por tipo, con aviso (antes 100 sin aviso).
+- Rutas nuevas: `GET /api/payments/reconciliation/cases` y `/resolved`, `POST …/resolve` y `…/resolved/:id/reopen`. La ruta anterior no cambia.
+- Sin la migración 0022 la lista se ve igual, pero no se puede archivar (`MIGRATION_PENDING`).
+- Prueba nueva: `conciliacion-lista-tareas.test.js` (16).
+
 ## 2026-12-28 — Los pagos de Mercado Pago se verifican solos (publicado el 2026-12-28, sin migración)
 - Tarea nueva `checkMpPayments` (cada 10 s): pregunta a MP por los cobros que no figuran pagados. Cada cobro: cada 10 s los primeros 5 minutos, cada 30 s hasta los 15, cada minuto hasta la hora y cada 5 minutos hasta el día. También los rechazados, vencidos o cancelados hace menos de una hora. Si ya se pagó, se acredita y suena el aviso de siempre; si no, no toca nada (el vencimiento sigue igual).
 - Hasta 20 cobros por vuelta, de a cinco, por turnos entre empresas. Si MP no contesta o pide bajar el ritmo, espera un minuto.

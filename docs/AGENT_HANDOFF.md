@@ -9,9 +9,11 @@
 | | Estado |
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28** para que el dueño pruebe (antes: `6ef4d07`) |
-| Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
+| Migraciones en Clever | 0001 a 0021 corridas. **Pendiente la 0022** (la corre el dueño) |
 | En la rama, sin publicar | Nada. Pedidos nuevos del dueño sin empezar: KNOWN_ISSUES 5.50 y 5.53 a 5.58 |
 | Uso real | Todavía sin clientes reales |
+
+**Conciliación como lista de tareas, etapa 1 (2026-12-28, con autorización para publicar):** ver `docs/planes/2026-12-28-conciliacion-lista-de-tareas.md`. **La migración 0022 la corre el dueño desde su PC** (DEPLOY.md §3.2); hasta entonces la lista se ve pero no archiva. Próximo, sin autorizar: etapa 2 «Ya lo devolví», que corrige que registrar la devolución de un excedente con la mesa abierta la deja debiendo de más.
 
 **Publicado el 2026-12-28 (sin migraciones):** «Imprimir QR» seguro, bloqueo de MP por empresa (**el superadmin tiene que tocar Empresas → Cobro online → Habilitar**), topes y límite por persona, control de montos y esperas de MP, verificación de MP antes del efectivo en mesas y verificación automática de pagos. Por comprobar con el dueño: pago de prueba que se acredite solo. Lo próximo: resolver casos en Conciliación (5.54 + 5.58), quién pagó (5.57), y después Mesas y Cocina.
 

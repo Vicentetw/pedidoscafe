@@ -7,6 +7,7 @@ import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
+import { ReconCase, ReconData, ReconciliationTasks } from './reconciliation-tasks';
 
 interface Branch { id: number; name: string; }
 interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; kitchen_count?: number; draft_count?: number; }
@@ -31,7 +32,7 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
 @Component({
   selector: 'app-payments-page',
-  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink, PesosPipe],
+  imports: [EsPipe, FechaPipe, ScreenHelp, FormsModule, RouterLink, PesosPipe, ReconciliationTasks],
   template: `
     <div class="page-head"><h1>Caja</h1>@if (live.connected()) { <span class="live" title="Se actualiza sola">● en vivo</span> }<app-screen-help id="admin-caja" /></div>
     @if (error()) { <p style="color:var(--danger)">{{ error() }}</p> }
@@ -48,65 +49,11 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
 
     <div class="tabs">
       <button [class.active]="mode() === 'mesas'" (click)="showTables()">Mesas abiertas</button>
+      <button [class.active]="mode() === 'resolver'" (click)="showTasks()">Conciliación@if (reconciliation()?.cases?.length; as n) { ({{ n }}{{ reconciliation()!.truncated ? '+' : '' }}) }</button>
       <button [class.active]="mode() === 'historial'" (click)="showHistory()">Historial de pagos</button>
     </div>
 
     @if (mode() === 'mesas') {
-      @if (reconciliation(); as rec) {
-        <div class="card">
-          <h3>Conciliación</h3>
-          <p class="muted small">Lo que conviene revisar, según lo que registró el sistema.</p>
-          <ul>
-            <li>Pagos pendientes hace rato: {{ rec.stalePending.length }}
-              @if (rec.stalePending?.length) {
-                <details [open]="rec.stalePending.length <= 5"><summary>Ver detalle</summary>
-                  <ul class="det">@for (x of rec.stalePending; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.amount | pesos }}</strong> · {{ x.created_at | fecha }}</li> }</ul>
-                </details>
-              }
-            </li>
-            <li>Pedidos de mostrador entregados sin cobrar: {{ rec.unpaidCounterOrders.length }}
-              @if (rec.unpaidCounterOrders?.length) {
-                <details [open]="rec.unpaidCounterOrders.length <= 5"><summary>Ver detalle</summary>
-                  <ul class="det">@for (x of rec.unpaidCounterOrders; track x.id) { <li><strong>Pedido #{{ x.public_id.slice(-5) }} · {{ x.total | pesos }}</strong> · {{ x.delivered_at | fecha }}</li> }</ul>
-                </details>
-              }
-            </li>
-            <li>Mesas cerradas por la fuerza con saldo: {{ rec.forceClosedWithBalance.length }}
-              @if (rec.forceClosedWithBalance?.length) {
-                <details [open]="rec.forceClosedWithBalance.length <= 5"><summary>Ver detalle</summary>
-                  <ul class="det">@for (x of rec.forceClosedWithBalance; track x.id) { <li><strong>{{ caseRef(x) }} · faltó cobrar {{ owed(x) | pesos }}</strong> · {{ x.closed_at | fecha }}</li> }</ul>
-                </details>
-              }
-            </li>
-            <li>Devoluciones pendientes: {{ rec.pendingRefunds.length }}
-              @if (rec.pendingRefunds?.length) {
-                <details [open]="rec.pendingRefunds.length <= 5"><summary>Ver detalle</summary>
-                  <ul class="det">@for (x of rec.pendingRefunds; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.amount | pesos }}</strong> · {{ x.created_at | fecha }}@if (x.reason) { · {{ x.reason }} }</li> }</ul>
-                </details>
-              }
-            </li>
-            <li title="Se cancelaron después de cobrarlos: el dinero sigue cobrado. Revisá cada caso con el cliente.">Pedidos cancelados ya cobrados (revisar): {{ rec.cancelledPaidOrders?.length ?? 0 }}
-              @if (rec.cancelledPaidOrders?.length) {
-                <details [open]="rec.cancelledPaidOrders.length <= 5"><summary>Ver detalle</summary>
-                  <ul class="det">@for (x of rec.cancelledPaidOrders; track x.id) { <li><strong>{{ caseRef(x) }} · {{ x.total | pesos }}</strong> · {{ x.cancelled_at | fecha }}@if (x.cancel_reason) { · {{ x.cancel_reason }} }</li> }</ul>
-                </details>
-              }
-            </li>
-            <li title="Se cobró más de lo que quedó en la cuenta (cancelaron o quitaron algo ya pagado). La mesa se puede cerrar; revisá con el cliente si hay que devolver la diferencia.">Mesas cobradas de más (revisar): {{ rec.overpaidSessions?.length ?? 0 }}
-              @for (m of rec.overpaidSessions ?? []; track m.id) { <span class="badge badge-warning">Mesa {{ m.table_code }} · {{ overpaid(m) | pesos }} de más</span> }
-            </li>
-            <li title="Mesas con saldo sin cobrar y sin movimiento hace rato. No se cierran solas: cobralas, cerralas o marcalas como ocupadas desde Mesas.">Mesas con cuenta colgada: {{ rec.staleSessions?.length ?? 0 }}
-              @for (m of rec.staleSessions ?? []; track m.id) { <span class="badge badge-danger">Mesa {{ m.table_code }}</span> }
-            </li>
-          </ul>
-        </div>
-      } @else if (reconciliationError()) {
-        <div class="card">
-          <h3>Conciliación</h3>
-          <p class="err small">{{ reconciliationError() }}</p>
-        </div>
-      }
-
       <div class="cols">
         <div class="card">
           <h3>Mesas abiertas</h3>
@@ -222,6 +169,12 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
           </div>
         }
       </div>
+    } @else if (mode() === 'resolver') {
+      @if (reconciliation(); as rec) {
+        <app-reconciliation-tasks [branchId]="branchId()!" [data]="rec" (changed)="loadReconciliation(branchId()!)" (openTable)="openCaseTable($event)" />
+      } @else if (reconciliationError()) {
+        <p class="err">{{ reconciliationError() }}</p>
+      } @else { <p class="muted">Cargando…</p> }
     } @else {
       <div class="card">
         <h3>Historial de pagos</h3>
@@ -254,8 +207,6 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
   `,
   styles: [`
     .live { color: var(--success); font-size: .85rem; }
-    .det { margin: 4px 0 8px; padding-left: 12px; border-left: 3px solid var(--border); }
-    details summary { cursor: pointer; }
     .cols { display:grid; grid-template-columns: 260px 1fr; gap:16px; }
     @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
     ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
@@ -297,7 +248,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
   readonly selected = signal<OpenSession | null>(null);
   readonly balance = signal<Balance | null>(null);
   readonly payments = signal<Payment[]>([]);
-  readonly reconciliation = signal<any>(null);
+  readonly reconciliation = signal<ReconData | null>(null);
   readonly reconciliationError = signal('');
   readonly busy = signal(false);
   readonly checking = signal<number | null>(null);
@@ -335,7 +286,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
   }
 
   // -------- historial de pagos de la sucursal (no sólo la mesa seleccionada)
-  readonly mode = signal<'mesas' | 'historial'>('mesas');
+  readonly mode = signal<'mesas' | 'resolver' | 'historial'>('mesas');
   readonly historyPayments = signal<Payment[]>([]);
   readonly historyTotal = signal(0);
   readonly historyLimit = 50;
@@ -351,20 +302,24 @@ export class PaymentsPage implements OnInit, OnDestroy {
     return p.status === 'CANCELLED' && p.status_detail?.startsWith('Monto distinto') ? '⚠ Para revisar: entró otro monto' : this.statusLabel(p.status);
   }
   /** Quién cobró: la persona del personal, o "el cliente" si pagó online desde su celular. */
-  owed(m: { paid_amount: string; total_amount: string }) { return (Number(m.total_amount) - Number(m.paid_amount)).toFixed(2); }
-  /** De qué es cada caso de Conciliación: la mesa o, si no hay, el pedido. */
-  caseRef(x: { table_code?: string | null; order_public_id?: string | null; public_id?: string }) {
-    if (x.table_code) return `Mesa ${x.table_code}`;
-    const id = x.order_public_id ?? x.public_id;
-    return id ? `Pedido #${id.slice(-5)}` : 'Sin mesa';
-  }
-  overpaid(m: { paid_amount: string; total_amount: string }) { return (Number(m.paid_amount) - Number(m.total_amount)).toFixed(2); }
   whoCharged(p: Payment) { return p.created_by_name || (p.provider === 'MERCADOPAGO' ? 'El cliente (online)' : '—'); }
 
   showTables() {
     this.changedNotice.set('');
     this.mode.set('mesas');
     this.refreshLive();
+  }
+  /** Conciliación: los casos para resolver. */
+  showTasks() {
+    this.changedNotice.set('');
+    this.mode.set('resolver');
+    this.loadReconciliation(this.branchId()!, !!this.reconciliation());
+  }
+  /** «Ver la mesa» desde un caso: la abre en Mesas abiertas. */
+  openCaseTable(c: ReconCase) {
+    const s = this.sessions().find((x) => `Mesa ${x.table_code}` === c.label);
+    this.mode.set('mesas');
+    if (s) this.select(s); else this.changedNotice.set(`${c.label} ya no está abierta.`);
   }
   showHistory() {
     this.mode.set('historial');
@@ -462,9 +417,9 @@ export class PaymentsPage implements OnInit, OnDestroy {
       error: () => {},
     });
   }
-  private loadReconciliation(bid: number, silent = false) {
+  loadReconciliation(bid: number, silent = false) {
     this.reconciliationAt = Date.now();
-    this.api.get<any>(`/api/payments/reconciliation?branchId=${bid}`).subscribe({
+    this.api.get<ReconData>(`/api/payments/reconciliation/cases?branchId=${bid}`).subscribe({
       next: (r) => { if (this.branchId() === bid) { this.reconciliation.set(r); this.reconciliationError.set(''); } },
       error: (e) => {
         if (silent || this.branchId() !== bid) return;
@@ -487,6 +442,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
 
   pickBranch(id: number) {
     rememberBranch(this.currentUser, id);
+    const changedBranch = this.branchId() !== id;
     this.branchId.set(id);
     this.selected.set(null);
     this.balance.set(null);
@@ -505,21 +461,26 @@ export class PaymentsPage implements OnInit, OnDestroy {
         const wanted = this.pendingSessionId;
         this.pendingSessionId = null;
         this.pendingPayment = null;
-        if (match) this.select(match);
+        if (match) {
+          this.select(match);
+          if (pay?.warn) this.changedNotice.set('⚠ Pagaron de más o por otro monto: está anotado en Conciliación.');
+        }
         else if (pay) {
           // La mesa ya se cerró, o el pago es de mostrador: se muestra dónde está.
           const why = wanted ? 'Esa mesa ya se cerró.' : 'Ese pago no es de una mesa abierta.';
-          if (!pay.warn) {
+          if (pay.warn) this.mode.set('resolver');
+          else {
             this.historyFrom = this.historyTo = this.historyStatus = ''; // un filtro puesto lo escondería
             this.showHistory();
           }
-          this.changedNotice.set(pay.warn ? `⚠ ${why} Pagaron de más: revisalo en Conciliación, acá abajo.` : `${why} El pago está en esta lista.`);
+          this.changedNotice.set(pay.warn ? `⚠ ${why} Pagaron de más: revisalo en esta lista.` : `${why} El pago está en esta lista.`);
         }
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });
     // Si falla, se avisa en vez de esconder la tarjeta (antes desaparecía sin decir nada).
     this.reconciliationError.set('');
+    if (changedBranch) this.reconciliation.set(null);
     this.loadReconciliation(id);
     if (this.mode() === 'historial') this.loadHistory();
     this.loadCash(); // al cambiar de sucursal, loadCash descarta la caja elegida de la otra

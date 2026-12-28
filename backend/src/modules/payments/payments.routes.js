@@ -3,6 +3,7 @@ const asyncHandler = require('../../http/asyncHandler');
 const { requireTenantId, requirePermission } = require('../../auth/appUserMiddleware');
 const s = require('./payments.schema');
 const svc = require('./payments.service');
+const recon = require('./reconciliation.service');
 
 // Pagos — back-office / mostrador. Bajo /api/payments, tenant obligatorio.
 const router = express.Router();
@@ -29,6 +30,19 @@ router.get('/reconciliation', requirePermission('payments:view'), asyncHandler(a
   if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
   res.json(await svc.getReconciliation(req.tenantId, branchId, { staleMinutes: req.query.staleMinutes ? +req.query.staleMinutes : undefined }));
 }));
+// Conciliación como lista de tareas (5.58). Archivar saca el caso de la lista:
+// pide el permiso del cierre forzado, para que un cajero no tape un faltante.
+const archive = requirePermission('tables:force_close');
+router.get('/reconciliation/cases', view, asyncHandler(async (req, res) =>
+  res.json(await recon.listCases(req.tenantId, s.reconciliationQuery.parse(req.query).branchId))));
+router.get('/reconciliation/resolved', view, asyncHandler(async (req, res) => {
+  const { branchId, offset } = s.reconciliationQuery.parse(req.query);
+  res.json(await recon.listResolved(req.tenantId, branchId, { offset }));
+}));
+router.post('/reconciliation/resolve', view, archive, asyncHandler(async (req, res) =>
+  res.json(await recon.resolveCases(req.tenantId, s.resolveCases.parse(req.body), staffActor(req)))));
+router.post('/reconciliation/resolved/:id/reopen', view, archive, asyncHandler(async (req, res) =>
+  res.json(await recon.reopenCase(req.tenantId, Number(req.params.id) || 0, staffActor(req)))));
 // Si la empresa/sucursal habilitó devolver por MercadoPago desde el sistema
 // (F0-pre): la pantalla de Cobros lo usa para ofrecer el botón automático.
 router.get('/refund-options', requirePermission('payments:refund'), asyncHandler(async (req, res) => {

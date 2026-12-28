@@ -37,4 +37,19 @@ const refund = z.object({
   mpOperationId: z.string().trim().max(40).optional(),
 });
 
-module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund };
+// Conciliación como lista de tareas: archivar casos (no mueve plata).
+const reconciliationQuery = z.object({
+  branchId: z.coerce.number().int().positive(),
+  offset: z.coerce.number().int().min(0).max(1e6).default(0),
+});
+const resolveCases = z.object({
+  branchId: z.coerce.number().int().positive(),
+  resolution: z.enum(['TEST', 'LOSS', 'NOT_CLAIMED', 'EXCHANGED']),
+  cases: z.array(z.object({
+    type: z.enum(['EXCESS', 'UNPAID_ORDER', 'FORCED', 'CANCELLED', 'OVERPAID']),
+    id: z.coerce.number().int().positive(),
+    amount: z.string().regex(/^\d{1,10}\.\d{2}$/),
+  })).min(1).max(200),
+});
+
+module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund, reconciliationQuery, resolveCases };
