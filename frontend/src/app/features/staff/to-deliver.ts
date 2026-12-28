@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { Api } from '../../core/api';
 import { CurrentUserService } from '../../core/current-user';
 import { LiveEvents, debounced } from '../../core/live-events';
@@ -9,7 +10,7 @@ import { parseServerDate, fecha, FechaPipe } from '../../core/labels';
 
 interface Branch { id: number; name: string; }
 interface Ready {
-  id: number; order_id: number; ready_at: string | null; created_at: string; channel: string; session_id: number | null;
+  id: number; order_id: number; order_public_id: string; ready_at: string | null; created_at: string; channel: string; session_id: number | null;
   sequence_no: number | null; station_name: string | null; table_code: string | null;
   waiter_user_id: number | null; waiter_name: string | null; guest_name: string | null;
   items: { name: string; variant: string | null; qty: number }[];
@@ -53,10 +54,10 @@ type View = 'all' | 'tables' | 'counter' | 'mine' | 'waiter';
     @for (t of shown(); track t.id) {
       <div class="row" [class]="'row age-' + ageClass(t)">
         <div class="head">
-          <strong class="where">{{ t.table_code ? 'Mesa ' + t.table_code : 'Mostrador' + (t.sequence_no ? ' #' + t.sequence_no : '') }}</strong>
+          <strong class="where">{{ t.table_code ? 'Mesa ' + t.table_code : 'Mostrador #' + t.order_public_id.slice(-5) }}</strong>
           <span class="age">{{ ageLabel(t) }}</span>
         </div>
-        <p class="what">{{ itemsLabel(t) }}@if (t.station_name) { <span class="muted"> · {{ t.station_name }}</span> }</p>
+        <p class="what">{{ itemsLabel(t) }}@if (t.station_name) { <span class="muted"> · {{ t.station_name }}</span> }@if (!t.table_code && t.sequence_no) { <span class="muted"> · en cocina, Nº {{ t.sequence_no }}</span> }</p>
         @if (t.table_code) {
           <p class="who" [class.nobody]="!t.waiter_user_id">
             @if (t.waiter_user_id) { Mozo: <strong>{{ t.waiter_name }}</strong>@if (t.waiter_user_id === me()) { (vos) } }
@@ -124,6 +125,8 @@ export class ToDeliver implements OnInit, OnDestroy {
   private readonly api = inject(Api);
   private readonly cu = inject(CurrentUserService);
   private readonly live = inject(LiveEvents);
+  private readonly route = inject(ActivatedRoute);
+  private offParams?: { unsubscribe(): void };
 
   readonly branches = signal<Branch[]>([]);
   readonly branchId = signal<number | null>(null);
@@ -178,14 +181,23 @@ export class ToDeliver implements OnInit, OnDestroy {
   private tick: ReturnType<typeof setInterval> | null = null;
   private readonly reloadSoon = debounced(() => this.load());
   private readonly offLive = this.live.on((e) => {
-    if (['ticket_ready', 'ticket_ready_cleared', 'ticket_updated', 'order_cancelled', 'session_updated', 'session_closed'].includes(e.event)) this.reloadSoon();
+    if (['ticket_ready', 'ticket_ready_cleared', 'counter_ready', 'counter_ready_cleared', 'ticket_updated', 'order_cancelled', 'session_updated', 'session_closed'].includes(e.event)) this.reloadSoon();
     if (e.event === 'ticket_advanced' && e.data?.status === 'DELIVERED' && this.doneOpen) this.loadDone();
   });
   private readonly onVisible = () => { if (document.visibilityState === 'visible') this.load(); };
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
-      next: (r) => { this.branches.set(r.data); const id = defaultBranchId(r.data, this.cu); if (id) this.pickBranch(id); else this.loading.set(false); },
+      next: (r) => {
+        this.branches.set(r.data);
+        // El aviso de mostrador trae la sucursal del pedido; si no, la de siempre.
+        this.offParams = this.route.queryParamMap.subscribe((m) => {
+          const asked = Number(m.get('sucursal'));
+          const id = r.data.some((x) => x.id === asked) ? asked : this.branchId() ?? defaultBranchId(r.data, this.cu);
+          if (!id) this.loading.set(false);
+          else if (id !== this.branchId()) this.pickBranch(id);
+        });
+      },
       error: () => { this.loading.set(false); this.error.set('No se pudieron cargar las sucursales.'); },
     });
     this.api.get<{ data: Staff[] }>('/api/tables/staff').subscribe({ next: (r) => this.staff.set(r.data), error: () => {} });
@@ -197,6 +209,7 @@ export class ToDeliver implements OnInit, OnDestroy {
     if (this.poll) clearInterval(this.poll);
     if (this.tick) clearInterval(this.tick);
     this.offLive();
+    this.offParams?.unsubscribe();
     document.removeEventListener('visibilitychange', this.onVisible);
   }
 
@@ -208,8 +221,11 @@ export class ToDeliver implements OnInit, OnDestroy {
     const b = this.branchId();
     if (!b) return;
     this.api.get<{ data: Ready[] }>(`/api/kitchen/to-deliver?branchId=${b}`).subscribe({
-      next: (r) => { this.list.set(r.data); this.loading.set(false); this.error.set(''); this.now.set(Date.now()); },
-      error: () => { this.loading.set(false); this.error.set('No se pudo cargar la lista.'); },
+      next: (r) => {
+        if (b !== this.branchId()) return; // respuesta vieja: ya se cambió de sucursal
+        this.list.set(r.data); this.loading.set(false); this.error.set(''); this.now.set(Date.now());
+      },
+      error: () => { if (b !== this.branchId()) return; this.loading.set(false); this.error.set('No se pudo cargar la lista.'); },
     });
   }
 

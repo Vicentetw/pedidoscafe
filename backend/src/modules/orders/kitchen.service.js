@@ -155,6 +155,24 @@ async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk
         data: { ticketId, orderId: out.orderId, sessionId: out.sessionId, tableCode: t?.table_code ?? null,
           station: t?.station ?? null, waiterUserId: t?.waiter_user_id ?? null } });
     }
+  } else if (out.ticketStatus === 'READY' || out.ticketStatus === 'DELIVERED') {
+    // Mostrador listo (5.61): antes no se enteraba nadie. Va por el tema
+    // `orders`; la pantalla decide a quién le suena (quien atiende el mostrador).
+    const [[t]] = await pool.query(
+      `SELECT o.public_id, ks.name AS station,
+              IF((SELECT COUNT(*) FROM branches x WHERE x.tenant_id = o.tenant_id) > 1, b.name, NULL) AS branch_name,
+              NOT EXISTS (SELECT 1 FROM kitchen_tickets k2 WHERE k2.order_id = o.id AND k2.status IN ('QUEUED','PREPARING')) AS complete,
+              EXISTS (SELECT 1 FROM kitchen_tickets k3 WHERE k3.order_id = o.id AND k3.status = 'READY') AS pending
+         FROM orders o LEFT JOIN branches b ON b.id = o.branch_id AND b.tenant_id = o.tenant_id
+         LEFT JOIN kitchen_tickets kt ON kt.id = :ticketId AND kt.tenant_id = o.tenant_id
+         LEFT JOIN kitchen_stations ks ON ks.id = kt.station_id
+        WHERE o.tenant_id = :tenantId AND o.id = :orderId`,
+      { tenantId, orderId: out.orderId, ticketId }
+    );
+    publish({ tenantId, branchId: out.branchId, topic: 'orders',
+      event: out.ticketStatus === 'READY' ? 'counter_ready' : 'counter_ready_cleared',
+      data: { ticketId, orderId: out.orderId, code: t?.public_id?.slice(-5) ?? null, station: t?.station ?? null,
+        complete: !!t?.complete, pending: !!t?.pending, branchId: out.branchId, branchName: t?.branch_name ?? null } }); // complete: no falta preparar nada; pending: queda algo listo sin entregar
   }
   // Aviso (buzzer + digital, Fase 13) — DESPUÉS de que la transacción
   // confirmó; notifyOrderReady lee con su propia conexión y necesita ver el

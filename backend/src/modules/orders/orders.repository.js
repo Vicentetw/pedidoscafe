@@ -372,6 +372,10 @@ async function listTodaySummary(tenantId, branchId, sinceUtc, conn = pool) {
     `SELECT o.id, o.public_id, o.channel, o.status, o.payment_status, o.total, o.session_id,
             o.created_at, o.ordered_at, o.ready_at, o.delivered_at,
             tb.code AS table_code, ts.waiter_user_id,
+            -- La cuenta entera de la mesa: lo que falta es total − pagado (null en mostrador)
+            ts.total_amount AS session_total, ts.paid_amount AS session_paid, ts.status AS session_status,
+            -- Mandado por QR y esperando que el mozo confirme (5.31 #3)
+            (o.status = 'DRAFT' AND o.held_at IS NOT NULL) AS held,
             COALESCE(NULLIF(u.display_name, ''), IF(u.id IS NULL, NULL, CONCAT('Usuario ', u.id))) AS waiter_name,
             COALESCE(NULLIF(sp.nickname, ''), sp.display_name) AS guest_name,
             (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count

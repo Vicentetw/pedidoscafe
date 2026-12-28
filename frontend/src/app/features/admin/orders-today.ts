@@ -6,48 +6,28 @@ import { LiveEvents, debounced } from '../../core/live-events';
 import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 import { PesosPipe, parseServerDate } from '../../core/labels';
+import { Tab, TodayRow, indebtedSessions, isPaid, owed, stateOf, tabOf, tableClosed } from './orders-today.logic';
 import { SessionOrderDetail } from '../shared/session-order-detail';
 
 interface Branch { id: number; name: string; }
-interface Row {
-  id: number; public_id: string; channel: string; status: string; payment_status: string; total: string; session_id: number | null;
+interface Row extends TodayRow {
+  public_id: string; channel: string; total: string;
   created_at: string; ordered_at: string | null; ready_at: string | null; table_code: string | null; waiter_user_id: number | null;
   waiter_name: string | null; guest_name: string | null; items: { name: string; qty: number }[];
 }
 interface Staff { id: number; name: string; }
-type Tab = 'now' | 'unpaid' | 'done';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'now', label: 'Ahora' },
   { key: 'unpaid', label: 'Falta cobrar' },
   { key: 'done', label: 'Terminados' },
 ];
-// «Ahora» = lo que está en marcha (armando, en cocina, listo); «Falta cobrar»
-// = entregado y sin cobrar; «Terminados» = entregado y cobrado, o cancelado.
-// Manda el estado de la operación: algo cobrado que sigue en cocina está en
-// «Ahora» con la marca «✓ Cobrado».
-function tabOf(r: Row): Tab {
-  if (['CANCELLED', 'REJECTED_STOCK'].includes(r.status)) return 'done';
-  if (r.status === 'CANCEL_REQUESTED') return 'now'; // pedido de cancelación pendiente: todavía hay que resolverlo
-  if (r.status === 'DELIVERED' || r.status === 'COMPLETED') return r.payment_status === 'PAID' ? 'done' : 'unpaid';
-  return 'now';
-}
-function stateOf(r: Row): { icon: string; label: string } {
-  switch (r.status) {
-    case 'DRAFT': return { icon: '✏️', label: 'Sin mandar' };
-    case 'PREPARING': return { icon: '🍳', label: 'Preparando' };
-    case 'READY': return { icon: '🍽️', label: 'Listo, falta llevar' };
-    case 'DELIVERED': case 'COMPLETED': return { icon: '✅', label: 'Entregado' };
-    case 'CANCEL_REQUESTED': return { icon: '⏳', label: 'Pidieron cancelar' };
-    case 'CANCELLED': return { icon: '✖', label: 'Cancelado' };
-    case 'REJECTED_STOCK': return { icon: '⚠', label: 'Sin stock' };
-    default: return { icon: '🕒', label: 'En cola' };
-  }
-}
 const minutesSince = (now: number, s: string | null) => (s ? Math.max(0, Math.floor((now - parseServerDate(s).getTime()) / 60000)) : 0);
 
 interface Group {
   key: string; sessionId: number | null; title: string; orders: Row[]; total: number;
   names: string; waiter: string | null; since: number; urgency: 0 | 1 | 2; wait: string | null; paid: boolean; voided: boolean;
+  /** Lo que falta de la cuenta entera de la mesa; null en mostrador. */
+  owed: number | null; paidSoFar: number; lost: boolean;
 }
 
 // «📋 Pedidos» (2026-12-17, pedido del dueño: "como administrador no me es
@@ -107,14 +87,16 @@ interface Group {
         <button class="card-head" (click)="open.set(open() === g.key ? null : g.key)" [attr.aria-expanded]="open() === g.key">
           <span class="l1"><strong class="where">{{ g.title }}</strong>
             @if (g.orders.length > 1) { <span class="muted"> · {{ g.orders.length }} pedidos</span> }
-            <strong class="amount" [class.void]="g.voided">{{ g.total | pesos }}</strong></span>
+            <strong class="amount" [class.void]="g.voided">@if (tab() === 'unpaid' && g.owed != null) { Falta {{ g.owed | pesos }} } @else { {{ g.total | pesos }} }</strong></span>
           <span class="l2 muted">{{ g.names }}@if (g.waiter) { · mozo {{ g.waiter }} } · {{ agoLabel(g.since) }}</span>
           <span class="l3">
             @for (st of statesOf(g); track st.label) {
               <span class="chip">{{ st.icon }} {{ st.label }}@if (st.n > 1) { <strong> ×{{ st.n }}</strong> }</span>
             }
             @if (g.wait) { <span class="chip wait">⏱ {{ g.wait }}</span> }
+            @if (g.lost) { <span class="chip">⚠ La mesa se cerró sin cobrar {{ g.owed | pesos }}: quedó anotado en Caja → Conciliación</span> }
             @if (g.paid && tab() !== 'done') { <span class="chip ok">✓ Cobrado</span> }
+            @else if (g.paidSoFar > 0 && g.owed && tab() !== 'done') { <span class="chip">💵 La mesa ya pagó {{ g.paidSoFar | pesos }}{{ tab() === 'now' ? ', falta ' : '' }}@if (tab() === 'now') { {{ g.owed | pesos }} }</span> }
           </span>
           <span class="l4 muted">{{ itemsLabel(g) }}</span>
           <span class="more" aria-hidden="true">{{ open() === g.key ? 'Cerrar ▲' : 'Ver detalle ▼' }}</span>
@@ -207,10 +189,11 @@ export class OrdersToday implements OnInit, OnDestroy {
   readonly groupsByTab = computed(() => {
     const now = this.now();
     const out: Record<Tab, Group[]> = { now: [], unpaid: [], done: [] };
+    const debt = indebtedSessions(this.rows());
     const maps: Record<Tab, Map<string, Row[]>> = { now: new Map(), unpaid: new Map(), done: new Map() };
     for (const r of this.filtered()) {
       const key = r.session_id ? `s${r.session_id}` : `o${r.id}`;
-      const m = maps[tabOf(r)];
+      const m = maps[tabOf(r, debt)];
       if (!m.has(key)) m.set(key, []);
       m.get(key)!.push(r);
     }
@@ -236,14 +219,16 @@ export class OrdersToday implements OnInit, OnDestroy {
           }
         }
         const names = first.session_id ? [...new Set(orders.map((o) => o.guest_name || 'Cargado por el personal'))].join(', ') : 'En el mostrador';
-        // Lo cancelado no suma; si todo está cancelado, se muestra tachado.
-        const live = orders.filter((o) => !['CANCELLED', 'REJECTED_STOCK'].includes(o.status));
+        // Lo cancelado no suma, ni lo que no se llegó a mandar de una mesa cerrada; si todo está cancelado, se muestra tachado.
+        const live = orders.filter((o) => !['CANCELLED', 'REJECTED_STOCK'].includes(o.status) && !(o.status === 'DRAFT' && tableClosed(o)));
         const voided = live.length === 0;
         out[t].push({
           key, sessionId: first.session_id, orders, names, since, urgency, wait, voided,
           title: first.table_code ? `Mesa ${first.table_code}` : `Mostrador #${(first.public_id || String(first.id)).slice(-5)}`,
           total: (voided ? orders : live).reduce((s, o) => s + Number(o.total || 0), 0),
-          waiter: first.waiter_name, paid: orders.every((o) => o.payment_status === 'PAID'),
+          waiter: first.waiter_name, paid: orders.every((o) => isPaid(o, debt)),
+          owed: owed(first), paidSoFar: Number(first.session_paid ?? 0),
+          lost: tableClosed(first) && (owed(first) ?? 0) > 0,
         });
       }
       // En marcha y por cobrar: lo que más espera arriba. Terminados: lo último arriba.
@@ -276,8 +261,8 @@ export class OrdersToday implements OnInit, OnDestroy {
   hintText() {
     return {
       now: 'Lo que se está pidiendo, preparando o está listo para llevar. Lo que más espera, arriba.',
-      unpaid: 'Ya lo entregaron y todavía no lo cobraron. El monto es lo que suman los pedidos: si pagaron una parte, al abrir la mesa ves cuánto falta.',
-      done: 'Entregado y cobrado, o cancelado.',
+      unpaid: 'Ya lo entregaron y todavía no lo cobraron. En una mesa, el monto es lo que falta de la cuenta entera, aunque quede algo en cocina.',
+      done: 'Entregado y cobrado, cancelado, o de una mesa que ya se cerró.',
     }[this.tab()];
   }
   emptyText() {
@@ -288,7 +273,7 @@ export class OrdersToday implements OnInit, OnDestroy {
   private poll: ReturnType<typeof setInterval> | null = null;
   private readonly reloadSoon = debounced(() => this.load());
   // Sólo eventos de pedidos/cocina/mesas recargan la lista.
-  private readonly offLive = this.live.on((e) => { if (/^(order|ticket|session|payment)/.test(e.event)) this.reloadSoon(); });
+  private readonly offLive = this.live.on((e) => { if (/^(order|ticket|session|payment|balance|counter)/.test(e.event)) this.reloadSoon(); });
 
   ngOnInit() {
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({

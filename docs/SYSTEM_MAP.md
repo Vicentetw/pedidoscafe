@@ -562,6 +562,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
 - `/api/stream` filtra por permiso y sucursal asignada (R7, 2026-12-09).
+- Mostrador listo (5.61): `advanceTicket` publica `counter_ready` / `counter_ready_cleared` (tema `orders`: `ticketId, orderId, code, station`); lo muestra `core/counter-ready.ts` a quien tiene `orders:create`.
 - Aviso de "listo" (R16): `kitchen.service advanceTicket` publica `ticket_ready` (ticket de mesa → READY: `ticketId, orderId, sessionId, tableCode, station, waiterUserId`) y `ticket_ready_cleared` (→ DELIVERED) en el tema `tables`. El shell muestra "🍽️ Mesa N: listo para llevar" con sonido a quien tiene `tables:view`; si la mesa tiene mozo asignado, sólo a ese. Se saca con "👍 Ya lo llevo", al entregarse o al cerrarse la mesa.
 
 **Eventos publicados:**

@@ -1,6 +1,7 @@
 # Estrategia de pruebas
 
 ## Existente
+- `pantallas-iguales.test.js` importa un `.ts` del frontend: necesita Node 22.18 o más nuevo (Render no corre pruebas).
 - Backend: `node --test --test-concurrency=1`, 99 archivos, 646 tests (2026-12-22) contra MySQL real. Cubre aislamiento por empresa, RBAC, máquinas de estado, flujos de pedido/cocina/pago/webhook, stock, caja, promos, fidelización, fiscal, mesa cerrada.
 - Frontend: **0 tests**. Sin e2e. Sin CI.
 

@@ -2,7 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-28 — Conciliación, etapa 2: «Ya devolví la plata» (en la rama, SIN publicar; usa la 0022)
+## 2026-12-28 — Que todas las pantallas muestren lo mismo, paso 1 (publicado el mismo día; sin migración)
+- **Pedido de mostrador listo:** antes no se enteraba nadie. `kitchen.service` emite `counter_ready` / `counter_ready_cleared` (tema `orders`) y a quien atiende el mostrador (`orders:create`) le suena y ve una tira que no tapa la pantalla; si hay varios, es una sola con la cantidad (`core/counter-ready.ts`). «Para entregar» se actualiza en el momento.
+- **📋 Pedidos:** «Falta cobrar» muestra lo que falta de la cuenta de la mesa y no la suma de los pedidos; avisa si la mesa ya pagó una parte; distingue «⏳ Espera que el mozo confirme» de «Sin mandar»; un cobro en efectivo se ve en el momento (`balance_updated`). `GET /api/orders/today` suma `session_total`, `session_paid` y `held` (no se sacó ningún campo).
+- **Auditoría (APROBADO CON CONDICIONES), corregido:** lo pedido después de pagar ya no puede figurar «✓ Cobrado»; el aviso de mostrador es por pedido completo, con el mismo número en «Para entregar» y en Mostrador, y abre la sucursal del pedido; un pedido cobrado al que le agregaron algo vuelve a «Falta cobrar»; lo de una mesa cerrada sin cobrar pasa a «Terminados» y manda a Conciliación. La clasificación está en `orders-today.logic.ts`, con pruebas.
+- **2ª auditoría, corregido:** «Para entregar» ya no puede mostrar la lista de otra sucursal; una mesa liberada sola (`ABANDONED`) cuenta como cerrada; entregar la bebida no saca el aviso de la comida (`pending`); lo no mandado de una mesa cerrada no suma.
+- Prueba nueva: `pantallas-iguales.test.js`. No cambia cobros, stock ni tablas.
+
+## 2026-12-28 — Conciliación, etapa 2: «Ya devolví la plata» (publicado el mismo día; usa la 0022)
 - **Falla corregida (dinero):** devolver desde el pago la plata que había **sobrado** bajaba lo pagado de la mesa, que quedaba debiendo de más, y el caso seguía en la lista. Ahora desde el pago sólo se devuelve lo que cuenta en la cuenta; lo que sobró se anota en Conciliación (`EXCESS_PENDING`).
 - **«Ya devolví la plata»** (`POST /api/payments/reconciliation/return`, permiso `payments:refund`): anota una devolución ya hecha, por el monto exacto, en efectivo (descuenta de la caja abierta que se elija), por Mercado Pago o por transferencia. Nunca llama a Mercado Pago. Muestra un resumen antes de guardar, no se puede deshacer y queda en Resueltos con cómo, a quién y quién lo anotó.
 - Una sola vez aunque toquen varios a la vez; archivar y devolver el mismo caso se excluyen. Si ya había una devolución anotada por el camino viejo, avisa y pide confirmar que es otra (o archivar como «Ya estaba devuelto»).

@@ -97,7 +97,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     title: '¿Cómo veo los pedidos de hoy?',
     steps: [
       'Acá están <strong>todos los pedidos de hoy</strong>, de mesas y de mostrador, en tres pestañas: <strong>Ahora</strong> (lo que se está pidiendo, preparando o está listo para llevar), <strong>Falta cobrar</strong> (ya entregado, sin cobrar) y <strong>Terminados</strong> (cobrado o cancelado). El número dice cuántas mesas hay.',
-      'Cada tarjeta es <strong>una mesa</strong> con todos sus pedidos y lo que suma; abajo dice en qué está cada pedido (🍳 Preparando, 🍽️ Listo…). Lo que más espera va arriba: con borde <strong>amarillo</strong> si espera hace rato y <strong>rojo</strong> si ya es mucho.',
+      'Cada tarjeta es <strong>una mesa</strong> con todos sus pedidos y lo que suma; abajo dice en qué está cada pedido (🍳 Preparando, 🍽️ Listo…). <strong>⏳ Espera que el mozo confirme</strong> es un pedido por QR que todavía no fue a la cocina. En <strong>Falta cobrar</strong>, el monto de una mesa es lo que <strong>falta de la cuenta entera</strong>, descontado lo que ya pagaron. Lo que más espera va arriba: con borde <strong>amarillo</strong> si espera hace rato y <strong>rojo</strong> si ya es mucho.',
       'Con <strong>🔎 Ver</strong> podés mirar sólo mesas, sólo mostrador o los de un mozo.',
       'Tocá una mesa para ver qué pidió cada uno, cuánto <strong>falta cobrar</strong> (en grande) y quién lo entregó. Es para mirar: si tenés que corregir algo (cancelar, quitar o agregar), tocá <strong>✏️ Corregir algo de esta mesa</strong>.',
       'Cuando llega el aviso de un pedido nuevo, <strong>Ver pedidos</strong> te trae acá. La lista se actualiza sola.',
@@ -109,7 +109,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Acá está todo lo que la cocina o la barra marcó <strong>listo</strong> y todavía no se llevó: de las mesas y del mostrador. Lo más viejo arriba: verde (recién), amarillo (más de 3 min) y rojo (más de 7 min).',
       'Cada fila dice la mesa, qué es, de qué estación salió y qué <strong>mozo</strong> la atiende. Si dice <strong>Sin mozo</strong> en rojo, nadie la tiene asignada.',
       'Cuando lo llevás, tocá <strong>👍 Ya lo llevo</strong>: sale de la lista para todos. Si la mesa es de otro mozo, podés llevarlo vos pasados 3 minutos de listo. Si la mesa no tiene mozo, tocá <strong>Tomo yo</strong> y queda a tu nombre.',
-      'Lo de <strong>mostrador</strong> lo pueden marcar entregado los mozos, la caja y la cocina (el local puede limitarlo a cocina y encargado).',
+      'Cuando un pedido de <strong>mostrador</strong> está listo, a quien atiende el mostrador le suena y ve arriba <strong>🍽️ Mostrador #…: listo para entregar</strong>. Suena cuando está <strong>todo</strong> el pedido, y si hay varios es un solo aviso con la cantidad. El número es el mismo que ves en Mostrador. Lo de mostrador lo pueden marcar entregado los mozos, la caja y la cocina (el local puede limitarlo a cocina y encargado).',
       'Arriba elegís qué ver: <strong>Todo</strong>, <strong>Mesas</strong>, <strong>Mostrador</strong>, <strong>Mías</strong> o <strong>un mozo</strong> en particular.',
       'El aviso con sonido le llega primero al mozo de la mesa; si en 3 minutos nadie lo llevó, le suena a todos. Si tocás <strong>Después</strong>, el pedido igual sigue acá: no se pierde.',
       'El encargado y el dueño pueden <strong>Cambiar mozo</strong> de una mesa. (El local puede permitir que los mozos también se pasen mesas.)',

@@ -10,6 +10,7 @@ import { Api } from '../api';
 import { LiveEvents } from '../live-events';
 import { OrderAlerts } from '../order-alerts';
 import { PaymentAlerts, PaymentNotice } from '../payment-alerts';
+import { CounterReady } from '../counter-ready';
 
 interface NavItem {
   label: string;
@@ -100,9 +101,17 @@ interface NavItem {
       </main>
     </div>
 
-    @if (payAlerts.shown().length) {
+    @if (payAlerts.shown().length || showCounterReady()) {
       <!-- «💳 Mesa 5: pagaron $ X» (5.39): no tapa la pantalla ni la traba. -->
       <div class="pay-toasts" role="status" aria-live="polite">
+        @if (showCounterReady()) {
+          <!-- Mostrador listo (5.61): una sola tira aunque haya muchos. -->
+          <div class="pay-toast">
+            <div class="pay-text"><strong>🍽️ {{ counterReady.title() }}</strong>@if (counterReady.detail()) { <span>{{ counterReady.detail() }}</span> }</div>
+            <button (click)="openCounterReady()">Ver</button>
+            <button class="icon-btn" (click)="counterReady.dismiss()" aria-label="Cerrar aviso de mostrador listo">✕</button>
+          </div>
+        }
         @for (p of payAlerts.shown(); track p.paymentId) {
           <div class="pay-toast" [class.warn-toast]="p.warn">
             <div class="pay-text"><strong>{{ p.warn ? '⚠' : '💳' }} {{ p.title }}</strong>@if (p.detail) { <span>{{ p.detail }}</span> }</div>
@@ -412,6 +421,16 @@ export class Shell implements OnDestroy {
   readonly alerts = inject(OrderAlerts);
   private readonly live = inject(LiveEvents);
   readonly payAlerts = inject(PaymentAlerts);
+  readonly counterReady = inject(CounterReady);
+  // En «Para entregar» ya están a la vista: ahí la tira sobra.
+  // (salvo que haya varias sucursales: puede ser de otra).
+  readonly showCounterReady = computed(() => this.counterReady.count() > 0
+    && (this.counterReady.manyBranches() || !(this.url() || '').startsWith('/staff/entregar')));
+  openCounterReady() {
+    const sucursal = this.counterReady.branchId();
+    if (this.counterReady.count() === 1) this.counterReady.dismiss(); // con varios baja solo, al entregarlos
+    this.router.navigate(['/staff/entregar'], { queryParams: { sucursal, aviso: Date.now() } }); // `aviso`: que «Ver» ande aunque ya esté ahí
+  }
   readonly watching = signal(false);
   // "🙋 Llamar al mozo": llamados que llegaron en vivo, para quien atiende el
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular

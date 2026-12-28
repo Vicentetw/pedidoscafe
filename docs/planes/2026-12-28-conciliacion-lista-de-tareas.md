@@ -1,6 +1,6 @@
 # Conciliación como lista de tareas (diseño, 2026-12-28)
 
-**Estado: etapa 1 autorizada por el dueño (2026-12-28), programada y aprobada con condiciones por el auditor (corregidas). Etapa 2 autorizada por el dueño (2026-12-28, «tiene que ser inequívoco») y programada en la rama, sin publicar. Etapas 3 y 4 sin autorizar.** Resuelve KNOWN_ISSUES 5.58 y lo que falta de 5.35 a, 5.53, 5.54 y 5.57. No pasó por el agente ux-ui.
+**Estado: etapa 1 autorizada por el dueño (2026-12-28), programada y aprobada con condiciones por el auditor (corregidas). Etapa 2 autorizada por el dueño (2026-12-28, «tiene que ser inequívoco») y publicada el 2026-12-28. Etapas 3 y 4 sin autorizar.** Resuelve KNOWN_ISSUES 5.58 y lo que falta de 5.35 a, 5.53, 5.54 y 5.57. No pasó por el agente ux-ui.
 
 ## Hechos comprobados en el código
 - `getReconciliation` (payments.service.js) devuelve 7 listas de sólo lectura. No existe ninguna acción ni marca de «resuelto».
