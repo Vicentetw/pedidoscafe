@@ -117,7 +117,7 @@ Orden de montaje en `app.js` (no cambiarlo):
 1. `/webhooks` con body **crudo**, antes de `express.json`, porque la firma de MP lo necesita.
 2. `express.json` (límite 1 MB) y `httpLogger`.
 3. `/health` (público): `GET /health` responde `{ok}` y `GET /health/db` pinga la base.
-4. `applySecurity`: helmet → rate-limit de 300 por minuto por IP (`trust proxy 1`) → CORS (orígenes exactos de `CORS_ORIGINS`; localhost sólo si la lista incluye alguno) → API key → Firebase → app_users. Los tres últimos se saltean en las rutas públicas.
+4. `applySecurity`: helmet → CORS (orígenes exactos de `CORS_ORIGINS`; localhost sólo si la lista incluye alguno) → API key → Firebase → app_users. Los tres últimos se saltean en las rutas públicas. Límites por minuto (tras CORS): 1500 por conexión y 300 por persona (comensal por su pase firmado; personal por su cuenta, después de Firebase; sin identificar, por conexión). La conexión es `clientIp`: en Render, `CF-Connecting-IP`.
 5. `/api` → `routerRegistry`.
 6. `notFound` y `errorHandler`. Todo error de dominio sale como `{error, code, details}`, con un mensaje humano en castellano y sin stack.
 

@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-26 — Topes para que nadie llene la base (rama, sin publicar, sin migración)
+- Cada comensal: hasta **30 productos sin mandar** (`TOO_MANY_ITEMS`) y 30 pedidos que nunca se mandaron, contando los cancelados (`TOO_MANY_ORDERS`). Con la mesa bloqueada, así que no se pasan tocando muchas veces a la vez. Al personal no se le aplica. Son fijos: protegen la base que comparten todas las empresas.
+- **Límite por minuto por persona** (300), no por el Wi-Fi del local: el comensal se identifica con su pase firmado y el personal con su cuenta. Sin identificar o con token inventado, 300 por conexión. Techo de 1500 por conexión.
+- CORS va antes del límite: los OPTIONS no gastan cupo y la pantalla puede leer el 429. `/health/db`: 30 por minuto.
+- **Por mesa**, contando lo cancelado y a quienes se fueron: 300 productos y 150 pedidos sin mandar o cancelados, y 200 personas anotadas (`TOO_MANY_PEOPLE`). Sin esto, cancelar o salir y volver a entrar estrenaba los topes.
+- Reenviar un pedido que sigue sin stock ya no suma historial; volver con la llave propia no suma un evento; el comensal no puede repetir el mismo extra en un producto.
+- **La conexión se cuenta por la IP real del cliente** (`clientIp` en `http/security.js`). En Render `req.ip` era un servidor de Cloudflare compartido por clientes de cualquier local (comprobado contra producción). IPv6 se agrupa por /64.
+- Prueba nueva: `topes-comensal.test.js` (18).
+
 ## 2026-12-26 — Sólo cobra online la empresa habilitada (rama, sin publicar, sin migración)
 - Hay una sola cuenta de Mercado Pago para todo el sistema: una empresa nueva ya no puede cobrar en ella. De fábrica, **ninguna** cobra online; el superadmin la habilita en **Empresas** (`PUT /api/platform/tenants/:id/online-payments`, auditado). Error nuevo: `ONLINE_PAYMENT_DISABLED` (409).
 - Se guarda en `settings` (`payments.mp_platform_account`, por empresa). No está en las claves de `settings.routes.js` a propósito: el dueño no puede prenderla solo.

@@ -24,6 +24,31 @@ async function createOrder(tenantId, d, conn = pool) {
   return { id: r.insertId, publicId };
 }
 
+// Topes del comensal (5.31 #1). Se cuentan con la mesa bloqueada.
+// Cuenta lo que nunca llegó a la cocina (accepted_at vacío) y todo lo cancelado,
+// también lo que se mandó y se canceló.
+// `table` cuenta a toda la mesa, también a quienes ya se fueron.
+async function countUnsentItems(tenantId, sessionId, participantId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT COUNT(*) AS inTable,
+            COALESCE(SUM(o.participant_id = :participantId AND o.status IN ('DRAFT','REJECTED_STOCK')), 0) AS mine,
+            COALESCE(SUM(o.participant_id = :participantId AND o.status IN ('DRAFT','REJECTED_STOCK') AND o.held_at IS NOT NULL), 0) AS held,
+            COALESCE(SUM(o.participant_id = :participantId AND o.status = 'REJECTED_STOCK' AND o.held_at IS NULL), 0) AS rejected
+       FROM orders o JOIN order_items i ON i.order_id = o.id
+      WHERE o.tenant_id = :tenantId AND o.session_id = :sessionId AND (o.accepted_at IS NULL OR o.status = 'CANCELLED')`,
+    { tenantId, sessionId, participantId }
+  );
+  return { table: Number(row.inTable), mine: Number(row.mine), held: Number(row.held), rejected: Number(row.rejected) };
+}
+async function countUnsentOrders(tenantId, sessionId, participantId, conn = pool) {
+  const [[row]] = await conn.query(
+    `SELECT COUNT(*) AS inTable, COALESCE(SUM(participant_id = :participantId), 0) AS mine
+       FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId AND (accepted_at IS NULL OR status = 'CANCELLED')`,
+    { tenantId, sessionId, participantId }
+  );
+  return { table: Number(row.inTable), mine: Number(row.mine) };
+}
+
 async function findOrder(tenantId, id, conn = pool) {
   const [[row]] = await conn.query(`SELECT ${ORDER_COLS} FROM orders WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id });
   return row || null;
@@ -372,7 +397,7 @@ async function listTodaySummary(tenantId, branchId, sinceUtc, conn = pool) {
   return rows.map((r) => ({ ...r, items: by.get(r.id) || [] }));
 }
 
-module.exports = {
+module.exports = { countUnsentItems, countUnsentOrders,
   listTodaySummary,
   createOrder, findOrder, findOrderByPublicId, findByPublicIdAny, lockOrder, listOrders,
   updateOrderStatus, updateOrderPriority, setOrderPaymentStatus, totalsByParticipant, unpaidByParticipant, listUnpaidUntil, setOrderTotals, recomputeSessionTotal,

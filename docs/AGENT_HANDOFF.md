@@ -10,7 +10,7 @@
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-23** para que el dueño pruebe (antes: `b651b83`) |
 | Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
-| En la rama, sin publicar | «Imprimir QR» seguro y bloqueo de Mercado Pago por empresa (2026-12-26) |
+| En la rama, sin publicar | «Imprimir QR» seguro bloqueo de Mercado Pago por empresa y topes del comensal (2026-12-26) |
 | Uso real | Todavía sin clientes reales |
 
 **Publicado el 2026-12-23 (sin migraciones):** «Pagar» en un solo lugar, devoluciones por MP apagadas, fallas de cobro (5.36 a 5.38, 5.42), traba del servidor (5.41), envíos simultáneos (5.44), avisos de pago (5.39 b) y detalle de Conciliación (5.47).
@@ -24,7 +24,7 @@
 
 ## 2. Próximo paso (orden recomendado; cada punto espera autorización)
 **Plan aprobado por el dueño el 2026-12-26** (auditoría sobre `6ef4d07`; un paso por vez, cada uno espera su «sí» para guardar y publicar):
-0. Dueño: pago de prueba `APRO` y ver si llega el aviso de MP. 1. «Imprimir QR» seguro (**hecho en la rama**). 2. Bloquear MP a empresas no habilitadas (dinero) (**hecho en la rama**: `payments/onlinePayments.js`; **al publicar, el superadmin tiene que tocar «Habilitar» en Empresas para la suya o deja de cobrar online**). 3. Tope de productos sin mandar y límite por persona en vez de por IP (`security.js`: el Wi-Fi del local comparte los 300/min y los OPTIONS también cuentan). 4. Comparar el monto de MP con el esperado y tiempo límite en `createCheckout` y `fetchPaymentStatus` (dinero). 5. Sucursales, empresa suspendida (hoy `tenants.status` no corta el acceso) e invitaciones. 6. Librerías y CI. Comprobado el 2026-12-26 en todas las ramas: MP por empresa no existe; lo único previo es el permiso `payments:manage_mp_credentials`, a reutilizar. 7. Dueño: base y servidor pagos con copias. 8. Piloto; después 🔔, Mesas, MP por empresa y pagar antes.
+0. Dueño: pago de prueba `APRO` y ver si llega el aviso de MP. 1. «Imprimir QR» seguro (**hecho en la rama**). 2. Bloquear MP a empresas no habilitadas (dinero) (**hecho en la rama**: `payments/onlinePayments.js`; **al publicar, el superadmin tiene que tocar «Habilitar» en Empresas para la suya o deja de cobrar online**). 3. Tope de 30 productos sin mandar por comensal y límite por minuto por persona (**hecho en la rama**: `orders.service.js`, `http/security.js`). 4. Comparar el monto de MP con el esperado y tiempo límite en `createCheckout` y `fetchPaymentStatus` (dinero). 5. Sucursales, empresa suspendida (hoy `tenants.status` no corta el acceso) e invitaciones. 6. Librerías y CI. Comprobado el 2026-12-26 en todas las ramas: MP por empresa no existe; lo único previo es el permiso `payments:manage_mp_credentials`, a reutilizar. 7. Dueño: base y servidor pagos con copias. 8. Piloto; después 🔔, Mesas, MP por empresa y pagar antes.
 
 Orden anterior:
 1. Probar con el dueño lo publicado el 2026-12-23 (lista de arriba).

@@ -602,6 +602,7 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
     // llave o confirma «soy yo» no ocupa un lugar nuevo.
     if (!reuse && !isNew) {
       const cap = await repo.peopleCap(tenantId, session.id, conn);
+      assertNotChurning(cap);
       if (cap && cap.present >= cap.max) {
         await knockFull(tenantId, session, cap.max, conn);
         throw new ConflictError('La mesa está completa. Ya le avisamos al mozo para que te sume.', {
@@ -622,10 +623,12 @@ async function startSession(token, input, req, { inviteSessionId = null } = {}) 
       await enqueue(conn, { tenantId, branchId, type: 'TableSessionOpened', payload: { sessionId: session.id, tableId, by: 'guest' } });
     }
     await repo.touchSession(tenantId, session.id, conn);
-    await enqueue(conn, {
-      tenantId, branchId, type: 'SessionParticipantJoined',
-      payload: { sessionId: session.id, participantId: participant.id, displayName },
-    });
+    if (!reuse) {
+      await enqueue(conn, {
+        tenantId, branchId, type: 'SessionParticipantJoined',
+        payload: { sessionId: session.id, participantId: participant.id, displayName },
+      });
+    }
     return { session, participant, isNew, reused: !!reuse };
   });
 
@@ -709,6 +712,15 @@ async function getGuestSession(scope) {
   };
 }
 
+// Sumar y sacar personas sin fin crea filas nuevas en la base compartida
+// (5.31 #1): tope por cuenta de mesa, contando a las que se fueron.
+const TABLE_MAX_PEOPLE_EVER = 200;
+function assertNotChurning(cap) {
+  if (cap && cap.ever >= TABLE_MAX_PEOPLE_EVER) {
+    throw new ConflictError('En esta mesa ya se anotaron demasiadas personas. Pedile ayuda al mozo.', { code: 'TOO_MANY_PEOPLE' });
+  }
+}
+
 async function addGuestParticipant(scope, input) {
   const s = await repo.findSessionById(scope.tenantId, scope.sessionId);
   if (!s || TERMINAL.has(s.status)) throw new ConflictError('La sesión de la mesa ya está cerrada.');
@@ -721,6 +733,7 @@ async function addGuestParticipant(scope, input) {
   const p = await withTransaction(async (conn) => {
     await repo.lockTableRow(scope.tenantId, s.table_id, conn);
     const cap = await repo.peopleCap(scope.tenantId, scope.sessionId, conn);
+    assertNotChurning(cap);
     if (cap && cap.present >= cap.max) { full = cap; return null; }
     return repo.addParticipant(scope.tenantId, scope.sessionId, {
       displayName: input.displayName.trim(),

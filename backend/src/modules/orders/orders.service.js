@@ -184,6 +184,24 @@ function sumTotals(items) {
 }
 
 // ============================================================ crear / editar
+// Topes del comensal (5.31 #1): con el QR de una mesa no se puede llenar la
+// base, que comparten todas las empresas. Protegen al sistema, por eso son
+// fijos y no una opción del local. Al personal no se le aplican.
+const GUEST_MAX_UNSENT_ITEMS = 30;
+const GUEST_MAX_UNSENT_ORDERS = 30; // incluye los cancelados: crear y cancelar también ocupa lugar
+// Por mesa, con lo cancelado y lo de quienes se fueron: si no, cancelar o
+// salir y volver a entrar estrenaba los topes de cada persona.
+const TABLE_MAX_UNSENT_ITEMS = 300;
+const TABLE_MAX_UNSENT_ORDERS = 150;
+async function assertItemRoom(tenantId, order, conn) {
+  const n = await repo.countUnsentItems(tenantId, order.session_id, order.participant_id, conn);
+  if (n.mine < GUEST_MAX_UNSENT_ITEMS && n.table < TABLE_MAX_UNSENT_ITEMS) return;
+  let msg = `Ya tenés ${GUEST_MAX_UNSENT_ITEMS} productos sin mandar. Mandalos a la cocina, o sacá alguno, para agregar más.`;
+  if (n.mine < GUEST_MAX_UNSENT_ITEMS) msg = 'En esta mesa se cargaron demasiados productos sin mandar. Pedile ayuda al mozo.';
+  else if (n.held) msg = `Ya tenés ${n.mine} productos sin mandar a la cocina, y hay un pedido tuyo esperando al mozo. Cuando lo confirme vas a poder agregar más.`;
+  else if (n.rejected) msg = `Ya tenés ${n.mine} productos sin mandar, y uno de tus pedidos quedó sin stock. Pedile ayuda al mozo.`;
+  throw new ConflictError(msg, { code: 'TOO_MANY_ITEMS' });
+}
 async function createOrder(tenantId, { branchId, sessionId = null, participantId = null, customerId = null, channel, note }, createdBy) {
   // branchId / sessionId / customerId llegan del body del staff: tienen que
   // ser de su empresa (y la mesa, de esa sucursal), o el pedido termina
@@ -195,10 +213,20 @@ async function createOrder(tenantId, { branchId, sessionId = null, participantId
     assertSessionOpen(session);
   }
   if (customerId && !(await crmRepo.findCustomer(tenantId, customerId))) throw new ValidationError('Ese cliente no existe.');
-  const { id, publicId } = await repo.createOrder(tenantId, {
+  const data = {
     branchId, sessionId, participantId, customerId, channel, note,
     createdByKind: createdBy.kind, createdBy: createdBy.actorId ?? null,
-  });
+  };
+  const { id } = createdBy.kind === 'guest' && sessionId && participantId
+    ? await retryOnDeadlock(() => withTransaction(async (conn) => {
+      await lockOpenSession(tenantId, sessionId, conn);
+      const n = await repo.countUnsentOrders(tenantId, sessionId, participantId, conn);
+      if (n.mine >= GUEST_MAX_UNSENT_ORDERS || n.table >= TABLE_MAX_UNSENT_ORDERS) {
+        throw new ConflictError('Empezaste muchos pedidos sin mandarlos. Pedile ayuda al mozo.', { code: 'TOO_MANY_ORDERS' });
+      }
+      return repo.createOrder(tenantId, data, conn);
+    }))
+    : await repo.createOrder(tenantId, data);
   await repo.recordEvent(tenantId, id, null, 'DRAFT', { actorKind: createdBy.kind, actorId: createdBy.actorId });
   // El personal que carga un pedido de mesa queda como su mozo si no tenía.
   if (sessionId && createdBy.kind === 'staff') await tablesRepo.claimWaiterIfEmpty(tenantId, sessionId, createdBy.actorId ?? null);
@@ -284,11 +312,15 @@ async function addItem(tenantId, orderId, input, actor) {
   const order = await repo.findOrder(tenantId, orderId);
   if (!order) throw new NotFoundError('Ese pedido no existe.');
   assertEditable(order, actor);
+  if (actor.kind === 'guest' && new Set(input.modifierCodes ?? []).size < (input.modifierCodes ?? []).length) {
+    throw new ValidationError('Hay un extra repetido en ese producto.');
+  }
   const staffAmend = !['DRAFT', 'REJECTED_STOCK'].includes(order.status);
   const priced = await resolvePricedItem(tenantId, order.branch_id, input, pool);
 
   await retryOnDeadlock(() => withTransaction(async (conn) => {
     await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
+    if (actor.kind === 'guest' && order.session_id && order.participant_id) await assertItemRoom(tenantId, order, conn);
     const itemId = await repo.addItem(tenantId, orderId, {
       ...priced,
       participantId: order.participant_id,
@@ -515,18 +547,25 @@ async function submitOrder(tenantId, orderId, actor) {
     }
 
     const from = order.status;
-    await repo.recordEvent(tenantId, orderId, from, 'SUBMITTED', { actorKind: actor.kind, actorId: actor.actorId }, conn);
+    // Un pedido que ya estaba sin stock y vuelve a fallar no deja historial
+    // nuevo: reenviarlo sin fin llenaba la base (5.31 #1).
+    const again = from === 'REJECTED_STOCK';
+    const recordStart = async () => {
+      await repo.recordEvent(tenantId, orderId, from, 'SUBMITTED', { actorKind: actor.kind, actorId: actor.actorId }, conn);
+      await repo.recordEvent(tenantId, orderId, 'SUBMITTED', 'VALIDATING_STOCK', { actorKind: 'system' }, conn);
+    };
+    if (!again) await recordStart();
     await repo.updateOrderStatus(tenantId, orderId, 'SUBMITTED', { ordered_at: 'now' }, conn);
-    await repo.recordEvent(tenantId, orderId, 'SUBMITTED', 'VALIDATING_STOCK', { actorKind: 'system' }, conn);
     await repo.updateOrderStatus(tenantId, orderId, 'VALIDATING_STOCK', {}, conn);
 
     const stock = await validateAndReserveStock(tenantId, order.branch_id, items, conn, orderId);
     const simpleStock = stock.ok ? await validateAndDecrementSimpleStock(tenantId, items, conn) : { ok: true };
     if (!stock.ok || !simpleStock.ok) {
-      await repo.recordEvent(tenantId, orderId, 'VALIDATING_STOCK', 'REJECTED_STOCK', { actorKind: 'system', reason: 'stock' }, conn);
+      if (!again) await repo.recordEvent(tenantId, orderId, 'VALIDATING_STOCK', 'REJECTED_STOCK', { actorKind: 'system', reason: 'stock' }, conn);
       await repo.updateOrderStatus(tenantId, orderId, 'REJECTED_STOCK', {}, conn);
       return { order, rejected: [...(stock.unavailable || []), ...(simpleStock.unavailable || [])] };
     }
+    if (again) await recordStart();
     if (simpleStock.lowStock?.length) {
       for (const low of simpleStock.lowStock) {
         await enqueue(conn, { tenantId, branchId: order.branch_id, type: 'StockLow', payload: low });

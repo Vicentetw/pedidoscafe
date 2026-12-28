@@ -339,12 +339,13 @@ async function clearStaleJoin(tenantId, tableId, conn = pool) {
 async function peopleCap(tenantId, sessionId, conn = pool) {
   const [[row]] = await conn.query(
     `SELECT COALESCE(s.max_people, t.seats + COALESCE((SELECT SUM(tj.seats) FROM tables tj WHERE tj.tenant_id = s.tenant_id AND tj.joined_to_session_id = s.id AND tj.deleted_at IS NULL), 0)) AS max,
-            (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS present
+            (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id AND p.left_at IS NULL) AS present,
+            (SELECT COUNT(*) FROM session_participants p WHERE p.session_id = s.id) AS ever
        FROM table_sessions s JOIN tables t ON t.id = s.table_id
       WHERE s.tenant_id = :tenantId AND s.id = :sessionId`,
     { tenantId, sessionId }
   );
-  return row ? { max: Number(row.max), present: Number(row.present) } : null;
+  return row ? { max: Number(row.max), present: Number(row.present), ever: Number(row.ever) } : null;
 }
 // El mozo confirmó que los clientes están en la mesa (5.31 #3). Sólo la
 // primera vez: devuelve false si ya estaba confirmada.

@@ -103,6 +103,22 @@ function verifyTableSessionToken(token) {
   }
 }
 
+function requestToken(req) {
+  const header = req.headers.authorization || '';
+  return (header.startsWith('Bearer ') ? header.slice(7).trim() : null) ||
+    (typeof req.query.access_token === 'string' ? req.query.access_token : null);
+}
+
+/** Quién es, para el límite por minuto: sólo si el pase está bien firmado. */
+function guestRateKey(req) {
+  const token = requestToken(req);
+  if (!token) return null;
+  try {
+    const { tenantId, participantId } = verifyTableSessionToken(token);
+    return `guest:${tenantId}:${participantId}`;
+  } catch { return null; }
+}
+
 // Minutos sin movimiento tras los que el comensal tiene que volver a
 // escanear para seguir pidiendo (`tables.guest_idle_minutes`, default 45).
 const GUEST_IDLE_DEFAULT = 45;
@@ -123,10 +139,7 @@ async function guestIdleMinutes(tenantId, branchId) {
 async function tableSessionMiddleware(req, res, next) {
   // /api/session/* pasa por varios routers gateados: se valida una sola vez.
   if (req.tableSession) return next();
-  const header = req.headers.authorization || '';
-  const token =
-    (header.startsWith('Bearer ') ? header.slice(7).trim() : null) ||
-    (typeof req.query.access_token === 'string' ? req.query.access_token : null);
+  const token = requestToken(req);
   if (!token) return next(new UnauthorizedError('Escaneá el código de la mesa para empezar.'));
   try {
     const scope = verifyTableSessionToken(token);
@@ -158,4 +171,4 @@ async function tableSessionMiddleware(req, res, next) {
   }
 }
 
-module.exports = { issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware, issueInviteToken, verifyInviteToken, issueClaimKey, claimKeyPerson };
+module.exports = { guestRateKey, issueTableSessionToken, verifyTableSessionToken, tableSessionMiddleware, issueInviteToken, verifyInviteToken, issueClaimKey, claimKeyPerson };
