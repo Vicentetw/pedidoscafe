@@ -1,6 +1,6 @@
 # Avisos en el menú, pantalla Pedidos y que todos vean lo mismo
 
-**Estado: paso 1 autorizado y programado y publicado (2026-12-28) (corrige P1 a P4 y el aviso de mostrador). Pasos 2 a 5 sin autorizar.** Las tablas de abajo describen lo que había antes del paso 1. Pedido del dueño del 2026-12-28. Junta KNOWN_ISSUES 5.32, 5.39 (a), 5.55 y 5.61. No se probó en pantalla.
+**Estado: paso 1 autorizado y programado y publicado (2026-12-28) (corrige P1 a P4 y el aviso de mostrador). Paso 2 publicado el 2026-12-28 (Caja cuenta todos los casos de Conciliación, igual que su pestaña). Pasos 3 a 5 sin autorizar.** Las tablas de abajo describen lo que había antes del paso 1. Pedido del dueño del 2026-12-28. Junta KNOWN_ISSUES 5.32, 5.39 (a), 5.55 y 5.61. No se probó en pantalla.
 
 ## 1. `/admin/pedidos` hoy (HECHOS)
 

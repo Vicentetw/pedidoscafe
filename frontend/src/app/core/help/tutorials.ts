@@ -14,6 +14,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       '<strong>✏️ Sin mandar</strong> es un pedido que se cargó pero nadie mandó a la cocina: no se prepara y <strong>no entra en el cobro</strong>. Mandalo desde <strong>Qué pidió cada uno</strong> o borralo. Una mesa pagada que todavía tiene algo en cocina dice, por ejemplo, <strong>✅ Pagado · 🍳 1 en cocina</strong>.',
       'En <strong>⋯ Más opciones</strong> podés <strong>📱 Mostrar QR de la mesa</strong> para que el cliente lo escanee de tu celular. Si el local eligió que el QR lo muestra el mozo, también podés <strong>Cambiar QR</strong> (el anterior deja de servir).',
       'Una mesa con algo listo para llevar muestra <strong>🍽️ N listos</strong>. Lo ves todo junto en <strong>🍽️ Para entregar</strong>. En el detalle de la mesa, cada pedido dice cuándo se entregó y quién.',
+      'En el menú, cada pantalla tiene un <strong>número</strong> con lo que falta hacer; el de <strong>Salón</strong> son las mesas que te llaman, piden la cuenta o esperan que confirmes. En el celular, el botón <strong>☰</strong> muestra el total. <strong>Rojo</strong> es que algo está demorado. Baja solo cuando alguien lo resuelve.',
       'Arriba ves las mesas abiertas con su estado ("Sirviendo", "Pago parcial", "Pagada"…) y hace cuánto se abrieron. Se actualiza sola ("● en vivo").',
       'Para un cliente sin celular: tocá <strong>+ Abrir mesa</strong>, elegí una mesa libre y cargá el pedido con + y −. Después tocá <strong>Enviar a cocina</strong>.',
       'Para agregar algo a una mesa ya abierta: tocala y usá <strong>+ Nuevo pedido</strong>.',
@@ -52,6 +53,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     steps: [
       'Arriba aparece <strong>Listo, esperando mozo</strong>: lo que ya terminaste y nadie llevó, con la mesa, hace cuánto y el mozo. Se pone en rojo a los 7 minutos.',
       'Cada tarjeta es un pedido para preparar: dice la mesa (o "Mostrador") y hace cuántos minutos llegó. Los nuevos aparecen solos.',
+      'El <strong>número de Cocina</strong> en el menú son los pedidos sin empezar de <strong>todas</strong> las estaciones, aunque acá veas sólo la tuya.',
       'Al empezarlo tocá <strong>Empezar</strong>; cuando está hecho, <strong>Marcar listo</strong>.',
       'Al marcar listo, al mozo de la mesa le llega el aviso "listo para llevar". Cuando lo lleva y toca <strong>Ya lo llevo</strong>, la tarjeta desaparece sola. Si lo entregás vos (o es de mostrador), tocá <strong>Entregar</strong>.',
       'Elegí arriba tu estación (Cocina, Barra…): la tablet la recuerda. Cada botón da un solo paso aunque lo toques dos veces.',
@@ -67,6 +69,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
       'Invitá a tu equipo en <strong>Personal</strong> y dale a cada uno su rol (mozo, cocina, encargado…).',
       'Para cobrar en efectivo, abrí una caja en <strong>Cajas</strong> al empezar el turno.',
       'Para trabajar en el día a día, usá los accesos de abajo o la sección <strong>Trabajo</strong> del menú: Salón, Cocina y Mostrador. Sólo ves lo que tu rol puede abrir.',
+      'Los <strong>números del menú</strong> dicen cuánto falta hacer en la sucursal que estás viendo: mesas que te necesitan (Salón), platos listos sin llevar (Para entregar), pedidos sin empezar (Cocina), mesas que piden la cuenta y casos de Conciliación (Caja) y pedidos demorados (Pedidos). Se ponen <strong>rojos</strong> si algo está demorado y bajan solos cuando alguien lo resuelve. En el celular, el botón <strong>☰</strong> muestra el total.',
       'Tu equipo no pasa por acá: al entrar, el mozo va directo al Salón, la cocina a Cocina y el cajero al Mostrador.',
       'Si aparece <strong>📡 No hay conexión con el servidor</strong>, esperá un momento y tocá <strong>🔄 Reintentar</strong> (el servidor gratis a veces tarda en despertar). Si sigue sin andar, reiniciá el servicio en Render (Manual Deploy → Restart service).',
       'Con una sola sucursal no vas a ver el selector de sucursal: todo trabaja sobre esa. Con varias, cada pantalla arranca en la última que elegiste.',
@@ -141,7 +144,7 @@ export const TUTORIALS: Record<string, Tutorial> = {
     title: '¿Cómo se cobra?',
     steps: [
       'Al empezar el turno, abrí una caja en <strong>Cajas</strong> con el cambio inicial. Sin caja abierta no se puede cobrar en efectivo.',
-      'Elegí la mesa en <strong>Mesas abiertas</strong>: vas a ver el total, lo pagado y lo que falta.',
+      'Elegí la mesa en <strong>Mesas abiertas</strong>: vas a ver el total, lo pagado y lo que falta. Las que dicen <strong>🧾 Pide la cuenta</strong> van primero. El <strong>número de Caja</strong> en el menú suma esas mesas y los casos de <strong>Conciliación</strong>.',
       'Si la mesa tiene un pedido <strong>✏️ sin mandar</strong> a la cocina, aparece un aviso: ese pedido <strong>no entra en el cobro</strong>. Si lo quieren, mandalo primero desde Salón; si cobrás igual y lo mandan después, la mesa vuelve a «falta pagar». Lo que está <strong>🍳 en la cocina</strong> sí entra en el total.',
       'Caja <strong>se actualiza sola</strong> (<strong>● en vivo</strong>). Cuando un cliente paga desde su celular, suena y arriba aparece <strong>💳 Mesa 5: pagaron $…</strong>; tocá <strong>Ver</strong> para abrir esa mesa. Si pagaron de más, el aviso sale con <strong>⚠</strong> y te manda a Conciliación. Si Mercado Pago informa <strong>otro monto</strong> del que se pidió, dice <strong>pago para revisar</strong>: no se suma a la cuenta hasta que alguien lo mire.',
       'Antes de cobrar en <strong>efectivo</strong>, el sistema le pregunta a Mercado Pago si el cliente ya pagó. Si ya pagó, frena el cobro, lo acredita y te muestra cuánto falta ahora: <strong>no recibas la plata hasta mirar ese monto</strong>.',

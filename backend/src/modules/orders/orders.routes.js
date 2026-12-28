@@ -35,11 +35,7 @@ router.get('/today', requirePermission('orders:view'), asyncHandler(async (req, 
   if (!branchId) return res.status(400).json({ error: 'Indicá ?branchId=.', code: 'BRANCH_REQUIRED' });
   const branch = await require('../platform/branches.repository').findById(req.tenantId, branchId);
   if (!branch || branch.deleted_at) return res.status(404).json({ error: 'Esa sucursal no existe.', code: 'NOT_FOUND' });
-  const now = new Date();
-  const off = require('../analytics/analytics.service')._tzOffsetMinutes(branch.timezone, now); // minutos a sumar a UTC
-  const local = new Date(now.getTime() + off * 60000);
-  const midnightLocalAsUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - off * 60000;
-  const since = new Date(midnightLocalAsUtc).toISOString().slice(0, 19).replace('T', ' ');
+  const since = require('./today').todaySinceUtc(branch.timezone);
   res.json({ data: await require('./orders.repository').listTodaySummary(req.tenantId, branchId, since), since });
 }));
 

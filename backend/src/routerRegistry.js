@@ -41,6 +41,7 @@ function buildApiRouter() {
   api.use('/promotions', require('./modules/promotions').router);
   api.use('/analytics', require('./modules/analytics').router);
   api.use('/devices', require('./modules/devices').router);
+  api.use('/notices', require('./modules/notices').router); // números de lo pendiente en el menú
 
   return api;
 }

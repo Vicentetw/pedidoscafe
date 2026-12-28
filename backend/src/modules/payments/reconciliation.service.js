@@ -8,6 +8,7 @@ const ordersRepo = require('../orders/orders.repository');
 const cashRepo = require('../cash/cash.repository');
 const { SETTLED_LIKE } = require('./payment.stateMachine');
 const { retryOnDeadlock } = require('../../withTransaction');
+const { publish } = require('../../http/sse');
 
 // Conciliación como lista de tareas (KNOWN_ISSUES 5.58). Lee los mismos casos
 // que `getReconciliation` y permite:
@@ -162,6 +163,7 @@ async function loadCases(tenantId, branchId, conn = pool) {
 }
 
 async function listCases(tenantId, branchId) {
+  const turn = countTurn;
   const r = await loadCases(tenantId, branchId);
   const stale = await require('../tables/tables.service').listStaleSessions(tenantId, branchId);
   for (const s of stale) {
@@ -171,8 +173,30 @@ async function listCases(tenantId, branchId) {
     });
   }
   r.cases.sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
+  if (turn === countTurn) counted.set(`${tenantId}:${branchId}`, { at: Date.now(), n: r.cases.length });
   return r;
 }
+
+// Cuántos casos hay, para el número de «Caja» en el menú. Son varias consultas y
+// lo piden todos los celulares: como mucho una vez por minuto por sucursal. Abrir
+// Conciliación lo actualiza; archivar, devolver o reabrir lo invalida.
+const COUNT_TTL_MS = 60_000;
+const counted = new Map(); // `${tenantId}:${branchId}` -> { at, n } | { at, wait }
+let countTurn = 0; // una lectura empezada antes de resolver algo no pisa la cuenta
+async function countCases(tenantId, branchId) {
+  const k = `${tenantId}:${branchId}`;
+  const hit = counted.get(k);
+  if (hit && Date.now() - hit.at < COUNT_TTL_MS) return hit.wait ?? hit.n;
+  const wait = listCases(tenantId, branchId).then((r) => r.cases.length);
+  counted.set(k, { at: Date.now(), wait });
+  try { return await wait; } catch (e) { if (counted.get(k)?.wait === wait) counted.delete(k); throw e; }
+}
+function changedCases(tenantId) {
+  countTurn += 1;
+  for (const k of counted.keys()) if (k.startsWith(`${tenantId}:`)) counted.delete(k);
+  publish({ tenantId, topic: 'payments', event: 'recon_changed', data: {} }); // que baje el número en todos
+}
+function _resetCountCache() { countTurn += 1; counted.clear(); }
 
 const notReady = () => new ConflictError('Todavía no se puede archivar: falta actualizar la base de datos.', { code: 'MIGRATION_PENDING' });
 const keyOf = (c) => `${c.type}:${c.id}:${c.amount}`;
@@ -188,7 +212,9 @@ async function withReconLock(tenantId, fn) {
     const [[l]] = await conn.query('SELECT GET_LOCK(?, 1) AS ok', [name]);
     got = l.ok === 1;
     if (!got) throw new ConflictError('Otra persona está usando Conciliación en este momento. Probá de nuevo.', { code: 'RECON_BUSY' });
-    return await fn(conn);
+    const out = await fn(conn);
+    changedCases(tenantId);
+    return out;
   } finally {
     try {
       if (got) await conn.query('SELECT RELEASE_LOCK(?)', [name]);
@@ -445,4 +471,4 @@ async function reopenLocked(tenantId, id, actor, conn) {
   return { ok: true };
 }
 
-module.exports = { listCases, resolveCases, returnCase, listResolved, reopenCase, MAX_PER_TYPE };
+module.exports = { listCases, resolveCases, returnCase, listResolved, reopenCase, countCases, _resetCountCache, MAX_PER_TYPE };

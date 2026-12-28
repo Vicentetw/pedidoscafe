@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Números de lo pendiente en el menú y en el ☰, paso 2 (publicado el mismo día; sin migración)
+- `GET /api/notices/summary?branchId=` (módulo nuevo `notices`, sólo lectura): Salón, Para entregar, Cocina, Caja y Pedidos, cada uno con el permiso y el criterio de su pantalla. Cuenta trabajo sin hacer, no avisos: baja solo al resolverlo. Rojo si algo está demorado.
+- El ☰ (celular, y PC con el menú plegado) muestra el total sin contar dos veces la misma mesa.
+- Caja marca y pone primero las mesas que piden la cuenta.
+- Auditoría (APROBADO CON CONDICIONES), corregido: el ☰ cuenta también lo que se prepara hace mucho; una sola lectura a la vez por sucursal en el servidor y por celular en la página; si falla Conciliación siguen los demás números; un número de más de 90 s no se muestra.
+- La página lo relee con los avisos en vivo y cada 60 s. Conciliación se cuenta como mucho una vez por minuto por sucursal; archivar, devolver o reabrir la refresca (evento `recon_changed`).
+- `orders/today.js`: el corte de «hoy» salió de la ruta de Pedidos para usar el mismo.
+- Prueba nueva: `menu-pendientes.test.js`. No cambia cobros, stock ni tablas.
+
 ## 2026-12-28 — Que todas las pantallas muestren lo mismo, paso 1 (publicado el mismo día; sin migración)
 - **Pedido de mostrador listo:** antes no se enteraba nadie. `kitchen.service` emite `counter_ready` / `counter_ready_cleared` (tema `orders`) y a quien atiende el mostrador (`orders:create`) le suena y ve una tira que no tapa la pantalla; si hay varios, es una sola con la cantidad (`core/counter-ready.ts`). «Para entregar» se actualiza en el momento.
 - **📋 Pedidos:** «Falta cobrar» muestra lo que falta de la cuenta de la mesa y no la suma de los pedidos; avisa si la mesa ya pagó una parte; distingue «⏳ Espera que el mozo confirme» de «Sin mandar»; un cobro en efectivo se ve en el momento (`balance_updated`). `GET /api/orders/today` suma `session_total`, `session_paid` y `held` (no se sacó ningún campo).

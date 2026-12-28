@@ -10,7 +10,7 @@
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28** para que el dueño pruebe (antes: `6ef4d07`) |
 | Migraciones en Clever | 0001 a 0022 corridas (la 0022, informado por el dueño el 2026-12-28) |
-| En la rama, sin publicar | Nada. Pedidos nuevos del dueño sin empezar: KNOWN_ISSUES 5.50 y 5.53 a 5.58 |
+| En la rama, sin publicar | Nada. Lo último publicado: números de lo pendiente en el menú (5.61, paso 2; suite 824/824, auditado; falta verlo en un celular real). Pedidos nuevos del dueño sin empezar: KNOWN_ISSUES 5.50 y 5.53 a 5.58 |
 | Uso real | Todavía sin clientes reales |
 
 **Conciliación como lista de tareas, etapa 1 (2026-12-28, con autorización para publicar):** ver `docs/planes/2026-12-28-conciliacion-lista-de-tareas.md`. **La migración 0022 ya la corrió el dueño (lo informó el 2026-12-28)** (DEPLOY.md §3.2); hasta entonces la lista se ve pero no archiva. **Etapa 2 («Ya devolví la plata») publicada el 2026-12-28 con autorización del dueño**, junto con el paso 1 de «pantallas iguales» (5.61: aviso de mostrador listo y plata de 📋 Pedidos; suite 812/812, auditado dos veces, APROBADO CON CONDICIONES corregidas). Falta verlo en un celular real. Auditada dos veces (APROBADO CON CONDICIONES, corregidas); suite 803/803. Próximo, sin autorizar: etapa 3 «Usar para lo que falta» y los avisos en el menú (`docs/planes/2026-12-28-avisos-menu-y-pantallas-iguales.md`, KNOWN_ISSUES 5.61).

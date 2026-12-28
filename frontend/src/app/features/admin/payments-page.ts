@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, computed, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api } from '../../core/api';
@@ -10,7 +10,7 @@ import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
 import { ReconCase, ReconData, ReconciliationTasks } from './reconciliation-tasks';
 
 interface Branch { id: number; name: string; }
-interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; kitchen_count?: number; draft_count?: number; }
+interface OpenSession { id: number; public_id: string; table_code: string; status: string; participant_count: number; kitchen_count?: number; draft_count?: number; bill_request?: { ackAt: string | null } | null; }
 interface Balance {
   status: string; currency: string; total: string; paid: string; remaining: string;
   byParticipant: { participantId: string; name: string; owed: string; paid: string; remaining: string }[];
@@ -26,7 +26,8 @@ const STATUS_LABEL: Record<string, string> = {
 
 // Avisos en vivo que cambian algo de lo que muestra Caja. Los de cocina que
 // sólo mueven platos quedan para el refresco de cada 30 s.
-const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_updated', 'payment_status', 'order_confirmed', 'order_cancelled', 'order_held', 'session_opened', 'session_updated', 'session_closed']);
+const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_updated', 'payment_status', 'order_confirmed', 'order_cancelled', 'order_held', 'session_opened', 'session_updated', 'session_closed',
+  'bill_requested', 'bill_request_acked', 'bill_request_cancelled', 'recon_changed']);
 
 // Caja — cobrar mesas abiertas, dividir la cuenta, ver pagos y hacer
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
@@ -58,11 +59,12 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
         <div class="card">
           <h3>Mesas abiertas</h3>
           <ul>
-            @for (s of sessions(); track s.id) {
+            @for (s of byBill(); track s.id) {
               <li>
                 <button class="link" [class.sel]="s.id === selected()?.id" (click)="select(s)">
                   Mesa {{ s.table_code }} — {{ s.status | es:'session' }} ({{ s.participant_count }})
                 </button>
+                @if (s.bill_request; as b) { <span class="badge badge-warning">🧾 {{ b.ackAt ? 'Cuenta en camino' : 'Pide la cuenta' }}</span> }
               </li>
             } @empty { <li class="muted">Ninguna mesa abierta.</li> }
           </ul>
@@ -248,6 +250,8 @@ export class PaymentsPage implements OnInit, OnDestroy {
   readonly selected = signal<OpenSession | null>(null);
   readonly balance = signal<Balance | null>(null);
   readonly payments = signal<Payment[]>([]);
+  /** Las que piden la cuenta, primero: son las que cuenta el número del menú. */
+  readonly byBill = computed(() => [...this.sessions()].sort((a, b) => Number(!!b.bill_request) - Number(!!a.bill_request)));
   readonly reconciliation = signal<ReconData | null>(null);
   readonly reconciliationError = signal('');
   readonly busy = signal(false);
@@ -396,7 +400,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
   private offParams?: { unsubscribe(): void };
   private readonly refreshSoon = debounced(() => this.refreshLive(), 600);
   private readonly offLive = this.live.on((e) => {
-    if (['payment_approved', 'payment_review', 'session_closed'].includes(e.event)) this.reconciliationAt = 0;
+    if (['payment_approved', 'payment_review', 'session_closed', 'recon_changed'].includes(e.event)) this.reconciliationAt = 0;
     if (LIVE_REFRESH.has(e.event)) this.refreshSoon();
   });
   // Conciliación son 7 consultas y el servidor tiene pocas conexiones: sola se

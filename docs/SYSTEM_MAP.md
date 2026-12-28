@@ -260,6 +260,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - `POST /rollup/recompute` pide `reports:view_sales` y `settings:manage` (escribe; borra el rango antes de recalcular);
   - venta = pagado y no cancelado;
   - días cortados a la hora de la sucursal (`branches.timezone`; `analytics.service localRange`), sin depender de la zona de la sesión MySQL. Mozo y mesa son los de la sesión al momento de consultar (si cambió de mesa, va a la última); la categoría es la actual del producto.
+- `/api/notices/summary?branchId=` (5.61, paso 2): números de lo pendiente para el menú; cada parte según permiso (tables:view, kitchen:view, orders:view, payments:view), 403 sin ninguno. Los muestra `core/menu-counts.ts` en el shell. Si cambia el criterio de una pantalla, cambiar `notices.service.js`.
 - `/api/devices`: buzzers, impresoras y pantallas [devices:*]. Proveedor `buzzerRadio`: **no implementado**; tira un error claro y documenta qué falta para integrarlo.
 - `/health`, `/health/db`.
 

@@ -11,6 +11,7 @@ import { LiveEvents } from '../live-events';
 import { OrderAlerts } from '../order-alerts';
 import { PaymentAlerts, PaymentNotice } from '../payment-alerts';
 import { CounterReady } from '../counter-ready';
+import { MenuCounts, shortCount } from '../menu-counts';
 
 interface NavItem {
   label: string;
@@ -32,7 +33,7 @@ interface NavItem {
   template: `
     <div class="layout" [class.collapsed]="collapsed()">
       <header class="topbar">
-        <button class="icon-btn" (click)="drawerOpen.set(true)" aria-label="Abrir menú">☰</button>
+        <button class="icon-btn menu-btn" (click)="drawerOpen.set(true)" [attr.aria-label]="'Abrir menú' + pendingLabel()">☰@if (counts.total(); as t) { <span class="count" [class.late]="counts.late()">{{ short(t) }}</span> }</button>
         <span class="brand">Restia Pedidos</span>
       </header>
 
@@ -44,7 +45,7 @@ interface NavItem {
         <div class="side-head">
           <span class="brand">Restia Pedidos</span>
           <button class="icon-btn close-btn" (click)="drawerOpen.set(false)" aria-label="Cerrar menú">✕</button>
-          <button class="icon-btn collapse-btn" (click)="collapsed.set(!collapsed())" aria-label="Contraer menú">☰</button>
+          <button class="icon-btn collapse-btn" (click)="collapsed.set(!collapsed())" [attr.aria-label]="collapsed() ? 'Abrir menú' + pendingLabel() : 'Contraer menú'">☰@if (collapsed() && counts.total()) { <span class="count" [class.late]="counts.late()">{{ short(counts.total()) }}</span> }</button>
         </div>
         @if (profile()?.isSuperadmin) {
           <a class="tenant-chip" routerLink="/admin/empresas" (click)="drawerOpen.set(false)">
@@ -66,7 +67,7 @@ interface NavItem {
             @if (item.section && item.section !== visibleNav()[i - 1]?.section) {
               <div class="nav-section">{{ item.section }}</div>
             }
-            <a [routerLink]="item.link" routerLinkActive="active" (click)="drawerOpen.set(false)">{{ item.label }}</a>
+            <a [routerLink]="item.link" routerLinkActive="active" (click)="drawerOpen.set(false)"><span class="nav-label">{{ item.label }}</span>@if (counts.of(item.link); as c) { <span class="count" [class.late]="c.late" [title]="c.text" role="img" [attr.aria-label]="c.text">{{ short(c.count) }}</span> }</a>
           }
         </nav>
         @if (watching() && alerts.permission() === 'default') {
@@ -284,17 +285,21 @@ interface NavItem {
 
       nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
       nav a {
-        display: block;
+        display: flex;
+        align-items: center;
+        gap: 8px;
         padding: 10px 12px;
         border-radius: var(--radius-sm);
         color: var(--text);
         text-decoration: none;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         font-size: 0.92rem;
         transition: background-color 0.15s ease;
       }
+      .nav-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      /* Lo pendiente (5.61): neutro; rojo sólo si algo está demorado. */
+      .count { flex: none; min-width: 26px; padding: 3px 7px; border-radius: 999px; background: var(--text); color: var(--surface); font-size: 0.95rem; font-weight: 700; line-height: 1.2; text-align: center; box-sizing: border-box; }
+      .count.late { background: var(--danger); }
+      .icon-btn .count { display: inline-block; margin-left: 6px; vertical-align: middle; }
       nav a:hover { background: var(--surface-2); }
       nav a.active { background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; }
 
@@ -353,7 +358,7 @@ interface NavItem {
         /* El colapso a sólo-íconos es un modo de escritorio; en mobile el
            panel siempre muestra las etiquetas completas. */
         .layout.collapsed .side-head .brand { display: block; }
-        .layout.collapsed nav a { display: block; }
+        .layout.collapsed nav a { display: flex; }
         .layout.collapsed .user { display: flex; }
         .layout.collapsed .tenant-chip { display: flex; }
         .layout.collapsed .nav-section, .layout.collapsed .alerts-btn { display: block; }
@@ -422,6 +427,10 @@ export class Shell implements OnDestroy {
   private readonly live = inject(LiveEvents);
   readonly payAlerts = inject(PaymentAlerts);
   readonly counterReady = inject(CounterReady);
+  // Números de lo pendiente en cada renglón y en el ☰ (5.61, paso 2).
+  readonly counts = inject(MenuCounts);
+  readonly short = shortCount;
+  readonly pendingLabel = computed(() => { const t = this.counts.total(); return t ? `, ${t} ${t === 1 ? 'pendiente' : 'pendientes'}${this.counts.late() ? ', hay demoras' : ''}` : ''; });
   // En «Para entregar» ya están a la vista: ahí la tira sobra.
   // (salvo que haya varias sucursales: puede ser de otra).
   readonly showCounterReady = computed(() => this.counterReady.count() > 0
