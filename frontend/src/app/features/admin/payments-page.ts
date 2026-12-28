@@ -15,7 +15,7 @@ interface Balance {
   byParticipant: { participantId: string; name: string; owed: string; paid: string; remaining: string }[];
 }
 interface CashSession { id: number; register_code: string; register_name: string; }
-interface Payment { id: number; public_id: string; kind: string; provider: string; amount: string; status: string; created_at: string; created_by_name?: string | null; }
+interface Payment { id: number; public_id: string; kind: string; provider: string; amount: string; status: string; status_detail?: string | null; created_at: string; created_by_name?: string | null; }
 
 const STATUS_LABEL: Record<string, string> = {
   CREATED: 'Iniciado', PENDING: 'Pendiente', APPROVED: 'Aprobado', SETTLED: 'Acreditado',
@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 // Avisos en vivo que cambian algo de lo que muestra Caja. Los de cocina que
 // sólo mueven platos quedan para el refresco de cada 30 s.
-const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_status', 'order_confirmed', 'order_cancelled', 'order_held', 'session_opened', 'session_updated', 'session_closed']);
+const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_updated', 'payment_status', 'order_confirmed', 'order_cancelled', 'order_held', 'session_opened', 'session_updated', 'session_closed']);
 
 // Caja — cobrar mesas abiertas, dividir la cuenta, ver pagos y hacer
 // devoluciones. /admin/caja, permiso payments:charge para cobrar.
@@ -204,7 +204,7 @@ const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_st
               <tbody>
                 @for (p of payments(); track p.id) {
                   <tr>
-                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
+                    <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ payStatus(p) }}</td><td>{{ whoCharged(p) }}</td>
                     <td>
                       @if (p.provider !== 'MERCADOPAGO' && (p.status === 'APPROVED' || p.status === 'SETTLED')) { <button (click)="refund(p)">Devolver</button> }
                       @if (p.provider === 'MERCADOPAGO' && (p.status === 'APPROVED' || p.status === 'SETTLED' || p.status === 'PARTIALLY_REFUNDED' || p.status === 'REFUNDED')) {
@@ -239,7 +239,7 @@ const LIVE_REFRESH = new Set(['payment_approved', 'balance_updated', 'payment_st
           <tbody>
             @for (p of historyPayments(); track p.id) {
               <tr>
-                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ statusLabel(p.status) }}</td><td>{{ whoCharged(p) }}</td>
+                <td>{{ p.created_at | fecha }}</td><td>{{ p.kind | es:'payKind' }}</td><td>{{ p.provider | es:'provider' }}</td><td>{{ p.amount | pesos }}</td><td>{{ payStatus(p) }}</td><td>{{ whoCharged(p) }}</td>
               </tr>
             } @empty { <tr><td colspan="6" class="muted">Sin pagos en este rango.</td></tr> }
           </tbody>
@@ -346,6 +346,10 @@ export class PaymentsPage implements OnInit, OnDestroy {
   readonly statusOptions = Object.keys(STATUS_LABEL);
 
   statusLabel(s: string) { return STATUS_LABEL[s] ?? s; }
+  /** Entró plata por otro monto y no se sumó: no es un cancelado cualquiera. */
+  payStatus(p: Payment) {
+    return p.status === 'CANCELLED' && p.status_detail?.startsWith('Monto distinto') ? '⚠ Para revisar: entró otro monto' : this.statusLabel(p.status);
+  }
   /** Quién cobró: la persona del personal, o "el cliente" si pagó online desde su celular. */
   owed(m: { paid_amount: string; total_amount: string }) { return (Number(m.total_amount) - Number(m.paid_amount)).toFixed(2); }
   /** De qué es cada caso de Conciliación: la mesa o, si no hay, el pedido. */
@@ -437,7 +441,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
   private offParams?: { unsubscribe(): void };
   private readonly refreshSoon = debounced(() => this.refreshLive(), 600);
   private readonly offLive = this.live.on((e) => {
-    if (e.event === 'payment_approved' || e.event === 'session_closed') this.reconciliationAt = 0;
+    if (['payment_approved', 'payment_review', 'session_closed'].includes(e.event)) this.reconciliationAt = 0;
     if (LIVE_REFRESH.has(e.event)) this.refreshSoon();
   });
   // Conciliación son 7 consultas y el servidor tiene pocas conexiones: sola se
@@ -579,7 +583,13 @@ export class PaymentsPage implements OnInit, OnDestroy {
     this.busy.set(true);
     this.api.post(`/api/payments/sessions/${this.selected()!.id}/charges`, this.withCash(body)).subscribe({
       next: () => { this.busy.set(false); this.cashPrompt.set(null); this.reload(); this.pickBranch(this.branchId()!); },
-      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo completar el cobro.'); this.loadCash(); },
+      error: (e) => {
+        this.busy.set(false);
+        this.fail(e, 'No se pudo completar el cobro.');
+        // Ya habían pagado online: se cierra el cobro y se muestra lo que falta ahora.
+        if (e?.error?.code === 'PAID_ONLINE') { this.cashPrompt.set(null); this.reload(); }
+        this.loadCash();
+      },
     });
   }
   splitEqual() {
@@ -614,10 +624,11 @@ export class PaymentsPage implements OnInit, OnDestroy {
   checkMpStatus(p: Payment) {
     this.error.set('');
     this.checking.set(p.id);
-    this.api.post<{ foundUpdate: boolean; status: string }>(`/api/payments/${p.id}/check-mp-status`, {}).subscribe({
+    this.api.post<{ foundUpdate: boolean; needsReview?: boolean; status: string }>(`/api/payments/${p.id}/check-mp-status`, {}).subscribe({
       next: (r) => {
         this.checking.set(null);
-        if (!r.foundUpdate) this.error.set('MercadoPago todavía no tiene registrado este pago. Probá de nuevo en un momento.');
+        if (r.needsReview) this.error.set('Entró un pago con otro monto y no se sumó a la cuenta. Miralo en Conciliación.');
+        else if (!r.foundUpdate) this.error.set('MercadoPago todavía no tiene registrado este pago. Probá de nuevo en un momento.');
         this.reload();
         this.pickBranch(this.branchId()!);
       },
@@ -630,7 +641,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
     this.busy.set(true);
     obs.subscribe({
       next: () => { this.busy.set(false); this.reload(); this.pickBranch(this.branchId()!); },
-      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo completar la operación.'); },
+      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo completar la operación.'); if (e?.error?.code === 'PAID_ONLINE') this.reload(); },
     });
   }
 }

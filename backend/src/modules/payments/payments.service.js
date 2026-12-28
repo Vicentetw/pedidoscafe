@@ -218,6 +218,7 @@ async function getSessionBalance(tenantId, sessionId) {
 const MP_OPENING_SECONDS = 120; // CREATED más nuevo que esto: se está armando el link
 const MP_REPLACED = 'Reemplazado por otro cobro';
 const MP_FINISHED = new Set(['approved', 'rejected', 'cancelled', 'refunded', 'charged_back']);
+const PAY_REVIEW_MSG = 'Entró un pago de Mercado Pago con otro monto y hay que revisarlo en Caja → Conciliación. No hay que pagar de nuevo: si sos cliente, avisale al mozo.';
 const PAY_WAIT_MSG = 'Hay un pago de Mercado Pago en curso. Esperá un momento y volvé a mirar.';
 function clashesWith(p, mode, participantDbId) {
   if (p.kind === 'SESSION_SPLIT') return false;
@@ -240,7 +241,52 @@ async function closeMpLink(preferenceId) {
 // También mira los rechazados, vencidos y cancelados: su link pudo seguir vivo
 // y haberse pagado sin que llegara el aviso.
 const MP_RECHECK_MAX = 10;
-async function settleInflightMp(tenantId, sessionId, input, actor) {
+// Retenido por monto distinto: la marca queda en el pago. `cleared` junta los
+// que MP confirmó devueltos o anulados, que ya no traban.
+const MP_HELD_MARK = 'Monto distinto en Mercado Pago';
+const isHeldMp = (p) => p.status === 'CANCELLED' && String(p.status_detail ?? '').startsWith(MP_HELD_MARK);
+const MP_MONEY_BACK = new Set(['refunded', 'cancelled', 'charged_back']);
+// Por el número de la operación retenida: la búsqueda del link puede mostrar
+// otro intento. Ante la duda, sigue para revisar.
+async function heldMoneyIsBack(p) {
+  const op = /operación (.+): revisar$/.exec(p.status_detail)?.[1];
+  try {
+    return MP_MONEY_BACK.has((await mpProvider.fetchPaymentStatus(op)).status);
+  } catch { return false; }
+}
+// Antes de recibir efectivo: si el cliente ya pagó online y el aviso no llegó,
+// se acredita eso y se frena el cobro, para no cobrar dos veces lo mismo (5.54).
+// Si MP no contesta o nadie pagó, el efectivo sigue como siempre.
+const MP_BEFORE_CASH_MS = 3000; // el cajero está esperando
+async function creditMpBeforeCash(tenantId, links, touches, actor) {
+  const pending = links.filter((p) => p.provider_ref && !isHeldMp(p)).slice(-MP_RECHECK_MAX);
+  let paidOnline = false;
+  let review = false;
+  await Promise.all(pending.map(async (p) => {
+    try {
+      const real = await mpProvider.findPaymentByExternalReference(p.external_reference, { timeoutMs: MP_BEFORE_CASH_MS });
+      if (real?.status !== 'approved') return;
+      const { held } = await applyFoundMpPayment(tenantId, p.id, real, actor);
+      if (!touches(p)) return;
+      // Sin `held` está acreditado: ahora mismo, o recién por el aviso de MP.
+      if (held === 'new') review = true; else if (!held) paidOnline = true;
+    } catch (err) {
+      require('../../logger').logger.warn('mp_before_cash_failed', { paymentId: p.id, message: err.message });
+    }
+  }));
+  if (review) {
+    throw new ConflictError('Entró un pago de Mercado Pago por otro monto y no se sumó a la cuenta: miralo en Conciliación. Si igual vas a cobrar en efectivo, confirmá de nuevo.', { code: 'PAYMENT_REVIEW' });
+  }
+  if (paidOnline) {
+    throw new ConflictError('Recién se confirmó un pago de Mercado Pago de esta cuenta. No recibas la plata todavía: mirá cuánto falta ahora.', { code: 'PAID_ONLINE' });
+  }
+}
+// Con la mesa (o el pedido) bloqueada, antes de abrir el cobro.
+function assertNoOpenMp(links, cleared) {
+  if (links.some((p) => isHeldMp(p) && !cleared.has(p.id))) throw new ConflictError(PAY_REVIEW_MSG, { code: 'PAYMENT_REVIEW' });
+  if (links.some((p) => ['CREATED', 'PENDING'].includes(p.status))) throw new ConflictError(PAY_WAIT_MSG, { code: 'PAYMENT_IN_PROGRESS' });
+}
+async function settleInflightMp(tenantId, sessionId, input, actor, cleared) {
   const links = await repo.listSessionMpLinks(tenantId, sessionId);
   if (!links.length) return null;
   let participantDbId = null;
@@ -248,11 +294,34 @@ async function settleInflightMp(tenantId, sessionId, input, actor) {
     participantDbId = (await tablesRepo.findParticipantByPublicId(tenantId, sessionId, input.participantId))?.id ?? null;
   }
   const clash = links.filter((x) => clashesWith(x, input.mode, participantDbId));
+  return settleMpLinks(tenantId, clash, actor, cleared, async () => {
+    const session = await tablesRepo.findSessionById(tenantId, sessionId);
+    if (['CLOSED', 'FORCE_CLOSED'].includes(session.status)) return () => false;
+    const amountCents = input.mode === 'GROUP'
+      ? computeGroupAmountCents(session)
+      : (await remainingByParticipantCents(tenantId, session))(participantDbId);
+    const kind = input.mode === 'GROUP' ? 'SESSION_GROUP' : 'SESSION_INDIVIDUAL';
+    return (p) => p.kind === kind && (p.participant_id ?? null) === participantDbId && toCents(p.amount) === amountCents
+      && toCents(p.tip_amount) === toCents(input.tipAmount ?? 0);
+  });
+}
+async function settleInflightOrderMp(tenantId, orderId, input, actor, cleared) {
+  const links = await repo.listOrderMpLinks(tenantId, orderId);
+  return settleMpLinks(tenantId, links, actor, cleared, async () => {
+    const order = await ordersRepo.findOrder(tenantId, orderId);
+    if (!order || order.payment_status === 'PAID' || order.status === 'CANCELLED') return () => false;
+    return (p) => toCents(p.amount) === toCents(order.total) && toCents(p.tip_amount) === toCents(input.tipAmount ?? 0);
+  });
+}
+// `sameAs` arma, recién si hace falta, la comparación «es exactamente por lo mismo».
+async function settleMpLinks(tenantId, clash, actor, cleared, sameAs) {
+  if (!clash.length) return null;
   const opening = clash.filter((p) => p.status === 'CREATED');
   if (opening.some((p) => Number(p.age_seconds) < MP_OPENING_SECONDS)) throw new ConflictError(PAY_WAIT_MSG, { code: 'PAYMENT_IN_PROGRESS' });
   const toCheck = [
     ...clash.filter((p) => p.status === 'PENDING'),
-    ...clash.filter((p) => !['CREATED', 'PENDING'].includes(p.status)).slice(-MP_RECHECK_MAX),
+    ...clash.filter(isHeldMp),
+    ...clash.filter((p) => !['CREATED', 'PENDING'].includes(p.status) && !isHeldMp(p)).slice(-MP_RECHECK_MAX),
   ];
   let answers;
   try {
@@ -267,6 +336,9 @@ async function settleInflightMp(tenantId, sessionId, input, actor) {
   let waiting = false;
   for (const [i, p] of toCheck.entries()) {
     const real = answers[i];
+    if (isHeldMp(p) && await heldMoneyIsBack(p)) cleared.add(p.id);
+    // Retenido por el aviso y la búsqueda todavía no lo muestra: igual hay plata.
+    else if (isHeldMp(p) && real?.status !== 'approved') throw new ConflictError(PAY_REVIEW_MSG, { code: 'PAYMENT_REVIEW' });
     if (real && !MP_FINISHED.has(real.status)) {
       // Hay un pago andando. Se espera, pero no para siempre: pasado el mismo
       // plazo con que vencen los pagos a medias se deja pagar. Si después
@@ -275,7 +347,10 @@ async function settleInflightMp(tenantId, sessionId, input, actor) {
       const minutes = Number.isNaN(since) ? Number(p.age_seconds) / 60 : (Date.now() - since) / 60000;
       if (minutes < await mpExpireMinutes(tenantId, p.branch_id, new Map())) { waiting = true; continue; }
     } else if (real && (real.status === 'approved' || p.status === 'PENDING')) {
-      const { mapped } = await applyFoundMpPayment(tenantId, p.id, real, actor);
+      const { mapped, held } = await applyFoundMpPayment(tenantId, p.id, real, actor);
+      // Ya entró plata por esto, con otro monto: que lo vea una persona antes
+      // de cobrar de nuevo online. En efectivo se puede cobrar igual.
+      if (held) throw new ConflictError(PAY_REVIEW_MSG, { code: 'PAYMENT_REVIEW' });
       if (mapped === 'APPROVED') continue; // acreditado: el saldo se recalcula al cobrar
       if (mapped) { toClose.push(p); continue; }
     }
@@ -285,15 +360,9 @@ async function settleInflightMp(tenantId, sessionId, input, actor) {
   if (!open.length && !toClose.length) return null;
 
   // Nadie pagó esos links. Si uno es exactamente por lo mismo, se vuelve a usar.
-  const session = await tablesRepo.findSessionById(tenantId, sessionId);
-  const amountCents = input.mode === 'GROUP'
-    ? computeGroupAmountCents(session)
-    : (await remainingByParticipantCents(tenantId, session))(participantDbId);
-  const kind = input.mode === 'GROUP' ? 'SESSION_GROUP' : 'SESSION_INDIVIDUAL';
-  const same = open.find((p) => p.usable && p.provider_ref && p.kind === kind
-    && (p.participant_id ?? null) === participantDbId && toCents(p.amount) === amountCents
-    && toCents(p.tip_amount) === toCents(input.tipAmount ?? 0));
-  if (same && !['CLOSED', 'FORCE_CLOSED'].includes(session.status)) {
+  const isSame = await sameAs();
+  const same = open.find((p) => p.usable && p.provider_ref && isSame(p));
+  if (same) {
     try {
       const { initPoint } = await mpProvider.getCheckout(same.provider_ref);
       return { ...(await getPayment(tenantId, same.id)), checkoutUrl: initPoint };
@@ -322,9 +391,15 @@ async function chargeSession(tenantId, sessionId, input, actor) {
   const { mode, provider } = input;
   if (provider === 'MERCADOPAGO') await onlinePayments.assertCanOpen(tenantId);
   const oneAtATime = provider === 'MERCADOPAGO' && ['GROUP', 'INDIVIDUAL'].includes(mode);
+  const cleared = new Set();
   if (oneAtATime) {
-    const reuse = await settleInflightMp(tenantId, sessionId, input, actor);
+    const reuse = await settleInflightMp(tenantId, sessionId, input, actor, cleared);
     if (reuse) return reuse;
+  }
+  if (provider === 'CASH') {
+    const links = await repo.listSessionMpLinks(tenantId, sessionId);
+    const who = links.length && mode === 'INDIVIDUAL' ? (await tablesRepo.findParticipantByPublicId(tenantId, sessionId, input.participantId))?.id ?? null : null;
+    await creditMpBeforeCash(tenantId, links, (p) => mode === 'SPLIT' || p.kind === 'SESSION_SPLIT' || clashesWith(p, mode, who), actor);
   }
   const step1 = await withTransaction(async (conn) => {
     const session = await tablesRepo.lockSession(tenantId, sessionId, conn);
@@ -353,8 +428,8 @@ async function chargeSession(tenantId, sessionId, input, actor) {
     }
 
     // Con la mesa bloqueada: si otro toque abrió un cobro en el medio, no se abre otro.
-    if (oneAtATime && (await repo.listInflightMp(tenantId, sessionId, conn)).some((p) => clashesWith(p, mode, participantDbId))) {
-      throw new ConflictError(PAY_WAIT_MSG, { code: 'PAYMENT_IN_PROGRESS' });
+    if (oneAtATime) {
+      assertNoOpenMp((await repo.listSessionMpLinks(tenantId, sessionId, conn)).filter((p) => clashesWith(p, mode, participantDbId)), cleared);
     }
 
     const kind = mode === 'GROUP' ? 'SESSION_GROUP' : mode === 'INDIVIDUAL' ? 'SESSION_INDIVIDUAL' : 'SESSION_SPLIT';
@@ -426,6 +501,18 @@ async function announceApproved(tenantId, branchId, paymentId) {
   publish({ tenantId, branchId, topic: 'payments', event: 'payment_approved', data: { ...detail, paymentId } });
 }
 
+// Entró plata que no coincide con lo pedido: no se acreditó y hay que mirarla.
+async function announceReview(tenantId, branchId, paymentId) {
+  let detail = null;
+  try {
+    detail = await repo.approvedNotice(tenantId, paymentId);
+  } catch (err) {
+    require('../../logger').logger.warn('payment_notice_failed', { paymentId, message: err.message });
+  }
+  require('../../logger').logger.warn('mp_amount_mismatch', { paymentId, tenantId });
+  publish({ tenantId, branchId, topic: 'payments', event: 'payment_review', data: { ...detail, paymentId } });
+}
+
 async function notifySession(tenantId, sessionId, branchId) {
   const session = await tablesRepo.findSessionById(tenantId, sessionId);
   publish({
@@ -450,6 +537,7 @@ async function notifySession(tenantId, sessionId, branchId) {
 async function splitEqual(tenantId, sessionId, parts, actor, requestedCashSessionId = null) {
   const n = Number(parts);
   if (!Number.isInteger(n) || n < 2 || n > 20) throw new ValidationError('Elegí entre 2 y 20 partes.');
+  await creditMpBeforeCash(tenantId, await repo.listSessionMpLinks(tenantId, sessionId), () => true, actor);
   const paymentIds = await withTransaction(async (conn) => {
     const session = await tablesRepo.lockSession(tenantId, sessionId, conn);
     if (!session) throw new NotFoundError('Esa mesa no existe.');
@@ -484,7 +572,12 @@ async function splitEqual(tenantId, sessionId, parts, actor, requestedCashSessio
 // ============================================================ cobrar un pedido de mostrador
 async function chargeOrder(tenantId, orderId, input, actor) {
   const { provider } = input;
-  if (provider === 'MERCADOPAGO') await onlinePayments.assertCanOpen(tenantId);
+  const cleared = new Set();
+  if (provider === 'MERCADOPAGO') {
+    await onlinePayments.assertCanOpen(tenantId);
+    const reuse = await settleInflightOrderMp(tenantId, orderId, input, actor, cleared);
+    if (reuse) return reuse;
+  }
   const step1 = await withTransaction(async (conn) => {
     const order = await ordersRepo.lockOrder(tenantId, orderId, conn);
     if (!order) throw new NotFoundError('Ese pedido no existe.');
@@ -499,6 +592,7 @@ async function chargeOrder(tenantId, orderId, input, actor) {
 
     const amountCents = toCents(order.total);
     if (amountCents <= 0) throw new ValidationError('El pedido no tiene ítems.');
+    if (provider === 'MERCADOPAGO') assertNoOpenMp(await repo.listOrderMpLinks(tenantId, orderId, conn), cleared);
     const cashSessionId = provider === 'CASH' ? await cashService.resolveSessionForCashPayment(tenantId, order.branch_id, input.cashSessionId, conn) : null;
     const { id: paymentId, externalReference } = await repo.createPayment(tenantId, {
       branchId: order.branch_id, orderId, kind: 'ORDER', provider,
@@ -557,6 +651,31 @@ async function recordRepeatedMpPayment(tenantId, payment, real, conn) {
     amount, status: 'PENDING', reason: `Pagaron otra vez el mismo link (operación ${real.id} de Mercado Pago).`,
   }, conn);
 }
+// Lo que MP dice que se pagó contra lo que se pidió. Sin monto o moneda en la
+// respuesta no hay con qué comparar (MP siempre los manda).
+function mpAmountMatches(payment, real) {
+  if (real.currency != null && real.currency !== mpProvider.MP_CURRENCY) return false;
+  return real.amount == null || toCents(real.amount) === toCents(payment.amount);
+}
+// Aprobado por otro monto o en otra moneda: no se acredita solo. El pago queda
+// CANCELLED (no suma a la cuenta) y la plata que entró, en Conciliación para
+// que alguien decida. Una sola vez por id de MP (el llamador bloqueó el pago).
+async function holdMismatchedMpPayment(tenantId, payment, real, conn) {
+  // status_detail viene de la fila bloqueada (al día); hasProviderTxn puede leer
+  // una foto vieja si dos avisos entran juntos.
+  const mark = `${MP_HELD_MARK}, operación ${real.id}: revisar`;
+  if (payment.status_detail === mark || await repo.hasProviderTxn(tenantId, payment.id, String(real.id), conn, { onlyCapture: true })) return false;
+  const amount = real.amount != null ? fromCents(toCents(real.amount)) : payment.amount;
+  await repo.setPaymentStatus(tenantId, payment.id, 'CANCELLED', {
+    statusDetail: mark, providerRef: payment.provider_ref ? undefined : String(real.id),
+  }, conn);
+  await repo.addTransaction(tenantId, payment.id, { type: 'CAPTURE', providerTxnId: String(real.id), amount, status: 'amount_mismatch', raw: real }, conn);
+  await repo.createRefund(tenantId, payment.id, {
+    amount, status: 'PENDING',
+    reason: `Mercado Pago informó ${amount} ${real.currency ?? mpProvider.MP_CURRENCY} y se habían pedido ${payment.amount} ${mpProvider.MP_CURRENCY}: no se sumó a la cuenta (operación ${real.id}).`.slice(0, 300),
+  }, conn);
+  return true;
+}
 async function applyMpPaymentUpdate(tenantId, payment, real, conn) {
   const mapped = mapMpStatus(real.status);
   let sessionStatus = null;
@@ -565,6 +684,13 @@ async function applyMpPaymentUpdate(tenantId, payment, real, conn) {
   if (MP_ALREADY_PAID.has(payment.status) && payment.provider_ref && real.id && String(real.id) !== String(payment.provider_ref)) {
     if (mapped === 'APPROVED') await recordRepeatedMpPayment(tenantId, payment, real, conn);
     return { mapped: null, sessionStatus };
+  }
+  // Varios aprobados en el mismo link: el que coincide con lo pedido es el
+  // bueno; los demás quedan para devolver.
+  if (mapped === 'APPROVED' && real.otherApproved?.length && !mpAmountMatches(payment, real)) {
+    const { otherApproved, ...first } = real;
+    const good = otherApproved.find((r) => mpAmountMatches(payment, r));
+    if (good) real = { ...good, otherApproved: [first, ...otherApproved.filter((r) => r !== good)] };
   }
   // Rechazado o cancelado y después aprobado (reintentó en el mismo link): la
   // plata entró, se acredita (5.36). Es una excepción sólo para esto; la
@@ -577,6 +703,11 @@ async function applyMpPaymentUpdate(tenantId, payment, real, conn) {
   // Rechazado o cancelado lo conserva: el cliente puede reintentar ahí, y hace
   // falta para vencerlo si se abre otro cobro.
   const paidLink = mapped === 'APPROVED' ? payment.provider_ref : null;
+  if (mapped === 'APPROVED' && !mpAmountMatches(payment, real)) {
+    const isNew = await holdMismatchedMpPayment(tenantId, payment, real, conn);
+    for (const other of real.otherApproved || []) await recordRepeatedMpPayment(tenantId, payment, other, conn);
+    return { mapped: null, sessionStatus, held: isNew ? 'new' : 'known', paidLink: isNew ? paidLink : null };
+  }
   await repo.setPaymentStatus(tenantId, payment.id, mapped, {
     statusDetail: real.statusDetail, providerRef: ['REJECTED', 'CANCELLED'].includes(mapped) ? undefined : real.id,
   }, conn);
@@ -654,14 +785,15 @@ async function processMpWebhookNotification({ dataId, topic, signatureOk }) {
     // camino ya lo aprobó, applyMpPaymentUpdate no acredita dos veces.
     const tenantId = found.tenant_id;
     const payment = await repo.lockPayment(tenantId, found.id, conn);
-    const { mapped, sessionStatus, paidLink } = await applyMpPaymentUpdate(tenantId, payment, real, conn);
+    const { mapped, sessionStatus, paidLink, held } = await applyMpPaymentUpdate(tenantId, payment, real, conn);
     await repo.markWebhookProcessed(eventRowId, conn);
-    return { paidLink, duplicate: false, paymentId: payment.id, tenantId, branchId: payment.branch_id, sessionId: payment.session_id, mapped, sessionStatus };
+    return { held, paidLink, duplicate: false, paymentId: payment.id, tenantId, branchId: payment.branch_id, sessionId: payment.session_id, mapped, sessionStatus };
   }).then(async ({ paidLink, ...result }) => {
     if (!result.duplicate && !result.ignored && !result.unmatched && result.mapped === 'APPROVED') {
       await announceApproved(result.tenantId, result.branchId, result.paymentId);
       if (result.sessionId) await notifySession(result.tenantId, result.sessionId, result.branchId);
     }
+    if (result.held === 'new') await announceReview(result.tenantId, result.branchId, result.paymentId);
     if (paidLink) await closeMpLink(paidLink);
     return result;
   });
@@ -681,7 +813,7 @@ async function checkPendingMpPayment(tenantId, paymentId, actor) {
   if (pre.provider !== 'MERCADOPAGO') throw new ValidationError('Este pago no es de MercadoPago.');
   const real = MP_CHECKABLE.includes(pre.status) ? await mpProvider.findPaymentByExternalReference(pre.external_reference) : null;
   const outcome = await applyFoundMpPayment(tenantId, paymentId, real, actor);
-  return { ...(await getPayment(tenantId, paymentId)), checked: outcome.checked, foundUpdate: !!outcome.found };
+  return { ...(await getPayment(tenantId, paymentId)), checked: outcome.checked, foundUpdate: !!outcome.found, needsReview: !!outcome.held };
 }
 // También los que quedaron rechazados, vencidos o cancelados: si el aviso de
 // MP no llegó, es la única forma de enterarse de que al final se pagó.
@@ -692,14 +824,15 @@ async function applyFoundMpPayment(tenantId, paymentId, real, actor) {
     if (!MP_CHECKABLE.includes(payment.status)) return { checked: false }; // ya se resolvió antes (webhook, u otro chequeo)
     if (!real) return { checked: true, found: false }; // MercadoPago todavía no tiene nada con esta referencia
 
-    const { mapped, sessionStatus, paidLink } = await applyMpPaymentUpdate(tenantId, payment, real, conn);
-    return { checked: true, found: true, mapped, sessionStatus, paidLink, branchId: payment.branch_id, sessionId: payment.session_id };
+    const { mapped, sessionStatus, paidLink, held } = await applyMpPaymentUpdate(tenantId, payment, real, conn);
+    return { checked: true, found: true, held, mapped, sessionStatus, paidLink, branchId: payment.branch_id, sessionId: payment.session_id };
   });
   if (outcome.mapped === 'APPROVED') {
     await announceApproved(tenantId, outcome.branchId, paymentId);
     if (outcome.sessionId) await notifySession(tenantId, outcome.sessionId, outcome.branchId);
     await writeAudit({ req: actor.req, tenantId, branchId: outcome.branchId, entityType: 'payment', entityId: paymentId, action: 'check_mp_status', after: { mapped: outcome.mapped } });
   }
+  if (outcome.held === 'new') await announceReview(tenantId, outcome.branchId, paymentId);
   if (outcome.paidLink) await closeMpLink(outcome.paidLink);
   return outcome;
 }
@@ -746,6 +879,7 @@ async function expireStaleMpPayments() {
         if (real) {
           if (p.status !== 'PENDING') return null;
           const upd = await applyMpPaymentUpdate(r.tenant_id, p, real, conn);
+          if (upd.held) return { kind: 'held', isNew: upd.held === 'new', paidLink: upd.paidLink, p };
           return upd.mapped ? { kind: 'resolved', mapped: upd.mapped, paidLink: upd.paidLink, p } : null; // en proceso: se deja
         }
         const target = p.status === 'PENDING' ? 'EXPIRED' : 'CANCELLED';
@@ -755,6 +889,10 @@ async function expireStaleMpPayments() {
       if (!res) continue;
       if (res.paidLink) await closeMpLink(res.paidLink);
       const { p } = res;
+      if (res.kind === 'held') {
+        if (res.isNew) await announceReview(p.tenant_id, p.branch_id, p.id);
+        continue;
+      }
       if (res.kind === 'expired') {
         out.expired += 1;
         await writeAudit({ req: null, tenantId: p.tenant_id, branchId: p.branch_id, entityType: 'payment', entityId: p.id, action: 'auto_expire', before: { status: p.status }, after: { status: res.target } });

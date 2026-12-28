@@ -19,9 +19,11 @@
 const crypto = require('crypto');
 const { config } = require('../../../config');
 const { DomainError } = require('../../../errors');
+const { logger } = require('../../../logger');
 
 const MP_API_BASE = 'https://api.mercadopago.com';
 const MP_TIMEOUT_MS = 10000; // consultas (no la devolución: cortarla dejaría dudas sobre si se hizo)
+const MP_CURRENCY = 'ARS'; // en la que se piden todos los cobros
 const MP_IN_COURSE = new Set(['pending', 'in_process', 'authorized']);
 
 function assertConfigured() {
@@ -29,6 +31,18 @@ function assertConfigured() {
     throw new DomainError('MercadoPago no está configurado en el backend.', {
       status: 503, code: 'MP_NOT_CONFIGURED',
     });
+  }
+}
+
+// Pedido a MP con límite de espera y un error que se entiende. Si se corta al
+// crear el cobro, el link no le llegó a nadie: no se puede pagar.
+async function callMp(fetchImpl, url, opts) {
+  try {
+    const res = await fetchImpl(url, { ...opts, signal: AbortSignal.timeout(MP_TIMEOUT_MS) });
+    return { res, json: await res.json() };
+  } catch (err) {
+    logger.warn('mp_unavailable', { name: err.name, message: err.message });
+    throw new DomainError('Mercado Pago no responde. Probá de nuevo en un minuto.', { status: 503, code: 'MP_UNAVAILABLE' });
   }
 }
 
@@ -47,16 +61,15 @@ async function createCheckout({ externalReference, amount, description, notifica
         title: (description || 'Consumo').slice(0, 250),
         quantity: 1,
         unit_price: Number(amount),
-        currency_id: 'ARS',
+        currency_id: MP_CURRENCY,
       },
     ],
   };
-  const res = await fetchImpl(`${MP_API_BASE}/checkout/preferences`, {
+  const { res, json } = await callMp(fetchImpl, `${MP_API_BASE}/checkout/preferences`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.mercadopago.accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const json = await res.json();
   if (!res.ok) {
     throw new DomainError('MercadoPago rechazó la solicitud de cobro. Probá de nuevo en un momento.', {
       status: 502, code: 'MP_CHECKOUT_FAILED', details: { mpResponse: json },
@@ -68,10 +81,9 @@ async function createCheckout({ externalReference, amount, description, notifica
 /** Re-consulta el estado REAL de un pago — nunca se confía en el payload del webhook a secas. */
 async function fetchPaymentStatus(mpPaymentId, { fetchImpl = fetch } = {}) {
   assertConfigured();
-  const res = await fetchImpl(`${MP_API_BASE}/v1/payments/${mpPaymentId}`, {
+  const { res, json } = await callMp(fetchImpl, `${MP_API_BASE}/v1/payments/${mpPaymentId}`, {
     headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` },
   });
-  const json = await res.json();
   if (!res.ok) {
     throw new DomainError('No se pudo confirmar el pago con MercadoPago.', { status: 502, code: 'MP_FETCH_FAILED', details: { httpStatus: res.status } });
   }
@@ -91,11 +103,11 @@ async function fetchPaymentStatus(mpPaymentId, { fetchImpl = fetch } = {}) {
 // confirmar un cobro SIN depender de que el webhook nos haya alcanzado
 // (típico en desarrollo local, sin URL pública) — ver
 // payments.service.checkPendingMpPayment.
-async function findPaymentByExternalReference(externalReference, { fetchImpl = fetch } = {}) {
+async function findPaymentByExternalReference(externalReference, { fetchImpl = fetch, timeoutMs = MP_TIMEOUT_MS } = {}) {
   assertConfigured();
   const url = `${MP_API_BASE}/v1/payments/search?external_reference=${encodeURIComponent(externalReference)}&sort=date_created&criteria=desc`;
   const res = await fetchImpl(url, {
-    headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` }, signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+    headers: { Authorization: `Bearer ${config.mercadopago.accessToken}` }, signal: AbortSignal.timeout(timeoutMs),
   });
   const json = await res.json();
   if (!res.ok) {
@@ -184,4 +196,4 @@ function verifyWebhookSignature({ xSignature, xRequestId, dataId, secret }) {
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-module.exports = { createCheckout, getCheckout, expireCheckout, fetchPaymentStatus, findPaymentByExternalReference, refund, verifyWebhookSignature, PROVIDER: 'MERCADOPAGO' };
+module.exports = { createCheckout, getCheckout, expireCheckout, fetchPaymentStatus, findPaymentByExternalReference, refund, verifyWebhookSignature, MP_CURRENCY, PROVIDER: 'MERCADOPAGO' };

@@ -2,6 +2,16 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Mercado Pago: se comparan los montos y ninguna consulta espera para siempre (rama, sin publicar, sin migración)
+- Un pago aprobado por **otro monto o en otra moneda** ya no se acredita: el pago queda `CANCELLED`, la plata que entró queda en Conciliación (devolución pendiente con el motivo) y sale el aviso **«pago para revisar»** (evento `payment_review`). Vale para el aviso de MP, «Verificar pago» y el control automático.
+- Con un pago para revisar no se abre otro cobro online por lo mismo (`PAYMENT_REVIEW`), aunque la búsqueda de MP venga vacía; se destraba cuando MP lo informa devuelto. En efectivo sí se puede cobrar.
+- **Mostrador:** antes de abrir otro cobro online del mismo pedido se verifica el anterior con MP (antes no se miraba). Si nadie pagó, se vuelve a usar el mismo link.
+- Dos aprobados en el mismo link: se acredita el que coincide con lo pedido y el otro queda para devolver.
+- Caja muestra esos pagos como «⚠ Para revisar: entró otro monto», no como «Cancelado».
+- Crear el cobro y confirmar un pago se cortan a los 10 segundos con un mensaje claro (`MP_UNAVAILABLE`, 503).
+- **Efectivo y Mercado Pago cruzados** (caso del dueño, 5.54): antes de recibir efectivo se le pregunta a MP por los cobros en curso de esa cuenta. Si ya estaba pago, se acredita y el efectivo se frena (`PAID_ONLINE`, 409) mostrando lo que falta. Si MP no contesta o nadie pagó, el efectivo sigue igual. Vale para mesa, por persona y partes iguales. **Mostrador en efectivo queda como estaba** (KNOWN_ISSUES 5.56).
+- Pruebas nuevas: `mp-monto-y-esperas.test.js` (18) y `efectivo-y-mp-cruzados.test.js` (10).
+
 ## 2026-12-26 — Topes para que nadie llene la base (rama, sin publicar, sin migración)
 - Cada comensal: hasta **30 productos sin mandar** (`TOO_MANY_ITEMS`) y 30 pedidos que nunca se mandaron, contando los cancelados (`TOO_MANY_ORDERS`). Con la mesa bloqueada, así que no se pasan tocando muchas veces a la vez. Al personal no se le aplica. Son fijos: protegen la base que comparten todas las empresas.
 - **Límite por minuto por persona** (300), no por el Wi-Fi del local: el comensal se identifica con su pase firmado y el personal con su cuenta. Sin identificar o con token inventado, 300 por conexión. Techo de 1500 por conexión.

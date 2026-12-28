@@ -117,6 +117,7 @@ export class CounterCharge implements OnInit, OnDestroy {
     // Mercado Pago avisa por webhook; el servidor lo empuja por el canal en vivo.
     this.off = this.live.on((e) => {
       if (this.mpPaymentId && e.event === 'payment_approved' && e.data?.paymentId === this.mpPaymentId) this.paid.emit();
+      if (this.mpPaymentId && e.event === 'payment_review' && e.data?.paymentId === this.mpPaymentId) this.error.set('Entró un pago con otro monto y no se sumó. No cobres de nuevo sin mirar Caja → Conciliación.');
       if (e.event === 'payment_status' && e.data?.orderId === this.orderId && e.data?.paymentStatus === 'PAID') this.paid.emit();
     });
   }
@@ -156,7 +157,10 @@ export class CounterCharge implements OnInit, OnDestroy {
     if (this.cashSessionId != null) body.cashSessionId = this.cashSessionId;
     this.api.post(`/api/payments/orders/${this.orderId}/charge`, body).subscribe({
       next: () => { this.busy.set(false); this.paid.emit(); },
-      error: (e) => { this.busy.set(false); this.fail(e, 'No se pudo cobrar. Probá de nuevo.'); },
+      error: (e) => {
+        this.busy.set(false);
+        this.fail(e, 'No se pudo cobrar. Probá de nuevo.');
+      },
     });
   }
 
@@ -180,10 +184,11 @@ export class CounterCharge implements OnInit, OnDestroy {
     if (!this.mpPaymentId) return;
     this.error.set('');
     this.checking.set(true);
-    this.api.post<{ foundUpdate: boolean; status: string }>(`/api/payments/${this.mpPaymentId}/check-mp-status`, {}).subscribe({
+    this.api.post<{ foundUpdate: boolean; needsReview?: boolean; status: string }>(`/api/payments/${this.mpPaymentId}/check-mp-status`, {}).subscribe({
       next: (r) => {
         this.checking.set(false);
         if (r.status === 'APPROVED') this.paid.emit();
+        else if (r.needsReview) this.error.set('Entró un pago con otro monto y no se sumó. No cobres de nuevo sin mirar Caja → Conciliación.');
         else this.error.set('Mercado Pago todavía no lo tiene como pagado. Esperá unos segundos y verificá de nuevo.');
       },
       error: (e) => { this.checking.set(false); this.fail(e, 'No se pudo verificar el pago.'); },

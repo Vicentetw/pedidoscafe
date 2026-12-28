@@ -53,16 +53,6 @@ async function listStaleMpPayments(minMinutes, conn = pool) {
   );
   return rows;
 }
-// Cobros de MP de una mesa que todavía pueden terminar pagados.
-async function listInflightMp(tenantId, sessionId, conn = pool) {
-  const [rows] = await conn.query(
-    `SELECT ${PAYMENT_COLS}, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM payments
-      WHERE tenant_id = :tenantId AND session_id = :sessionId
-        AND provider = 'MERCADOPAGO' AND status IN ('CREATED','PENDING') ORDER BY id`,
-    { tenantId, sessionId }
-  );
-  return rows;
-}
 // Todos los links de MP de la mesa que no figuran pagados, del más viejo al más
 // nuevo: los que están en curso y los resueltos cuyo link pudo seguir vivo.
 async function listSessionMpLinks(tenantId, sessionId, conn = pool) {
@@ -117,6 +107,18 @@ async function countPayments(tenantId, filters = {}, conn = pool) {
   const [[row]] = await conn.query(`SELECT COUNT(*) AS n FROM payments WHERE ${where.join(' AND ')}`, p);
   return row.n;
 }
+// Los links de MP de un pedido de mostrador (como listSessionMpLinks, por pedido).
+async function listOrderMpLinks(tenantId, orderId, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT ${PAYMENT_COLS}, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM payments
+      WHERE tenant_id = :tenantId AND order_id = :orderId AND provider = 'MERCADOPAGO'
+        AND (status IN ('CREATED','PENDING') OR (status IN ('REJECTED','EXPIRED','CANCELLED') AND provider_ref IS NOT NULL))
+      ORDER BY id`,
+    { tenantId, orderId }
+  );
+  return rows;
+}
+
 async function setPaymentStatus(tenantId, id, status, { statusDetail, providerRef } = {}, conn = pool) {
   const f = ['status = :status'];
   const p = { tenantId, id, status };
@@ -169,9 +171,10 @@ async function listTransactions(tenantId, paymentId, conn = pool) {
   return rows;
 }
 
-async function hasProviderTxn(tenantId, paymentId, providerTxnId, conn = pool) {
+async function hasProviderTxn(tenantId, paymentId, providerTxnId, conn = pool, { onlyCapture = false } = {}) {
   const [[row]] = await conn.query(
-    'SELECT 1 AS x FROM payment_transactions WHERE tenant_id = :tenantId AND payment_id = :paymentId AND provider_txn_id = :providerTxnId LIMIT 1',
+    `SELECT 1 AS x FROM payment_transactions WHERE tenant_id = :tenantId AND payment_id = :paymentId AND provider_txn_id = :providerTxnId
+      ${onlyCapture ? "AND type = 'CAPTURE'" : ''} LIMIT 1`,
     { tenantId, paymentId, providerTxnId }
   );
   return !!row;
@@ -231,7 +234,7 @@ async function approvedNotice(tenantId, paymentId, conn = pool) {
 }
 
 module.exports = {
-  listStaleMpPayments, listInflightMp, listSessionMpLinks, hasProviderTxn,
+  listStaleMpPayments, listSessionMpLinks, listOrderMpLinks, hasProviderTxn,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,
   addTransaction, listTransactions,

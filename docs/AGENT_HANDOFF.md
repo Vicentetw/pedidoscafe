@@ -1,6 +1,6 @@
 # Traspaso para el próximo agente
 
-**Verificado contra el código el 2026-12-22** (rama `feat/ola1-ux`, código en `f37858c`). Suite 646/646, compilación del frontend sin errores, producción respondiendo.
+**Última actualización: 2026-12-28** (pasos 1 a 3 del plan con commit en la rama; paso 4 programado). Base verificada contra el código el 2026-12-22 (rama `feat/ola1-ux`, código en `f37858c`). Suite 646/646, compilación del frontend sin errores, producción respondiendo.
 
 > Antes de proponer o programar algo, buscalo acá (§3 y §4) **y en el código**. El dueño lo pidió expresamente: no rehacer lo que ya está hecho. Si un documento viejo contradice a este, vale este; si este contradice al código, vale el código.
 
@@ -10,7 +10,7 @@
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-23** para que el dueño pruebe (antes: `b651b83`) |
 | Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
-| En la rama, sin publicar | «Imprimir QR» seguro bloqueo de Mercado Pago por empresa y topes del comensal (2026-12-26) |
+| En la rama, sin publicar | «Imprimir QR» seguro bloqueo de Mercado Pago por empresa, topes del comensal (2026-12-26) y control de montos y esperas de MP (paso 4, 2026-12-28). Pedidos nuevos del dueño: KNOWN_ISSUES 5.50 y 5.51 |
 | Uso real | Todavía sin clientes reales |
 
 **Publicado el 2026-12-23 (sin migraciones):** «Pagar» en un solo lugar, devoluciones por MP apagadas, fallas de cobro (5.36 a 5.38, 5.42), traba del servidor (5.41), envíos simultáneos (5.44), avisos de pago (5.39 b) y detalle de Conciliación (5.47).
