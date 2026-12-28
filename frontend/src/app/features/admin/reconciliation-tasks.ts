@@ -5,13 +5,16 @@ import { CurrentUserService } from '../../core/current-user';
 import { FechaPipe, PesosPipe, fecha, pesos } from '../../core/labels';
 
 type CaseType = 'EXCESS' | 'UNPAID_ORDER' | 'FORCED' | 'CANCELLED' | 'OVERPAID' | 'STALE' | 'STALE_TABLE';
-type Resolution = 'TEST' | 'LOSS' | 'NOT_CLAIMED' | 'EXCHANGED';
+type Resolution = 'TEST' | 'LOSS' | 'NOT_CLAIMED' | 'EXCHANGED' | 'RETURNED_BEFORE';
+type Method = 'CASH' | 'MERCADOPAGO' | 'TRANSFER';
+interface CashBox { id: number; register_name: string; }
 export interface ReconCase {
   type: CaseType; id: number; amount: string; at: string | null; label: string; reason: string | null;
   held: boolean; partial: boolean; tableOpen: boolean; canCheck: boolean; options: Resolution[];
+  canReturn: boolean; paidWith: string[]; returned: string | null; mpReturned: boolean; covered: boolean; leavesDebt: boolean;
 }
 export interface ReconData { cases: ReconCase[]; truncated: boolean; archiveReady: boolean; }
-interface Resolved { id: number; amount: string; resolution: Resolution; label: string; case_at: string | null; resolved_at: string; resolved_by_name: string | null; }
+interface Resolved { id: number; amount: string; resolution: Resolution | 'RETURNED'; detail: string | null; label: string; case_at: string | null; resolved_at: string; resolved_by_name: string | null; }
 
 const GROUP: Record<CaseType, 'dev' | 'cob' | 'rev'> = {
   EXCESS: 'dev', CANCELLED: 'dev', OVERPAID: 'dev', UNPAID_ORDER: 'cob', FORCED: 'cob', STALE_TABLE: 'cob', STALE: 'rev',
@@ -21,12 +24,15 @@ const ACTION: Record<Resolution, { button: string; ask: string; done: string }> 
   LOSS: { button: 'No se pudo cobrar', ask: 'Queda anotado como no cobrado. No cambia la caja ni las ventas.', done: 'No se pudo cobrar' },
   NOT_CLAIMED: { button: 'El cliente no lo reclamó', ask: 'La plata queda en el local y el caso sale de la lista.', done: 'No lo reclamaron' },
   EXCHANGED: { button: 'Se lo cambiamos por otra cosa', ask: 'No se devuelve plata. Queda anotado y el caso sale de la lista.', done: 'Cambiado por otra cosa' },
+  RETURNED_BEFORE: { button: 'Es la misma: ya estaba anotada', ask: 'No se anota otra devolución ni cambia la caja. El caso sale de la lista.', done: 'Ya estaba devuelto' },
   TEST: { button: 'Era una prueba', ask: 'Sale de esta lista. Los reportes de ventas no cambian.', done: 'Era una prueba' },
 };
+const METHOD: Record<Method, string> = { CASH: 'En efectivo, de la caja', MERCADOPAGO: 'Desde Mercado Pago', TRANSFER: 'Por transferencia' };
 const PAGE = 30; // con cientos de casos no se dibujan todos de una
 
-// Conciliación como lista de tareas (KNOWN_ISSUES 5.58, etapa 1): qué pasó,
-// qué conviene hacer y botones para sacar el caso de la lista. No mueve plata.
+// Conciliación como lista de tareas (KNOWN_ISSUES 5.58): qué pasó,
+// qué conviene hacer y botones para resolverlo. Archivar no mueve plata; «Ya
+// devolví la plata» anota una devolución hecha y, si fue en efectivo, la caja.
 @Component({
   selector: 'app-reconciliation-tasks',
   imports: [FormsModule, FechaPipe, PesosPipe],
@@ -49,9 +55,10 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
     @if (filter() === 'res') {
       @for (r of resolved(); track r.id) {
         <article>
-          <div class="top"><strong>{{ r.label }} · {{ r.amount | pesos }}</strong><span class="badge badge-success">{{ action[r.resolution].done }}</span></div>
-          <p class="muted">Lo resolvió {{ r.resolved_by_name || 'el sistema' }}, {{ r.resolved_at | fecha }}@if (r.case_at) { · el caso era de {{ r.case_at | fecha }} }</p>
-          @if (canArchive()) { <button class="quiet" [disabled]="busy()" (click)="reopen(r)">Volver a la lista</button> }
+          <div class="top"><strong>{{ r.label }} · {{ r.amount | pesos }}</strong><span class="badge badge-success">{{ r.resolution === 'RETURNED' ? 'Devuelto' : action[r.resolution].done }}</span></div>
+          @if (r.detail) { <p>{{ r.detail }}</p> }
+          <p class="muted">Lo anotó {{ r.resolved_by_name || 'el sistema' }}, {{ r.resolved_at | fecha }}@if (r.case_at) { · el caso era de {{ r.case_at | fecha }} }</p>
+          @if (canArchive() && r.resolution !== 'RETURNED') { <button class="quiet" [disabled]="busy()" (click)="reopen(r)">Volver a la lista</button> }
         </article>
       } @empty { @if (!loadingResolved()) { <p class="empty">Todavía no se resolvió ningún caso.</p> } }
       @if (resolved().length < resolvedTotal()) { <button [disabled]="loadingResolved()" (click)="loadResolved(true)">Ver más</button> }
@@ -64,9 +71,6 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
           <button (click)="togglePicking()">{{ picking() ? 'Dejar de elegir' : 'Elegir varios' }}</button>
           @if (picking()) { <button (click)="pickAll()">Elegir todos ({{ pickable().length }})</button> }
         </div>
-      }
-      @if (count('dev')) {
-        <p class="info"><strong>¿Ya devolviste la plata?</strong> Todavía no hay un botón para anotarlo acá: dejá el caso en la lista y avisale a tu equipo, así nadie la devuelve dos veces.</p>
       }
       @for (d of days(); track d.day) {
         <h4>{{ d.day }}</h4>
@@ -82,7 +86,76 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
             <p class="muted">{{ c.at | fecha }}@if (c.reason && (c.type === 'CANCELLED' || c.type === 'OVERPAID' || c.type === 'FORCED')) { · Motivo: {{ c.reason }} }</p>
             <p>{{ why(c) }}</p>
             <p class="do">{{ todo(c) }}</p>
-            @if (asking()?.key === key(c)) {
+            @if (c.returned) {
+              <p class="warn">⚠ Acá ya se anotó una devolución de {{ c.returned | pesos }}. Fijate si es ésta misma antes de devolver de nuevo.</p>
+            }
+            @if (c.mpReturned) {
+              <p class="warn">⚠ Mercado Pago avisó que <strong>ya devolvió plata de este pago</strong>. No la des de nuevo: anotala con «Desde Mercado Pago».</p>
+            }
+            @if (returning() === key(c)) {
+              <div class="ask">
+                <p class="big">¿Ya le devolviste {{ c.amount | pesos }} al cliente?</p>
+                <p><strong>Este botón no devuelve la plata.</strong> Anotalo recién cuando ya se la diste.</p>
+                <fieldset>
+                  <legend>1. ¿Cómo se la devolviste?</legend>
+                  @for (m of methods(c); track m) {
+                    <label class="opt"><input type="radio" [name]="'m' + key(c)" [checked]="method() === m" (change)="method.set(m)" /> {{ methodLabel[m] }}</label>
+                  }
+                </fieldset>
+                @if (method() === 'CASH') {
+                  @if (cashState() === 'loading') {
+                    <p>Buscando las cajas abiertas…</p>
+                  } @else if (cashState() === 'error') {
+                    <p class="warn">No se pudieron cargar las cajas, así que todavía no se puede anotar en efectivo. <button (click)="loadBoxes()">Probar de nuevo</button></p>
+                  } @else if (!cashBoxes().length) {
+                    <p class="warn">No hay ninguna caja abierta en esta sucursal. Abrí una para anotar una devolución en efectivo.</p>
+                  } @else if (cashBoxes().length === 1) {
+                    <p>Sale de la caja <strong>{{ cashBoxes()[0].register_name }}</strong>.</p>
+                  } @else {
+                    <label class="field">¿De qué caja salió?
+                      <select [ngModel]="cashId()" (ngModelChange)="cashId.set($event)">
+                        <option [ngValue]="null" disabled>Elegí una caja…</option>
+                        @for (b of cashBoxes(); track b.id) { <option [ngValue]="b.id">{{ b.register_name }}</option> }
+                      </select>
+                    </label>
+                  }
+                }
+                @if (method() && method() !== 'MERCADOPAGO' && c.paidWith.includes('MERCADOPAGO')) {
+                  <p class="warn">Esto se pagó con Mercado Pago. Fijate en tu cuenta que <strong>no esté ya devuelto</strong>.</p>
+                }
+                @if (method() === 'MERCADOPAGO' || method() === 'TRANSFER') {
+                  <label class="field">Número de operación (si lo tenés: sirve ante un reclamo)
+                    <input maxlength="40" [ngModel]="operation()" (ngModelChange)="operation.set($event)" />
+                  </label>
+                }
+                @if (method()) {
+                  <label class="field">2. ¿A quién? (opcional)
+                    <input maxlength="60" placeholder="Nombre del cliente" [ngModel]="receiver()" (ngModelChange)="receiver.set($event)" />
+                  </label>
+                  @if (needsOther(c)) {
+                    <label class="opt"><input type="checkbox" [checked]="isOther()" (change)="isOther.set(!isOther())" /> Es otra devolución, distinta de la que ya se hizo</label>
+                  }
+                  @if (c.covered) {
+                    <label class="opt"><input type="checkbox" [checked]="paidExtra()" (change)="paidExtra.set(!paidExtra())" /> Lo revisé: le correspondía y le devolví esta plata</label>
+                  }
+                  @if (returnReady(c)) {
+                    <div class="recap" role="status">
+                      <strong>Vas a anotar:</strong>
+                      <ul>
+                        <li>{{ c.label }}: se devolvieron <strong>{{ c.amount | pesos }}</strong>{{ receiver().trim() ? ' a ' + receiver().trim() : '' }}, {{ methodLabel[method()!].toLowerCase() }}{{ method() === 'CASH' ? ' ' + cashName() : '' }}.</li>
+                        <li>{{ method() === 'CASH' ? 'El sistema descuenta ' + money(c) + ' de esa caja.' : 'La caja no cambia.' }}</li>
+                        @if (c.leavesDebt) { <li><strong>La mesa va a quedar debiendo {{ c.amount | pesos }}</strong>, porque esa plata cubrió otros pedidos.</li> }
+                        <li>No se puede deshacer.</li>
+                      </ul>
+                    </div>
+                  }
+                }
+                <div class="row">
+                  <button class="primary" [disabled]="busy() || !returnReady(c)" (click)="saveReturn(c)">{{ busy() ? 'Guardando…' : 'Sí, ya devolví ' + money(c) }}</button>
+                  <button [disabled]="busy()" (click)="returning.set(null)">Todavía no</button>
+                </div>
+              </div>
+            } @else if (asking()?.key === key(c)) {
               <div class="ask">
                 <p>{{ action[asking()!.resolution].ask }}</p>
                 <div class="row">
@@ -95,10 +168,11 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
                 @if (c.type === 'STALE' && c.canCheck && canCharge()) {
                   <button class="primary" [disabled]="busy()" (click)="check(c)">{{ busy() ? 'Verificando…' : 'Verificar ahora' }}</button>
                 }
-                @if (c.tableOpen && (c.type === 'OVERPAID' || c.type === 'STALE_TABLE')) { <button class="primary" (click)="openTable.emit(c)">Ver la mesa</button> }
+                @if (c.canReturn && canRefund() && data().archiveReady) { <button [class.primary]="!c.covered" (click)="startReturn(c)">Ya devolví la plata</button> }
+                @if (c.tableOpen && (c.type === 'OVERPAID' || c.type === 'STALE_TABLE')) { <button [class.primary]="c.type === 'STALE_TABLE'" (click)="openTable.emit(c)">Ver la mesa</button> }
                 @if (canArchive()) {
                   @for (r of c.options; track r) {
-                    <button [class.quiet]="r === 'TEST'" (click)="ask(c, r)">{{ action[r].button }}</button>
+                    <button [class.quiet]="r === 'TEST'" (click)="ask(c, r)">{{ c.covered && r === 'EXCHANGED' ? 'Está bien: se usó para otra cosa' : action[r].button }}</button>
                   }
                 }
               </div>
@@ -138,7 +212,16 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
     article { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 0 0 12px; }
     .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
     .top strong { font-size: 1.25rem; line-height: 1.25; }
-    .info { background: var(--info-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 10px 0; }
+    .warn { background: var(--warning-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 10px 0; }
+    .big { font-size: 1.25rem; font-weight: 600; margin-bottom: 4px; }
+    fieldset { border: none; padding: 0; margin: 14px 0 6px; }
+    legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+    .opt { display: flex; align-items: center; gap: 10px; min-height: var(--tap); cursor: pointer; }
+    .opt input { width: 24px; height: 24px; flex: none; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-weight: 600; }
+    .field input, .field select { min-height: var(--tap); width: 100%; }
+    .recap { border: 2px solid var(--border-strong); border-radius: var(--radius-sm); padding: 12px; margin: 12px 0; }
+    .recap ul { margin: 4px 0 0; padding-left: 1.2rem; }
     .do { font-weight: 600; margin-top: 4px; }
     .ask { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; margin-top: 10px; }
     .quiet { background: none; border-color: transparent; color: var(--muted); text-decoration: underline; }
@@ -170,6 +253,17 @@ export class ReconciliationTasks {
   readonly search = signal('');
   readonly shown = signal(PAGE);
   readonly asking = signal<{ key: string; resolution: Resolution } | null>(null);
+  // -------- «Ya devolví la plata»
+  readonly methodLabel = METHOD;
+  readonly returning = signal<string | null>(null);
+  readonly method = signal<Method | null>(null);
+  readonly cashBoxes = signal<CashBox[]>([]);
+  readonly cashId = signal<number | null>(null);
+  readonly operation = signal('');
+  readonly receiver = signal('');
+  readonly isOther = signal(false);
+  readonly paidExtra = signal(false);
+  readonly cashState = signal<'loading' | 'ok' | 'error'>('loading');
   readonly picking = signal(false);
   readonly picked = signal<Set<string>>(new Set());
   readonly confirmBulk = signal(false);
@@ -184,7 +278,7 @@ export class ReconciliationTasks {
     const f = this.filter();
     const clean = (s: string) => s.toLowerCase().replace(/[.$\s]/g, '');
     const q = clean(this.search());
-    return this.data().cases.filter((c) => (f === 'todos' || GROUP[c.type] === f)
+    return this.data().cases.filter((c) => (f === 'todos' || this.group(c) === f)
       && (!q || clean(`${c.label}|${pesos(c.amount)}|${c.reason ?? ''}`).includes(q)));
   });
   readonly days = computed(() => {
@@ -202,7 +296,7 @@ export class ReconciliationTasks {
   readonly summary = computed(() => {
     const cs = this.data().cases;
     if (!cs.length) return 'No hay nada pendiente.';
-    const sum = (g: string) => cs.filter((c) => GROUP[c.type] === g).reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0) / 100;
+    const sum = (g: string) => cs.filter((c) => this.group(c) === g).reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0) / 100;
     return `${cs.length} ${cs.length === 1 ? 'caso' : 'casos'} · ${pesos(sum('dev').toFixed(2))} para devolver · ${pesos(sum('cob').toFixed(2))} sin cobrar`;
   });
 
@@ -219,16 +313,83 @@ export class ReconciliationTasks {
         const left = [...this.picked()].filter((k) => keys.has(k));
         if (left.length !== this.picked().size) this.picked.set(new Set(left));
         if (this.asking() && !keys.has(this.asking()!.key)) this.asking.set(null);
+        if (this.returning() && !this.busy() && !keys.has(this.returning()!)) {
+          this.returning.set(null);
+          this.error.set('Ese caso ya se resolvió o cambió el monto. No devuelvas nada sin mirar la lista de nuevo.');
+        }
       });
     });
   }
 
   canArchive() { return this.data().archiveReady && this.user.hasPermission('tables:force_close'); }
   canCharge() { return this.user.hasPermission('payments:charge'); }
+  canRefund() { return this.user.hasPermission('payments:refund'); }
+  money(c: ReconCase) { return pesos(c.amount); }
+  /** Mercado Pago sólo si esa plata entró por ahí. */
+  methods(c: ReconCase): Method[] { return c.paidWith.includes('MERCADOPAGO') ? ['CASH', 'MERCADOPAGO', 'TRANSFER'] : ['CASH', 'TRANSFER']; }
+  cashName() { return this.cashBoxes().find((b) => b.id === this.cashId())?.register_name ?? ''; }
+  returnReady(c: ReconCase) {
+    return !!this.method() && (this.method() !== 'CASH' || !!this.cashName())
+      && (!this.needsOther(c) || this.isOther()) && (!c.covered || this.paidExtra());
+  }
+  needsOther(c: ReconCase) { return !!c.returned || (c.mpReturned && this.method() !== 'MERCADOPAGO'); }
+  startReturn(c: ReconCase) {
+    this.message.set('');
+    this.error.set('');
+    this.asking.set(null);
+    this.method.set(null);
+    this.operation.set('');
+    this.receiver.set('');
+    this.isOther.set(false);
+    this.paidExtra.set(false);
+    this.returning.set(this.key(c));
+    this.loadBoxes();
+  }
+  loadBoxes() {
+    this.cashId.set(null);
+    this.cashBoxes.set([]);
+    this.cashState.set('loading');
+    const branch = this.branchId();
+    this.api.get<{ data: CashBox[] }>(`/api/cash/sessions/open?branchId=${branch}`).subscribe({
+      next: (r) => {
+        if (this.branchId() !== branch) return;
+        this.cashBoxes.set(r.data);
+        this.cashState.set('ok');
+        if (r.data.length === 1) this.cashId.set(r.data[0].id);
+      },
+      error: () => { if (this.branchId() === branch) this.cashState.set('error'); },
+    });
+  }
+  saveReturn(c: ReconCase) {
+    if (this.busy() || !this.returnReady(c)) return;
+    const method = this.method()!;
+    const body: any = { branchId: this.branchId(), type: c.type, id: c.id, amount: c.amount, method };
+    if (method === 'CASH') body.cashSessionId = this.cashId();
+    else if (this.operation().trim()) body.operationId = this.operation().trim();
+    if (this.receiver().trim()) body.receivedBy = this.receiver().trim();
+    if (this.needsOther(c)) body.confirmRepeat = true;
+    if (c.covered) body.confirmCovered = true;
+    this.begin();
+    this.api.post<{ detail: string }>('/api/payments/reconciliation/return', body).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.returning.set(null);
+        this.message.set(`${c.label}: quedó anotada la devolución de ${this.money(c)}. ${r.detail} La encontrás en Resueltos.`);
+        this.changed.emit();
+      },
+      error: (e) => {
+        // Sin respuesta no se sabe si quedó: se relee la lista antes de insistir.
+        const unknown = !e?.status || e.status >= 500;
+        this.fail(unknown ? null : e, 'No sabemos si quedó anotada. No le des la plata otra vez al cliente. Mirá en Resueltos: si no está, volvé a anotarla.');
+        this.changed.emit();
+      },
+    });
+  }
   key(c: ReconCase) { return `${c.type}:${c.id}:${c.amount}`; }
-  group(c: ReconCase) { return GROUP[c.type]; }
-  groupLabel(c: ReconCase) { return GROUP_LABEL[GROUP[c.type]]; }
-  count(f: string) { return f === 'todos' ? this.data().cases.length : this.data().cases.filter((c) => GROUP[c.type] === f).length; }
+  /** Si la plata ya cubrió otros pedidos no se le debe a nadie: se verifica, no se devuelve. */
+  group(c: ReconCase) { return c.covered ? 'rev' : GROUP[c.type]; }
+  groupLabel(c: ReconCase) { return GROUP_LABEL[this.group(c)]; }
+  count(f: string) { return f === 'todos' ? this.data().cases.length : this.data().cases.filter((c) => this.group(c) === f).length; }
 
   lead(c: ReconCase) {
     if (c.type === 'EXCESS') return c.held ? 'entraron' : 'sobraron';
@@ -242,7 +403,7 @@ export class ReconciliationTasks {
     switch (c.type) {
       case 'EXCESS': return c.held ? 'Mercado Pago recibió un monto distinto del pedido y no se sumó a la cuenta.' : 'Pagaron dos veces, o el pago llegó cuando ya estaba saldado.';
       case 'OVERPAID': return c.reason ? 'Se canceló un pedido que ya estaba pago.' : 'Se sacó algo de la cuenta después de cobrarla.';
-      case 'CANCELLED': return c.partial ? 'Se canceló un pedido que ya estaba pago, y ya se devolvió una parte.' : 'Se canceló un pedido que ya estaba pago.';
+      case 'CANCELLED': return c.covered ? 'Se canceló un pedido que ya estaba pago, pero en la mesa no sobra plata.' : c.partial ? 'Se canceló un pedido que ya estaba pago, y ya se devolvió una parte.' : 'Se canceló un pedido que ya estaba pago.';
       case 'UNPAID_ORDER': return 'Se entregó un pedido de mostrador y nadie registró el cobro.';
       case 'FORCED': return 'La mesa se cerró por la fuerza con plata sin cobrar.';
       case 'STALE': return 'Se abrió un cobro y no sabemos si se terminó de pagar.';
@@ -250,11 +411,13 @@ export class ReconciliationTasks {
     }
   }
   todo(c: ReconCase) {
+    // Con un aviso de que ya se devolvió, nunca decir «devolvele».
+    if (c.mpReturned) return 'No le des esa plata de nuevo al cliente. Sólo falta anotarla acá.';
+    if (c.returned && !c.covered && GROUP[c.type] === 'dev') return 'Antes de dar plata, mirá el aviso de abajo.';
     switch (c.type) {
-      case 'EXCESS': return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago y cobrá de nuevo.'
-        : c.tableOpen ? 'Devolvele la diferencia al cliente. No la registres en los pagos de la mesa: quedaría debiendo de más.' : 'Devolvele la diferencia al cliente.';
-      case 'OVERPAID': return c.tableOpen ? 'Si piden algo más, se descuenta solo. Si no, devolvele la diferencia.' : 'Devolvele la diferencia al cliente o anotá qué arreglaste.';
-      case 'CANCELLED': return c.partial ? 'Mirá en Historial de pagos cuánto falta devolver.' : 'Devolvele la plata al cliente o anotá qué arreglaste.';
+      case 'EXCESS': return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago, anotalo acá y cobrá de nuevo.' : 'Devolvele esa plata al cliente y anotalo acá.';
+      case 'OVERPAID': return c.tableOpen ? 'Si piden algo más, se descuenta solo. Si no, devolvele la diferencia y anotalo acá.' : 'Devolvele la diferencia al cliente y anotalo acá, o anotá qué arreglaste.';
+      case 'CANCELLED': return c.covered ? 'Revisá antes de dar plata: si se usó para otros pedidos, no se devuelve. Si cada uno pagó lo suyo, puede que le debas a quien pagó éste.' : c.partial ? (c.canReturn ? 'Devolvele lo que falta y anotalo acá.' : 'Mirá en Historial de pagos cuánto falta devolver.') : 'Devolvele la plata al cliente y anotalo acá, o anotá qué arreglaste.';
       case 'UNPAID_ORDER': return 'Cobralo desde Mostrador (los muy viejos pueden no figurar ahí) o anotá que no se pudo.';
       case 'FORCED': return 'Anotá qué pasó para sacarla de la lista.';
       case 'STALE': return 'Verificalo antes de cobrar de nuevo.';
@@ -267,11 +430,13 @@ export class ReconciliationTasks {
     this.shown.set(PAGE);
     this.stopPicking();
     this.asking.set(null);
+    this.returning.set(null);
     this.message.set('');
     this.error.set('');
     if (f === 'res') this.loadResolved();
   }
   ask(c: ReconCase, resolution: Resolution) {
+    this.returning.set(null);
     this.message.set('');
     this.error.set('');
     this.asking.set({ key: this.key(c), resolution });
@@ -281,6 +446,7 @@ export class ReconciliationTasks {
     const on = !this.picking();
     this.stopPicking();
     this.asking.set(null);
+    this.returning.set(null);
     this.picking.set(on);
   }
   togglePick(c: ReconCase) {

@@ -223,6 +223,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - abrir un cobro de MP exige la empresa habilitada por el superadmin (`onlinePayments.js`, setting `payments.mp_platform_account`);
   - GET `/reconciliation` [payments:view]: conciliación (cada caso con mesa o pedido) y mesas colgadas;
   - GET `/reconciliation/cases` y `/reconciliation/resolved` [payments:view]; POST `/reconciliation/resolve` y `/reconciliation/resolved/:id/reopen` [+ tables:force_close]: Conciliación como lista de tareas (`reconciliation.service.js`; archiva, no mueve plata);
+  - POST `/reconciliation/return` [+ payments:refund]: anota una devolución ya hecha (efectivo de una caja, Mercado Pago o transferencia). Todo o nada, de a uno por empresa (`GET_LOCK`); no llama a MP;
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
   - POST `/sessions/:sid/split-equal`;

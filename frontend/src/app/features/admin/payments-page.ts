@@ -562,7 +562,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
     // plata se devuelve desde la cuenta de Mercado Pago y acá sólo se anota.
     if (manual && !confirm(
       'Primero devolvé la plata desde tu cuenta de Mercado Pago. Esto solo la anota acá.\n\n' +
-      'Si corresponde a un excedente que figura en Conciliación, esa línea va a seguir apareciendo: no la devuelvas dos veces.'
+      'Si es plata que sobró y figura en Conciliación, anotala allá con «Ya devolví la plata».'
     )) return;
     // Devolución parcial — pedido explícito de la aceptación (ej. un
     // pedido sin stock: se devuelve sólo la diferencia, no todo el pago).

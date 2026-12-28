@@ -44,12 +44,25 @@ const reconciliationQuery = z.object({
 });
 const resolveCases = z.object({
   branchId: z.coerce.number().int().positive(),
-  resolution: z.enum(['TEST', 'LOSS', 'NOT_CLAIMED', 'EXCHANGED']),
+  resolution: z.enum(['TEST', 'LOSS', 'NOT_CLAIMED', 'EXCHANGED', 'RETURNED_BEFORE']),
   cases: z.array(z.object({
     type: z.enum(['EXCESS', 'UNPAID_ORDER', 'FORCED', 'CANCELLED', 'OVERPAID']),
     id: z.coerce.number().int().positive(),
     amount: z.string().regex(/^\d{1,10}\.\d{2}$/),
   })).min(1).max(200),
 });
+// «Ya devolví la plata»: anota una devolución que ya se hizo.
+const returnCase = z.object({
+  branchId: z.coerce.number().int().positive(),
+  type: z.enum(['EXCESS', 'CANCELLED', 'OVERPAID']),
+  id: z.coerce.number().int().positive(),
+  amount: z.string().regex(/^\d{1,10}\.\d{2}$/),
+  method: z.enum(['CASH', 'MERCADOPAGO', 'TRANSFER']),
+  cashSessionId: z.coerce.number().int().positive().optional(),
+  operationId: z.string().trim().max(40).optional(),
+  receivedBy: z.string().trim().max(60).optional(),
+  confirmRepeat: z.literal(true).optional(),
+  confirmCovered: z.literal(true).optional(),
+}).refine((v) => v.method !== 'CASH' || v.cashSessionId, { message: 'Elegí de qué caja salió la plata.', path: ['cashSessionId'] });
 
-module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund, reconciliationQuery, resolveCases };
+module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund, reconciliationQuery, resolveCases, returnCase };

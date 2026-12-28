@@ -1,11 +1,11 @@
 # Conciliación como lista de tareas (diseño, 2026-12-28)
 
-**Estado: etapa 1 autorizada por el dueño (2026-12-28), programada y aprobada con condiciones por el auditor (corregidas). Etapas 2 a 4 sin autorizar.** Resuelve KNOWN_ISSUES 5.58 y lo que falta de 5.35 a, 5.53, 5.54 y 5.57. No pasó por el agente ux-ui.
+**Estado: etapa 1 autorizada por el dueño (2026-12-28), programada y aprobada con condiciones por el auditor (corregidas). Etapa 2 autorizada por el dueño (2026-12-28, «tiene que ser inequívoco») y programada en la rama, sin publicar. Etapas 3 y 4 sin autorizar.** Resuelve KNOWN_ISSUES 5.58 y lo que falta de 5.35 a, 5.53, 5.54 y 5.57. No pasó por el agente ux-ui.
 
 ## Hechos comprobados en el código
 - `getReconciliation` (payments.service.js) devuelve 7 listas de sólo lectura. No existe ninguna acción ni marca de «resuelto».
 - Seis de las listas salen de consultas propias; cinco tienen `LIMIT 100`: con más casos, la cantidad que muestra la pantalla queda corta sin avisar.
-- **Falla preexistente (ALTA, leída, sin prueba todavía):** el excedente nunca se sumó a `paid_amount` (`applyApprovedAmount`), pero `refundPayment` lo resta igual si la mesa está abierta. Registrar la devolución de un excedente hace que la mesa deba de más, y la fila `PENDING` no se cierra porque se crea otra.
+- **Falla preexistente (ALTA, reproducida y corregida en la etapa 2):** el excedente nunca se sumó a `paid_amount` (`applyApprovedAmount`), pero `refundPayment` lo resta igual si la mesa está abierta. Registrar la devolución de un excedente hace que la mesa deba de más, y la fila `PENDING` no se cierra porque se crea otra.
 - `refunds` no tiene quién ni cuándo se resolvió. `writeAudit` no hace fallar la operación si no puede escribir: sirve como historial, no como estado.
 - Un pedido cancelado ya pago puede aparecer dos veces: en «cancelados ya cobrados» y en «mesas cobradas de más». Es la misma plata.
 - Una mesa abierta cobrada de más ya usa sola la diferencia con lo próximo que piden (`total - paid`). El que no se puede usar es el excedente guardado en `refunds`.

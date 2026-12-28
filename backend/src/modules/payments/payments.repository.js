@@ -233,6 +233,42 @@ async function sumRefunded(tenantId, paymentId, conn = pool) {
   return Number(s);
 }
 
+// Plata que entró por un pago y sigue contando en la cuenta: lo capturado
+// (puede haber dos cobros en el mismo link) menos lo ya devuelto y menos lo que
+// sobró y espera devolución, que nunca se sumó a la cuenta.
+async function creditOf(tenantId, paymentId, conn = pool) {
+  const [[r]] = await conn.query(
+    `SELECT GREATEST(p.amount, COALESCE((SELECT SUM(tx.amount) FROM payment_transactions tx WHERE tx.payment_id = p.id AND tx.type = 'CAPTURE'), 0)) AS captured,
+            COALESCE((SELECT SUM(x.amount) FROM refunds x WHERE x.payment_id = p.id AND x.status = 'APPROVED'), 0) AS refunded,
+            COALESCE((SELECT SUM(x.amount) FROM refunds x WHERE x.payment_id = p.id AND x.status = 'PENDING'), 0) AS pending
+       FROM payments p WHERE p.tenant_id = :tenantId AND p.id = :paymentId`,
+    { tenantId, paymentId }
+  );
+  return r;
+}
+// Mercado Pago avisó que devolvió una operación que ya había entrado: queda el
+// dato (una vez por operación) para avisar en Conciliación. No cambia montos.
+async function noteMpMoneyBack(tenantId, paymentId, providerTxnId, conn) {
+  await conn.query(
+    `INSERT INTO payment_transactions (tenant_id, payment_id, type, provider_txn_id, amount, status)
+     SELECT t.tenant_id, t.payment_id, 'REFUND', t.provider_txn_id, -t.amount, 'mp_money_back'
+       FROM payment_transactions t
+      WHERE t.tenant_id = :tenantId AND t.payment_id = :paymentId AND t.provider_txn_id = :providerTxnId AND t.type = 'CAPTURE'
+        AND NOT EXISTS (SELECT 1 FROM payment_transactions x WHERE x.payment_id = t.payment_id
+              AND x.provider_txn_id = t.provider_txn_id AND x.status = 'mp_money_back')
+      ORDER BY t.id LIMIT 1`,
+    { tenantId, paymentId, providerTxnId: String(providerTxnId) }
+  );
+}
+// Un pago retenido por otro monto: ¿ya se anotó su devolución en Conciliación?
+async function heldRefundSettled(tenantId, paymentId, conn = pool) {
+  const [[r]] = await conn.query(
+    `SELECT SUM(status = 'APPROVED') AS done, SUM(status = 'PENDING') AS pending FROM refunds WHERE tenant_id = :tenantId AND payment_id = :paymentId`,
+    { tenantId, paymentId }
+  );
+  return Number(r.done) > 0 && Number(r.pending) === 0;
+}
+
 // Lo que dice el aviso «💳 Mesa 5: pagaron $ X» del personal (5.39). Sólo lectura.
 async function approvedNotice(tenantId, paymentId, conn = pool) {
   const [[row]] = await conn.query(
@@ -253,6 +289,7 @@ async function approvedNotice(tenantId, paymentId, conn = pool) {
 }
 
 module.exports = {
+  creditOf, noteMpMoneyBack, heldRefundSettled,
   listStaleMpPayments, listSessionMpLinks, listOrderMpLinks, listRecentMpLinks, hasProviderTxn,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,

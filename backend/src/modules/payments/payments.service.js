@@ -36,7 +36,9 @@ async function syncSessionStatus(tenantId, sessionId, conn) {
   let cur = session.status;
   const paid = toCents(session.paid_amount);
   const total = toCents(session.total_amount);
-  const target = total > 0 && paid >= total ? 'PAID' : paid > 0 ? 'PARTIALLY_PAID' : null;
+  // Devolvieron todo y sigue debiendo: que no quede como «pagada».
+  const owesAgain = cur === 'PAID' && paid < total;
+  const target = total > 0 && paid >= total ? 'PAID' : paid > 0 || owesAgain ? 'PARTIALLY_PAID' : null;
   // BILL_REQUESTED es sólo el paso de la máquina de estados para llegar a
   // un estado de pago. Antes se marcaba siempre, también al cambiar o
   // cancelar un pedido sin ningún pago, y el Salón mostraba "Pide la
@@ -250,6 +252,7 @@ const MP_MONEY_BACK = new Set(['refunded', 'cancelled', 'charged_back']);
 // Por el número de la operación retenida: la búsqueda del link puede mostrar
 // otro intento. Ante la duda, sigue para revisar.
 async function heldMoneyIsBack(p) {
+  if (await repo.heldRefundSettled(p.tenant_id, p.id)) return true; // se anotó en Conciliación
   const op = /operación (.+): revisar$/.exec(p.status_detail)?.[1];
   try {
     return MP_MONEY_BACK.has((await mpProvider.fetchPaymentStatus(op)).status);
@@ -351,7 +354,11 @@ async function settleMpLinks(tenantId, clash, actor, cleared, sameAs) {
       const { mapped, held } = await applyFoundMpPayment(tenantId, p.id, real, actor);
       // Ya entró plata por esto, con otro monto: que lo vea una persona antes
       // de cobrar de nuevo online. En efectivo se puede cobrar igual.
-      if (held) throw new ConflictError(PAY_REVIEW_MSG, { code: 'PAYMENT_REVIEW' });
+      // Salvo que sea lo mismo de antes y ya se haya anotado que se devolvió por
+      // otro medio: para MP sigue aprobado, pero ya no traba.
+      const settled = held === 'known' && cleared.has(p.id) && await repo.heldRefundSettled(tenantId, p.id);
+      if (held && !settled) throw new ConflictError(PAY_REVIEW_MSG, { code: 'PAYMENT_REVIEW' });
+      if (settled) continue;
       if (mapped === 'APPROVED') continue; // acreditado: el saldo se recalcula al cobrar
       if (mapped) { toClose.push(p); continue; }
     }
@@ -681,6 +688,7 @@ async function holdMismatchedMpPayment(tenantId, payment, real, conn) {
 async function applyMpPaymentUpdate(tenantId, payment, real, conn) {
   const mapped = mapMpStatus(real.status);
   let sessionStatus = null;
+  if (real.id && MP_MONEY_BACK.has(real.status)) await repo.noteMpMoneyBack(tenantId, payment.id, real.id, conn);
   // Aviso de OTRO pago del mismo link cuando éste ya está cobrado: nunca le
   // cambia el estado (devolver el repetido no es devolver el bueno).
   if (MP_ALREADY_PAID.has(payment.status) && payment.provider_ref && real.id && String(real.id) !== String(payment.provider_ref)) {
@@ -989,6 +997,24 @@ async function mpRefundsEnabled(tenantId, branchId) {
   return all[MP_REFUNDS_KEY] === true;
 }
 
+// Al devolver lo que una mesa tenía de más, los pedidos cancelados que ya
+// estaban pagos quedan devueltos: si no, volverían a figurar para devolver.
+// `settled`: ya no sobra nada en la mesa, así que no se debe ninguno.
+async function markCancelledOrdersRefunded(tenantId, sessionId, cents, settled, conn) {
+  const [orders] = await conn.query(
+    `SELECT id, total FROM orders WHERE tenant_id = :tenantId AND session_id = :sessionId
+        AND status = 'CANCELLED' AND payment_status IN ('PAID','PARTIALLY_PAID') ORDER BY id FOR UPDATE`,
+    { tenantId, sessionId }
+  );
+  let left = cents;
+  for (const o of orders) {
+    const total = toCents(o.total);
+    if (!settled && total > left) break;
+    await ordersRepo.setOrderPaymentStatus(tenantId, o.id, 'REFUNDED', conn);
+    left -= total;
+  }
+}
+
 async function refundPayment(tenantId, paymentId, input, actor) {
   const manual = input.manual === true;
   const peek = await repo.findPayment(tenantId, paymentId);
@@ -1011,8 +1037,19 @@ async function refundPayment(tenantId, paymentId, input, actor) {
     const alreadyRefundedByMp = manualMp && payment.status === 'REFUNDED';
     if (!SETTLED_LIKE.has(payment.status) && !alreadyRefundedByMp) throw new ConflictError('Ese pago no se puede devolver en su estado actual.');
 
-    const alreadyRefunded = await repo.sumRefunded(tenantId, paymentId, conn);
-    const refundableCents = toCents(payment.amount) - toCents(alreadyRefunded);
+    // Lo que sobró (devolución pendiente) nunca se sumó a la cuenta: acá sólo se
+    // devuelve lo que sí cuenta. Mezclarlos dejaba la mesa debiendo de más.
+    const credit = await repo.creditOf(tenantId, paymentId, conn);
+    const alreadyRefunded = credit.refunded;
+    const pendingCents = toCents(credit.pending);
+    const refundableCents = toCents(credit.captured) - toCents(alreadyRefunded) - pendingCents;
+    if (pendingCents > 0 && (input.amount == null || toCents(input.amount) > refundableCents)) {
+      throw new ConflictError(
+        `De este pago sobraron $ ${fromCents(pendingCents)}: esa devolución se anota en Caja → Conciliación, con «Ya devolví la plata». Si no está en la lista, buscala en Resueltos y pedile al encargado que la vuelva a la lista.`
+        + (refundableCents > 0 ? ` Desde acá se pueden devolver hasta $ ${fromCents(refundableCents)}: escribí ese monto o uno menor.` : ''),
+        { code: 'EXCESS_PENDING' }
+      );
+    }
     const amountCents = input.amount != null ? toCents(input.amount) : refundableCents;
     if (amountCents <= 0 || amountCents > refundableCents) throw new ValidationError('El monto de la devolución no es válido.');
 
@@ -1035,7 +1072,7 @@ async function refundPayment(tenantId, paymentId, input, actor) {
     }, conn);
     await repo.addTransaction(tenantId, paymentId, { type: 'REFUND', amount: fromCents(-amountCents), status: manualMp ? 'refunded_manual' : 'refunded' }, conn);
 
-    const fullyRefunded = toCents(alreadyRefunded) + amountCents >= toCents(payment.amount);
+    const fullyRefunded = toCents(alreadyRefunded) + amountCents >= toCents(credit.captured);
     if (!alreadyRefundedByMp) { // ya está REFUNDED: el estado no cambia
       const newStatus = fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
       assertPaymentTransition(payment.status, newStatus);
@@ -1043,16 +1080,21 @@ async function refundPayment(tenantId, paymentId, input, actor) {
     }
 
     if (payment.session_id) {
-      const session = await tablesRepo.findSessionById(tenantId, payment.session_id, conn);
-      if (!['CLOSED', 'FORCE_CLOSED', 'ABANDONED'].includes(session.status)) {
-        await tablesRepo.lockSession(tenantId, payment.session_id, conn);
-        const fresh = await tablesRepo.findSessionById(tenantId, payment.session_id, conn);
-        const newPaid = Math.max(0, toCents(fresh.paid_amount) - amountCents);
-        await tablesRepo.setSessionAmounts(tenantId, payment.session_id, fromCents(newPaid), conn);
-        await syncSessionStatus(tenantId, payment.session_id, conn);
+      const fresh = await tablesRepo.lockSession(tenantId, payment.session_id, conn);
+      const paid = toCents(fresh.paid_amount);
+      const surplus = Math.max(0, paid - toCents(fresh.total_amount));
+      const closed = ['CLOSED', 'FORCE_CLOSED', 'ABANDONED'].includes(fresh.status);
+      // Mesa cerrada: sólo se descuenta lo que tenía de más (así deja de figurar
+      // para devolver); nunca queda debiendo después de cerrada.
+      const lower = closed ? Math.min(surplus, amountCents) : amountCents;
+      if (lower > 0) {
+        await tablesRepo.setSessionAmounts(tenantId, payment.session_id, fromCents(Math.max(0, paid - lower)), conn);
+        if (!closed) await syncSessionStatus(tenantId, payment.session_id, conn);
       }
+      if (surplus > 0) await markCancelledOrdersRefunded(tenantId, payment.session_id, Math.min(surplus, amountCents), amountCents >= surplus, conn);
     } else if (payment.order_id) {
-      await ordersRepo.setOrderPaymentStatus(tenantId, payment.order_id, fullyRefunded ? 'REFUNDED' : 'PARTIALLY_PAID', conn);
+      // Lo que sobró no era del pedido: alcanza con devolver todo lo que contaba.
+      await ordersRepo.setOrderPaymentStatus(tenantId, payment.order_id, amountCents === refundableCents ? 'REFUNDED' : 'PARTIALLY_PAID', conn);
     }
     return { branchId: payment.branch_id, sessionId: payment.session_id };
   });
@@ -1147,7 +1189,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
 }
 
 module.exports = {
-  mpRefundsEnabled,
+  mpRefundsEnabled, markCancelledOrdersRefunded, notifySession,
   getSessionBalance, chargeSession, splitEqual, chargeOrder,
   processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments, checkRecentMpPayments,
   getPayment, listPayments, getReconciliation,

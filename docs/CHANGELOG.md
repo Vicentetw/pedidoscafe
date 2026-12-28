@@ -2,6 +2,21 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Conciliación, etapa 2: «Ya devolví la plata» (en la rama, SIN publicar; usa la 0022)
+- **Falla corregida (dinero):** devolver desde el pago la plata que había **sobrado** bajaba lo pagado de la mesa, que quedaba debiendo de más, y el caso seguía en la lista. Ahora desde el pago sólo se devuelve lo que cuenta en la cuenta; lo que sobró se anota en Conciliación (`EXCESS_PENDING`).
+- **«Ya devolví la plata»** (`POST /api/payments/reconciliation/return`, permiso `payments:refund`): anota una devolución ya hecha, por el monto exacto, en efectivo (descuenta de la caja abierta que se elija), por Mercado Pago o por transferencia. Nunca llama a Mercado Pago. Muestra un resumen antes de guardar, no se puede deshacer y queda en Resueltos con cómo, a quién y quién lo anotó.
+- Una sola vez aunque toquen varios a la vez; archivar y devolver el mismo caso se excluyen. Si ya había una devolución anotada por el camino viejo, avisa y pide confirmar que es otra (o archivar como «Ya estaba devuelto»).
+- Devolver desde el pago en una mesa cobrada de más también saca el caso de la lista. En una mesa cerrada sólo se descuenta lo que tenía de más.
+- Un pago retenido por otro monto deja de trabar el cobro online cuando se anota su devolución (5.53).
+- Prueba nueva: `devolver-lo-que-sobro.test.js` (21).
+- **Correcciones de la auditoría** (cada una reproducida antes con una prueba):
+  - Un cancelado cuya plata ya cubrió otros pedidos de la mesa pasa a «Para verificar», pide revisar si le corresponde al cliente y exige confirmar (`confirmCovered`, 409 `RETURN_COVERED`).
+  - Si Mercado Pago avisa que devolvió una operación, queda anotado (`payment_transactions.status = 'mp_money_back'`, sin cambiar montos) y Conciliación avisa que no se dé de nuevo.
+  - Un pago retenido devuelto en efectivo o por transferencia deja de trabar el cobro online; un pago nuevo en ese link vuelve a frenar.
+  - Ya no quedan casos fantasma al devolver lo que sobraba, ni pedidos de mostrador «pagados en parte» cuando se devolvió todo lo suyo.
+  - Una mesa a la que se le devolvió todo y sigue debiendo deja de figurar «pagada».
+  - Textos: cajas que no cargan, error del servidor («no sabemos si quedó anotada») y excedente ya archivado.
+
 ## 2026-12-28 — Conciliación como lista de tareas, etapa 1 (migración 0022)
 - Caja → **Conciliación (N)**: botón propio con la cantidad de casos. Cada caso dice qué pasó y qué conviene hacer; filtros, buscador, agrupado por día y «Elegir varios».
 - Archivar con motivo (no se pudo cobrar, no lo reclamó, se lo cambiamos, era una prueba): pasa a **Resueltos** con quién y cuándo, y se puede volver a la lista. **No mueve plata ni cambia ventas.** Pide `tables:force_close`; el cajero ve la lista pero no archiva.
