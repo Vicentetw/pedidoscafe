@@ -582,6 +582,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 | releaseExpiredReservations | 60 s | Libera reservas de stock vencidas |
 | purgeDomainEvents | 60 s después de arrancar, luego cada 6 h | Borra eventos despachados de más de 7 días, por lotes |
 | tableHousekeeping | 5 min | Cierre automático y mesas colgadas (§7.5) |
+| checkMpPayments | 10 s | Cobros de MP sin pagar (seguido al principio, cada vez menos hasta el día): consulta a MP y acredita los aprobados (desde 2026-12-28) |
 | expireMpPayments | 5 min | Pagos de MP a medias: consulta a MP y vence los que no existen (desde 2026-12-09) |
 
 **Auditoría:** `audit_log` registra quién, qué entidad, la acción y el antes y después. Las acciones del sistema llevan `req: null`.

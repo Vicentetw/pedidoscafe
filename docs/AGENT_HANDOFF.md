@@ -1,6 +1,6 @@
 # Traspaso para el próximo agente
 
-**Última actualización: 2026-12-28** (pasos 1 a 3 del plan con commit en la rama; paso 4 programado). Base verificada contra el código el 2026-12-22 (rama `feat/ola1-ux`, código en `f37858c`). Suite 646/646, compilación del frontend sin errores, producción respondiendo.
+**Última actualización: 2026-12-28** (pasos 1 a 4 del plan y verificación automática de pagos de MP, publicados; suite 757/757). Base verificada contra el código el 2026-12-22 (rama `feat/ola1-ux`, código en `f37858c`). Suite 646/646, compilación del frontend sin errores, producción respondiendo.
 
 > Antes de proponer o programar algo, buscalo acá (§3 y §4) **y en el código**. El dueño lo pidió expresamente: no rehacer lo que ya está hecho. Si un documento viejo contradice a este, vale este; si este contradice al código, vale el código.
 
@@ -8,10 +8,12 @@
 
 | | Estado |
 |---|---|
-| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-23** para que el dueño pruebe (antes: `b651b83`) |
+| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28** para que el dueño pruebe (antes: `6ef4d07`) |
 | Migraciones en Clever | 0001 a 0021, todas corridas. No hay ninguna pendiente |
-| En la rama, sin publicar | «Imprimir QR» seguro bloqueo de Mercado Pago por empresa, topes del comensal (2026-12-26) y control de montos y esperas de MP (paso 4, 2026-12-28). Pedidos nuevos del dueño: KNOWN_ISSUES 5.50 y 5.51 |
+| En la rama, sin publicar | Nada. Pedidos nuevos del dueño sin empezar: KNOWN_ISSUES 5.50 y 5.53 a 5.58 |
 | Uso real | Todavía sin clientes reales |
+
+**Publicado el 2026-12-28 (sin migraciones):** «Imprimir QR» seguro, bloqueo de MP por empresa (**el superadmin tiene que tocar Empresas → Cobro online → Habilitar**), topes y límite por persona, control de montos y esperas de MP, verificación de MP antes del efectivo en mesas y verificación automática de pagos. Por comprobar con el dueño: pago de prueba que se acredite solo. Lo próximo: resolver casos en Conciliación (5.54 + 5.58), quién pagó (5.57), y después Mesas y Cocina.
 
 **Publicado el 2026-12-23 (sin migraciones):** «Pagar» en un solo lugar, devoluciones por MP apagadas, fallas de cobro (5.36 a 5.38, 5.42), traba del servidor (5.41), envíos simultáneos (5.44), avisos de pago (5.39 b) y detalle de Conciliación (5.47).
 
@@ -20,7 +22,7 @@
 - si `PUBLIC_BACKEND_URL` y `MP_WEBHOOK_SECRET` tienen valor en Render: sin eso los pagos se registran tarde (5.37);
 - nada de esto se vio en un celular real; el detalle de Conciliación no pasó por el auditor.
 
-**Volver atrás:** `git revert` de los commits posteriores a `b651b83` en `main` y publicar el frontend de esa versión. No hay cambios de base que deshacer. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
+**Volver atrás:** `git revert` de los commits posteriores a `6ef4d07` (lo del 2026-12-28) o a `b651b83` (también lo del 23) en `main` y publicar el frontend de esa versión. No hay cambios de base que deshacer. El PDF del manual quedó viejo: con el PDF cerrado, `node docs/manual/generar-manual.mjs`.
 
 ## 2. Próximo paso (orden recomendado; cada punto espera autorización)
 **Plan aprobado por el dueño el 2026-12-26** (auditoría sobre `6ef4d07`; un paso por vez, cada uno espera su «sí» para guardar y publicar):

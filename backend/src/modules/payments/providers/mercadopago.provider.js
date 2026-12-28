@@ -111,7 +111,7 @@ async function findPaymentByExternalReference(externalReference, { fetchImpl = f
   });
   const json = await res.json();
   if (!res.ok) {
-    throw new DomainError('No se pudo consultar el pago con MercadoPago.', { status: 502, code: 'MP_FETCH_FAILED' });
+    throw new DomainError('No se pudo consultar el pago con MercadoPago.', { status: 502, code: 'MP_FETCH_FAILED', details: { httpStatus: res.status } });
   }
   // Un mismo link puede tener varios intentos. Antes se miraba sólo el más
   // nuevo y un rechazo tapaba un aprobado (5.36): manda el aprobado, después

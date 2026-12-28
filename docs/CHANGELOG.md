@@ -2,7 +2,13 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
-## 2026-12-28 — Mercado Pago: se comparan los montos y ninguna consulta espera para siempre (rama, sin publicar, sin migración)
+## 2026-12-28 — Los pagos de Mercado Pago se verifican solos (publicado el 2026-12-28, sin migración)
+- Tarea nueva `checkMpPayments` (cada 10 s): pregunta a MP por los cobros que no figuran pagados. Cada cobro: cada 10 s los primeros 5 minutos, cada 30 s hasta los 15, cada minuto hasta la hora y cada 5 minutos hasta el día. También los rechazados, vencidos o cancelados hace menos de una hora. Si ya se pagó, se acredita y suena el aviso de siempre; si no, no toca nada (el vencimiento sigue igual).
+- Hasta 20 cobros por vuelta, de a cinco, por turnos entre empresas. Si MP no contesta o pide bajar el ritmo, espera un minuto.
+- El aviso de MP sigue funcionando; si llegan los dos, se acredita una sola vez.
+- Prueba nueva: `mp-verificacion-automatica.test.js` (12).
+
+## 2026-12-28 — Mercado Pago: se comparan los montos y ninguna consulta espera para siempre (publicado el 2026-12-28, sin migración)
 - Un pago aprobado por **otro monto o en otra moneda** ya no se acredita: el pago queda `CANCELLED`, la plata que entró queda en Conciliación (devolución pendiente con el motivo) y sale el aviso **«pago para revisar»** (evento `payment_review`). Vale para el aviso de MP, «Verificar pago» y el control automático.
 - Con un pago para revisar no se abre otro cobro online por lo mismo (`PAYMENT_REVIEW`), aunque la búsqueda de MP venga vacía; se destraba cuando MP lo informa devuelto. En efectivo sí se puede cobrar.
 - **Mostrador:** antes de abrir otro cobro online del mismo pedido se verifica el anterior con MP (antes no se miraba). Si nadie pagó, se vuelve a usar el mismo link.
@@ -12,7 +18,7 @@ Historial anterior: `git log` y `FASE*.md`.
 - **Efectivo y Mercado Pago cruzados** (caso del dueño, 5.54): antes de recibir efectivo se le pregunta a MP por los cobros en curso de esa cuenta. Si ya estaba pago, se acredita y el efectivo se frena (`PAID_ONLINE`, 409) mostrando lo que falta. Si MP no contesta o nadie pagó, el efectivo sigue igual. Vale para mesa, por persona y partes iguales. **Mostrador en efectivo queda como estaba** (KNOWN_ISSUES 5.56).
 - Pruebas nuevas: `mp-monto-y-esperas.test.js` (18) y `efectivo-y-mp-cruzados.test.js` (10).
 
-## 2026-12-26 — Topes para que nadie llene la base (rama, sin publicar, sin migración)
+## 2026-12-26 — Topes para que nadie llene la base (publicado el 2026-12-28, sin migración)
 - Cada comensal: hasta **30 productos sin mandar** (`TOO_MANY_ITEMS`) y 30 pedidos que nunca se mandaron, contando los cancelados (`TOO_MANY_ORDERS`). Con la mesa bloqueada, así que no se pasan tocando muchas veces a la vez. Al personal no se le aplica. Son fijos: protegen la base que comparten todas las empresas.
 - **Límite por minuto por persona** (300), no por el Wi-Fi del local: el comensal se identifica con su pase firmado y el personal con su cuenta. Sin identificar o con token inventado, 300 por conexión. Techo de 1500 por conexión.
 - CORS va antes del límite: los OPTIONS no gastan cupo y la pantalla puede leer el 429. `/health/db`: 30 por minuto.
@@ -21,7 +27,7 @@ Historial anterior: `git log` y `FASE*.md`.
 - **La conexión se cuenta por la IP real del cliente** (`clientIp` en `http/security.js`). En Render `req.ip` era un servidor de Cloudflare compartido por clientes de cualquier local (comprobado contra producción). IPv6 se agrupa por /64.
 - Prueba nueva: `topes-comensal.test.js` (18).
 
-## 2026-12-26 — Sólo cobra online la empresa habilitada (rama, sin publicar, sin migración)
+## 2026-12-26 — Sólo cobra online la empresa habilitada (publicado el 2026-12-28, sin migración)
 - Hay una sola cuenta de Mercado Pago para todo el sistema: una empresa nueva ya no puede cobrar en ella. De fábrica, **ninguna** cobra online; el superadmin la habilita en **Empresas** (`PUT /api/platform/tenants/:id/online-payments`, auditado). Error nuevo: `ONLINE_PAYMENT_DISABLED` (409).
 - Se guarda en `settings` (`payments.mp_platform_account`, por empresa). No está en las claves de `settings.routes.js` a propósito: el dueño no puede prenderla solo.
 - Los pagos ya empezados se acreditan igual (webhook, «Verificar pago» y vencimiento no cambian). El efectivo no cambia.
@@ -30,7 +36,7 @@ Historial anterior: `git log` y `FASE*.md`.
 - Auditoría independiente: APROBADO CON CONDICIONES; corregidas (tutoriales, DEPLOY.md, textos), sin una segunda auditoría. Con la empresa apagada, tocar «Pagar» ya no recupera un pago anterior: queda para el webhook, «Verificar pago» y el vencimiento.
 - Prueba nueva: `mp-solo-habilitadas.test.js` (6). Tres archivos de prueba que cobran con MP habilitan su empresa en la preparación; no cambió lo que verifican. Suite: 699 de 699.
 
-## 2026-12-26 — «Imprimir QR» seguro (rama, sin publicar, sin migración)
+## 2026-12-26 — «Imprimir QR» seguro (publicado el 2026-12-28, sin migración)
 - El nombre de la mesa se escribe como texto y ya no puede ejecutar código (KNOWN_ISSUES 5.31 #2). La hoja se ve igual; se imprime cuando el QR terminó de dibujarse. Archivos: `admin/qr-print.ts` (nuevo), `admin/tables-page.ts`.
 
 ## 2026-12-23 — Detalle en Conciliación y publicación

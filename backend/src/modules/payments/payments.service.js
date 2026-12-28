@@ -217,6 +217,7 @@ async function getSessionBalance(tenantId, sessionId) {
 // personas pagando cada una lo suyo no se molestan. SPLIT queda como estaba.
 const MP_OPENING_SECONDS = 120; // CREATED más nuevo que esto: se está armando el link
 const MP_REPLACED = 'Reemplazado por otro cobro';
+const mpReusedAt = new Map(); // pago → cuándo se volvió a abrir su link (lo usa la verificación automática)
 const MP_FINISHED = new Set(['approved', 'rejected', 'cancelled', 'refunded', 'charged_back']);
 const PAY_REVIEW_MSG = 'Entró un pago de Mercado Pago con otro monto y hay que revisarlo en Caja → Conciliación. No hay que pagar de nuevo: si sos cliente, avisale al mozo.';
 const PAY_WAIT_MSG = 'Hay un pago de Mercado Pago en curso. Esperá un momento y volvé a mirar.';
@@ -365,6 +366,7 @@ async function settleMpLinks(tenantId, clash, actor, cleared, sameAs) {
   if (same) {
     try {
       const { initPoint } = await mpProvider.getCheckout(same.provider_ref);
+      mpReusedAt.set(same.id, Date.now());
       return { ...(await getPayment(tenantId, same.id)), checkoutUrl: initPoint };
     } catch { /* no se pudo recuperar: se vence y se abre otro */ }
   }
@@ -837,6 +839,73 @@ async function applyFoundMpPayment(tenantId, paymentId, real, actor) {
   return outcome;
 }
 
+// ============================================================ verificación automática (5.51)
+// El aviso de MP puede no llegar: el servidor pregunta solo por los cobros sin
+// pagar. Al principio seguido (el cliente está pagando) y después cada vez
+// menos. Sólo actúa si ya se pagó; lo demás sigue con el vencimiento.
+const MP_CHECK_BATCH = 20; // por vuelta
+const MP_CHECK_PARALLEL = 5;
+const MP_CHECK_TIMEOUT_MS = 5000;
+const mpCheckedAt = new Map(); // pago → última vez que se preguntó
+function mpCheckEveryMs(r, now) {
+  if (r.status_detail === MP_REPLACED) return 5 * 60 * 1000; // su link ya se venció en MP
+  const reused = mpReusedAt.get(r.id); // volvió a abrir el mismo link: cuenta desde ahí
+  const age = reused == null ? Number(r.age_seconds) : Math.min(Number(r.age_seconds), (now - reused) / 1000);
+  return (age < 5 * 60 ? 10 : age < 15 * 60 ? 30 : age < 60 * 60 ? 60 : 300) * 1000;
+}
+// Una por empresa y vuelta a empezar, hasta llenar la tanda.
+function takeByTurns(rows, max) {
+  const byTenant = new Map();
+  for (const r of rows) byTenant.set(r.tenant_id, [...(byTenant.get(r.tenant_id) ?? []), r]);
+  const queues = [...byTenant.values()];
+  const out = [];
+  for (let i = 0; out.length < Math.min(max, rows.length); i++) {
+    for (const q of queues) if (q[i] && out.length < max) out.push(q[i]);
+  }
+  return out;
+}
+async function checkRecentMpPayments(now = Date.now()) {
+  const { logger } = require('../../logger');
+  const out = { checked: 0, approved: 0, review: 0, unreachable: false };
+  const rows = await repo.listRecentMpLinks(MP_HELD_MARK);
+  const alive = new Set(rows.map((r) => r.id));
+  for (const m of [mpCheckedAt, mpReusedAt]) for (const id of m.keys()) if (!alive.has(id)) m.delete(id);
+  // Medio segundo de margen: el reloj de la tarea no es exacto.
+  const last = (r) => mpCheckedAt.get(r.id) ?? 0;
+  const due = takeByTurns(
+    rows.filter((r) => now - last(r) >= mpCheckEveryMs(r, now) - 500)
+      .sort((a, b) => last(a) - last(b) || b.id - a.id), // el que más espera y, si no, el más nuevo
+    MP_CHECK_BATCH
+  );
+  let answered = 0;
+  for (let i = 0; i < due.length; i += MP_CHECK_PARALLEL) {
+    const group = due.slice(i, i + MP_CHECK_PARALLEL);
+    const answers = await Promise.allSettled(group.map((r) => {
+      mpCheckedAt.set(r.id, now);
+      return mpProvider.findPaymentByExternalReference(r.external_reference, { timeoutMs: MP_CHECK_TIMEOUT_MS });
+    }));
+    out.checked += group.length;
+    answered += answers.filter((a) => a.status === 'fulfilled').length;
+    // Nadie contestó, o MP pide bajar el ritmo (429): se corta y se espera.
+    const slowDown = answers.some((a) => a.reason?.details?.httpStatus === 429);
+    if (slowDown || answered === 0) out.unreachable = true;
+    // De a uno: la base tiene pocas conexiones.
+    for (const [j, a] of answers.entries()) {
+      if (a.status !== 'fulfilled' || a.value?.status !== 'approved') continue;
+      const r = group[j];
+      try {
+        const { mapped, held } = await applyFoundMpPayment(r.tenant_id, r.id, a.value, { actorId: null, req: null });
+        if (mapped === 'APPROVED') out.approved += 1;
+        else if (held === 'new') out.review += 1;
+      } catch (err) {
+        logger.error('mp_check_failed', { paymentId: r.id, message: err.message });
+      }
+    }
+    if (out.unreachable) return out;
+  }
+  return out;
+}
+
 // ============================================================ vencimiento de pagos MP (R3 / T2, 2026-12-09)
 // Un pago de MercadoPago que quedó a medias (el cliente abrió el link y no
 // pagó) nunca vencía, y su mesa no se cerraba sola nunca (payments_in_flight).
@@ -1080,7 +1149,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
 module.exports = {
   mpRefundsEnabled,
   getSessionBalance, chargeSession, splitEqual, chargeOrder,
-  processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments,
+  processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments, checkRecentMpPayments,
   getPayment, listPayments, getReconciliation,
   // Re-sincroniza el status de la mesa contra su saldo real — lo usa
   // orders.service.js (require diferido, evita el ciclo con

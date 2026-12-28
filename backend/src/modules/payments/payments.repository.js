@@ -107,6 +107,25 @@ async function countPayments(tenantId, filters = {}, conn = pool) {
   const [[row]] = await conn.query(`SELECT COUNT(*) AS n FROM payments WHERE ${where.join(' AND ')}`, p);
   return row.n;
 }
+// Links de MP que no figuran pagados, de todas las empresas (los mira el
+// servidor solo): los pendientes del último día y los rechazados, vencidos o
+// cancelados hace menos de una hora, porque el link pudo seguir vivo. Tope por
+// empresa: una con mucho movimiento no tapa a las demás.
+async function listRecentMpLinks(heldPrefix, conn = pool) {
+  const [rows] = await conn.query(
+    `SELECT id, tenant_id, status_detail, external_reference, age_seconds FROM (
+       SELECT id, tenant_id, status_detail, external_reference, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds,
+              ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY id DESC) AS n
+         FROM payments
+        WHERE provider = 'MERCADOPAGO' AND provider_ref IS NOT NULL
+          AND created_at > NOW() - INTERVAL 1 DAY
+          AND (status = 'PENDING' OR (status IN ('REJECTED','EXPIRED','CANCELLED') AND updated_at > NOW() - INTERVAL 1 HOUR
+               AND COALESCE(status_detail, '') NOT LIKE CONCAT(:heldPrefix, '%')))
+     ) x WHERE n <= 200`,
+    { heldPrefix }
+  );
+  return rows;
+}
 // Los links de MP de un pedido de mostrador (como listSessionMpLinks, por pedido).
 async function listOrderMpLinks(tenantId, orderId, conn = pool) {
   const [rows] = await conn.query(
@@ -234,7 +253,7 @@ async function approvedNotice(tenantId, paymentId, conn = pool) {
 }
 
 module.exports = {
-  listStaleMpPayments, listSessionMpLinks, listOrderMpLinks, hasProviderTxn,
+  listStaleMpPayments, listSessionMpLinks, listOrderMpLinks, listRecentMpLinks, hasProviderTxn,
   createPayment, findPayment, findPaymentByExternalRef, findPaymentByProviderRef, lockPayment, listPayments, countPayments, setPaymentStatus,
   addAllocation, listAllocations, paidByParticipant,
   addTransaction, listTransactions,
