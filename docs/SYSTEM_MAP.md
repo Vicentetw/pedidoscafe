@@ -261,6 +261,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - venta = pagado y no cancelado;
   - días cortados a la hora de la sucursal (`branches.timezone`; `analytics.service localRange`), sin depender de la zona de la sesión MySQL. Mozo y mesa son los de la sesión al momento de consultar (si cambió de mesa, va a la última); la categoría es la actual del producto.
 - `/api/notices/summary?branchId=` (5.61, paso 2): números de lo pendiente para el menú; cada parte según permiso (tables:view, kitchen:view, orders:view, payments:view), 403 sin ninguno. Los muestra `core/menu-counts.ts` en el shell. Si cambia el criterio de una pantalla, cambiar `notices.service.js`.
+- `/api/notices/list?branchId=` (5.61, paso 3): los renglones de la campanita 🔔, uno por mesa (`s<id>`) o pedido de mostrador (`o<id>`), con `things` (`call`, `knock`, `full`, `held`, `bill`, `ready`, `delayed`), minutos y `late`; mismos permisos. Primero lo demorado, después las mesas propias, después lo que más espera. Lo sin empezar de Cocina y los casos de Conciliación los agrega la página desde `summary`.
 - `/api/devices`: buzzers, impresoras y pantallas [devices:*]. Proveedor `buzzerRadio`: **no implementado**; tira un error claro y documenta qué falta para integrarlo.
 - `/health`, `/health/db`.
 
@@ -465,7 +466,8 @@ Además están `/login` (email y contraseña, o Google; recuperar contraseña) y
 **Piezas centrales de `core/`:**
 - `auth.ts`: Firebase Web SDK.
 - `auth-interceptor.ts`: agrega el Bearer de Firebase y el `?tenantId` del superadmin a toda llamada al backend. No pisa un `Authorization` que la request ya trae (el pase de la mesa del comensal; corregido 2026-12-04).
-- `order-alerts.ts` (servicio global): avisos de pedidos nuevos. Se dispara al instante con `order_confirmed` del canal en vivo (`live-events.ts`) y, de respaldo, sondea cada 30 s `GET /api/orders?status=QUEUED` de la sucursal por defecto o de toda la empresa si no hay (superadmin con empresa elegida, dueño). Compara por id; la primera vuelta no avisa. Aviso: modal en el shell, sonido generado (WebAudio, se habilita con el primer toque), vibración, "(n) 🔔" en el título y Notification del navegador si la pestaña está oculta y el usuario tocó "Activar avisos de pedidos". Requiere `orders:view` (mozo, cocina y barra lo tienen). Sin push al celular todavía.
+- `order-alerts.ts` (servicio global): avisos de pedidos nuevos. Se dispara al instante con `order_confirmed` del canal en vivo (`live-events.ts`) y, de respaldo, sondea cada 30 s `GET /api/orders?status=QUEUED` de la sucursal por defecto o de toda la empresa si no hay (superadmin con empresa elegida, dueño). Compara por id; la primera vuelta no avisa. Aviso: tira en el shell (no en Cocina ni en Pedidos), sonido generado (WebAudio, se habilita con el primer toque), vibración, "(n) 🔔" en el título y Notification del navegador si la pestaña está oculta y el usuario tocó "Activar avisos de pedidos". Requiere `orders:view` (mozo, cocina y barra lo tienen). Sin push al celular todavía.
+- `menu-counts.ts` (números del menú, ☰ y 🔔), `notices.logic.ts` (texto y destino de cada renglón, sin Angular) y `shell/notices-panel.ts` (panel de la 🔔, pide la lista sólo abierto). En `shell/shell.ts`, `strips` son las tiras (3; 2 en el celular; 1 en Cocina) y `question` la única ventana: lo que hay que contestar, sólo con `tables:open_session`. Cómo encaja todo: `GUIA_PARA_AGENTES.md` §3.
 - `shell/shell.ts`: menú lateral con secciones (`section`): en /admin, "Trabajo" (Salón, Cocina, Mostrador → /staff/*, por permiso) y "Administración"; en /staff, "Administración" (→ /admin/inicio) si tiene algún permiso de gestión (`anyPermission`).
 - `help/tutorials.ts` + `help/screen-help.ts`: tutorial de cada pantalla. `<app-screen-help id="…">` es un ícono redondo "?" al lado del título (sin texto desde 2026-12-06; 44 px de área táctil, `aria-label` y `title` con el nombre del tutorial) (clase global `.page-head` en `styles.css`; en el comensal, en el encabezado junto a 📤 Invitar) que abre los pasos en un panel desde abajo, con letra grande. No ocupa lugar en la pantalla. Todos los textos en `TUTORIALS`. Las piezas internas (composer del mozo, cobro de mostrador, ficha del producto, recorte de foto) usan el tutorial de su pantalla.
 - `current-user.ts`: llama a `/users/me` y trae los permisos.
@@ -507,7 +509,7 @@ El `firebaseConfig` es público y no es un secreto. Para el APK: `npm run androi
 
 - La tabla es `settings` (tenant, branch nullable, key, value JSON).
 - La API es `PUT /api/platform/settings/:key?branchId=`. Sólo acepta las claves de `settings.routes.js KEYS`; cualquier otra recibe 422.
-- **Lectura:** usar `settingsRepo.getAll(tenant, branch)`, donde la sucursal pisa a la empresa. `settingsRepo.get()` tiene la precedencia invertida: es un bug conocido, no usarlo en código nuevo.
+- **Lectura:** usar `settingsRepo.getAll(tenant, branch)`, donde la sucursal pisa a la empresa. `settingsRepo.get()` hace lo mismo para una sola clave (la precedencia invertida, R9, ya está corregida).
 
 | Clave | Default | Quién la consume |
 |---|---|---|
@@ -563,14 +565,14 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 - `/api/session/stream`: comensal, sólo su mesa.
 - `/api/public/orders/:id/stream`: seguimiento de un pedido.
 - `/api/stream` filtra por permiso y sucursal asignada (R7, 2026-12-09).
-- Mostrador listo (5.61): `advanceTicket` publica `counter_ready` / `counter_ready_cleared` (tema `orders`: `ticketId, orderId, code, station`); lo muestra `core/counter-ready.ts` a quien tiene `orders:create`.
-- Aviso de "listo" (R16): `kitchen.service advanceTicket` publica `ticket_ready` (ticket de mesa → READY: `ticketId, orderId, sessionId, tableCode, station, waiterUserId`) y `ticket_ready_cleared` (→ DELIVERED) en el tema `tables`. El shell muestra "🍽️ Mesa N: listo para llevar" con sonido a quien tiene `tables:view`; si la mesa tiene mozo asignado, sólo a ese. Se saca con "👍 Ya lo llevo", al entregarse o al cerrarse la mesa.
+- Mostrador listo (5.61): `advanceTicket` publica `counter_ready` / `counter_ready_cleared` (tema `orders`: `ticketId, orderId, code, station, complete, pending, branchId, branchName`; suena recién con `complete`); lo muestra `core/counter-ready.ts` a quien tiene `orders:create`.
+- Aviso de "listo" (R16): `kitchen.service advanceTicket` publica `ticket_ready` (ticket de mesa → READY: `ticketId, orderId, sessionId, tableCode, station, waiterUserId, branchId`) y `ticket_ready_cleared` (→ DELIVERED) en el tema `tables`. El shell muestra la tira "🍽️ Mesa N: listo para llevar" (varias se juntan en una) con sonido a quien tiene `tables:view`; si la mesa tiene mozo asignado, sólo a ese. Se saca con "👍 Ya lo llevo", al entregarse o al cerrarse la mesa.
 
 **Eventos publicados:**
 - **tables:** session_opened, session_updated, session_closed, y desde 2026-12-07 waiter_called (`{sessionId, tableId, tableCode, by}`; el shell hace sonar y muestra "Mesa N te llama") y waiter_call_cleared.
 - **kitchen:** ticket_new, ticket_advanced, ticket_updated, ticket_removed.
 - **orders:** order_confirmed, order_status, order_cancelled, payment_status.
-- **payments:** payment_review (2026-12-28, monto o moneda distintos en MP: no se acreditó; mismos datos) · payment_approved (desde 2026-12-22 `{paymentId, amount, sessionId, orderId, branchId, tableCode, waiterUserId, branchName (sólo con más de una sucursal), remaining, excess}`; `core/payment-alerts.ts` lo muestra y lo hace sonar), balance_updated.
+- **payments:** payment_review (2026-12-28, monto o moneda distintos en MP: no se acreditó; mismos datos) · recon_changed (se archivó, devolvió o reabrió un caso: el menú recuenta) · payment_approved (desde 2026-12-22 `{paymentId, amount, sessionId, orderId, branchId, tableCode, waiterUserId, branchName (sólo con más de una sucursal), remaining, excess}`; `core/payment-alerts.ts` lo muestra y lo hace sonar), balance_updated.
 - **session:** waiter_call (desde 2026-12-07, `{pending}`), table_moved (desde 2026-12-06, "Cambiar de mesa"), participant_joined, participant_left, order_mode_changed, order_confirmed, order_status, balance_updated, someone_ordering, menu_availability_changed, y desde 2026-12-04 order_updated (modificación del personal), order_cancelled y session_closed (cierre normal, forzado o automático).
 - **menu:** availability_changed.
 - **order_tracking:** order_ready.
@@ -596,7 +598,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 99 archivos y 646 tests, todos verdes al 2026-12-22. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 113 archivos y 834 tests, todos verdes al 2026-12-28. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;

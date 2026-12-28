@@ -7,6 +7,7 @@ import { ScreenHelp } from '../../core/help/screen-help';
 import { defaultBranchId, rememberBranch } from '../../core/branch-default';
 import { LiveEvents, debounced } from '../../core/live-events';
 import { EsPipe, FechaPipe, PesosPipe, pesos } from '../../core/labels';
+import { cashEntry } from './cash-entry.logic';
 import { ReconCase, ReconData, ReconciliationTasks } from './reconciliation-tasks';
 
 interface Branch { id: number; name: string; }
@@ -243,6 +244,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
   private pendingSessionId: number | null = null;
   // «Ver» de un aviso de pago (?aviso=ID; demas=1 si pagaron de más).
   private pendingPayment: { warn: boolean } | null = null;
+  private pendingBell = false; // viene de la campanita: si la mesa ya cerró, se avisa
 
   readonly branches = signal<Branch[]>([]);
   readonly branchId = signal<number | null>(null);
@@ -365,28 +367,38 @@ export class PaymentsPage implements OnInit, OnDestroy {
 
   ngOnInit() {
     const qp = this.route.snapshot.queryParamMap;
-    const qBranch = qp.get('branchId') ? +qp.get('branchId')! : null;
-    this.pendingSessionId = qp.get('sessionId') ? +qp.get('sessionId')! : null;
-    this.pendingPayment = qp.get('aviso') ? { warn: qp.get('demas') === '1' } : null;
+    const entry = cashEntry((k) => qp.get(k));
+    const qBranch = entry.branchId;
+    this.pendingSessionId = entry.sessionId;
+    this.pendingPayment = entry.pay;
+    this.pendingBell = entry.bell && !entry.tasks;
 
     this.api.get<{ data: Branch[] }>('/api/platform/branches').subscribe({
       next: (r) => {
         this.branches.set(r.data);
         const target = qBranch && r.data.some((b) => b.id === qBranch) ? qBranch : defaultBranchId(r.data, this.currentUser);
         if (target) this.pickBranch(target);
+        if (target && entry.tasks) this.showTasks(); // campanita
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las sucursales.'),
     });
-    // «Ver» desde un aviso de pago estando ya en Caja: cambia sólo la URL.
+    // Un aviso de pago o la campanita estando ya en Caja: cambia sólo la URL.
     this.offParams = this.route.queryParamMap.subscribe((m) => {
-      const sid = Number(m.get('sessionId'));
-      const bid = Number(m.get('branchId')) || this.branchId();
-      if (!this.branchId() || !m.get('aviso')) return; // recién entra: lo hace la carga de arriba
+      const go = cashEntry((k) => m.get(k));
+      const sid = go.sessionId;
+      const bid = go.branchId || this.branchId();
+      if (!this.branchId() || !go.again) return; // recién entra: lo hace la carga de arriba
       if (!this.branches().some((b) => b.id === bid)) return;
+      if (go.tasks) {
+        if (bid !== this.branchId()) this.pickBranch(bid!);
+        this.showTasks();
+        return;
+      }
       this.mode.set('mesas');
       if (sid && this.selected()?.id === sid) return;
-      this.pendingSessionId = sid || null;
-      this.pendingPayment = { warn: m.get('demas') === '1' };
+      this.pendingSessionId = sid;
+      this.pendingPayment = go.pay;
+      this.pendingBell = go.bell;
       this.pickBranch(bid!);
     });
     this.poll = setInterval(() => this.refreshLive(), 30000); // respaldo si el canal en vivo se corta
@@ -463,6 +475,8 @@ export class PaymentsPage implements OnInit, OnDestroy {
         const pay = this.pendingPayment;
         const match = this.pendingSessionId ? r.data.find((s) => s.id === this.pendingSessionId) : undefined;
         const wanted = this.pendingSessionId;
+        const bell = this.pendingBell;
+        this.pendingBell = false;
         this.pendingSessionId = null;
         this.pendingPayment = null;
         if (match) {
@@ -478,7 +492,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
             this.showHistory();
           }
           this.changedNotice.set(pay.warn ? `⚠ ${why} Pagaron de más: revisalo en esta lista.` : `${why} El pago está en esta lista.`);
-        }
+        } else if (bell) this.changedNotice.set('Esa mesa ya se cerró.');
       },
       error: (e) => this.fail(e, 'No se pudieron cargar las mesas.'),
     });

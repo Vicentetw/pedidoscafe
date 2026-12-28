@@ -1146,7 +1146,7 @@ async function reportUnknownGuest(scope, participantPublicId) {
   const me = await repo.findParticipant(scope.tenantId, s.id, scope.participantId);
   const table = await repo.findTable(scope.tenantId, s.table_id);
   publish({ tenantId: scope.tenantId, branchId: s.branch_id, topic: 'tables', event: 'unknown_guest',
-    data: { sessionId: s.id, tableCode: table?.code ?? null, name: p.nickname || p.display_name, by: me ? (me.nickname || me.display_name) : null } });
+    data: { sessionId: s.id, tableCode: table?.code ?? null, name: p.nickname || p.display_name, by: me ? (me.nickname || me.display_name) : null, branchId: s.branch_id } });
   reported.set(k, { at: now, table: `${scope.tenantId}:${s.id}`, by: `${scope.tenantId}:${s.id}:${scope.participantId}` });
   logger.info('unknown_guest_reported', { tenantId: scope.tenantId, sessionId: s.id, participantId: p.id });
   return { already: false };
@@ -1201,4 +1201,6 @@ module.exports = {
   staffSessionView, assignWaiter, setSessionPeople, joinTable, unjoinTable, decideQrOpening, heldSummary, closeSession, forceCloseSession, moveSession,
   resolveQr, startSession, getGuestSession, createInvite, resolveInvite, startSessionByInvite, addGuestParticipant, removeGuestParticipant, setOrderMode,
   publicSessionView,
+  // Qué clase de llamado es (los usa la campanita, modules/notices)
+  isKnock, isFullKnock,
 };

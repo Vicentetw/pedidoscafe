@@ -12,6 +12,9 @@ import { OrderAlerts } from '../order-alerts';
 import { PaymentAlerts, PaymentNotice } from '../payment-alerts';
 import { CounterReady } from '../counter-ready';
 import { MenuCounts, shortCount } from '../menu-counts';
+import { NoticesPanel } from './notices-panel';
+import { UnknownGuests } from '../unknown-guests';
+import { branchPicked, savedBranchId } from '../branch-default';
 
 interface NavItem {
   label: string;
@@ -24,17 +27,26 @@ interface NavItem {
   anyPermission?: string[];
 }
 
+interface ReadyTicket { ticketId: number; sessionId: number; tableCode: string; station: string | null; branchId: number | null; }
+/** Tira de aviso arriba: no tapa la pantalla ni obliga a tocar nada. */
+interface Strip {
+  key: string; icon: string; title: string; detail?: string; warn?: boolean;
+  actions: { label: string; run: () => void }[];
+  close: () => void; closeLabel: string;
+}
+
 // Shell de staff/admin: sidebar fija en desktop, barra superior + panel
 // deslizable en mobile (el staff en el mostrador o cocina también usa el
 // celular/tablet, no sólo el comensal). Mismo patrón en las dos superficies.
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NoticesPanel],
   template: `
     <div class="layout" [class.collapsed]="collapsed()">
       <header class="topbar">
         <button class="icon-btn menu-btn" (click)="drawerOpen.set(true)" [attr.aria-label]="'Abrir menú' + pendingLabel()">☰@if (counts.total(); as t) { <span class="count" [class.late]="counts.late()">{{ short(t) }}</span> }</button>
         <span class="brand">Restia Pedidos</span>
+        @if (hasBell()) { <button class="icon-btn bell" (click)="bellOpen.set(true)" [attr.aria-label]="'Ver avisos' + pendingLabel()">🔔@if (counts.late()) { <span class="dot"></span> }</button> }
       </header>
 
       @if (drawerOpen()) {
@@ -61,6 +73,9 @@ interface NavItem {
             <span class="muted small">Empresa</span>
             <strong>{{ tn }}</strong>
           </div>
+        }
+        @if (hasBell()) {
+          <button class="bell-row" (click)="drawerOpen.set(false); bellOpen.set(true)" [attr.aria-label]="'Ver avisos' + pendingLabel()">🔔<span class="nav-label">Avisos</span>@if (counts.total(); as t) { <span class="count" [class.late]="counts.late()">{{ short(t) }}</span> }</button>
         }
         <nav>
           @for (item of visibleNav(); track item.link; let i = $index) {
@@ -102,32 +117,28 @@ interface NavItem {
       </main>
     </div>
 
-    @if (payAlerts.shown().length || showCounterReady()) {
-      <!-- «💳 Mesa 5: pagaron $ X» (5.39): no tapa la pantalla ni la traba. -->
+    @if (bellOpen()) { <app-notices-panel (closed)="bellOpen.set(false)" /> }
+
+    @if (strips().length && !bellOpen()) {
+      <!-- Avisos en tiras (5.39 y 5.61): lo pendiente también está en la 🔔. -->
       <div class="pay-toasts" role="status" aria-live="polite">
-        @if (showCounterReady()) {
-          <!-- Mostrador listo (5.61): una sola tira aunque haya muchos. -->
-          <div class="pay-toast">
-            <div class="pay-text"><strong>🍽️ {{ counterReady.title() }}</strong>@if (counterReady.detail()) { <span>{{ counterReady.detail() }}</span> }</div>
-            <button (click)="openCounterReady()">Ver</button>
-            <button class="icon-btn" (click)="counterReady.dismiss()" aria-label="Cerrar aviso de mostrador listo">✕</button>
+        @for (t of strips().slice(0, stripLimit()); track t.key) {
+          <div class="pay-toast" [class.warn-toast]="t.warn">
+            <div class="pay-text"><strong>{{ t.icon }} {{ t.title }}</strong>@if (t.detail) { <span>{{ t.detail }}</span> }
+              <div class="strip-actions">@for (a of t.actions; track a.label) { <button (click)="a.run()">{{ a.label }}</button> }</div>
+            </div>
+            <button class="icon-btn" (click)="t.close()" [attr.aria-label]="t.closeLabel + ': ' + t.title">✕</button>
           </div>
         }
-        @for (p of payAlerts.shown(); track p.paymentId) {
-          <div class="pay-toast" [class.warn-toast]="p.warn">
-            <div class="pay-text"><strong>{{ p.warn ? '⚠' : '💳' }} {{ p.title }}</strong>@if (p.detail) { <span>{{ p.detail }}</span> }</div>
-            <button (click)="openPayment(p)">Ver</button>
-            <button class="icon-btn" (click)="payAlerts.dismiss(p.paymentId)" aria-label="Cerrar aviso de pago">✕</button>
-          </div>
+        @if (hiddenStrips(); as n) {
+          <button class="pay-clear" (click)="bellOpen.set(true)">Hay {{ n }} {{ n === 1 ? 'aviso' : 'avisos' }} más · Ver lo pendiente 🔔</button>
         }
-        @if (payAlerts.shown().length > 1) {
-          <button class="pay-clear" (click)="payAlerts.clear()">{{ payAlerts.more() ? 'Hay ' + payAlerts.more() + ' más · ' : '' }}Cerrar todos</button>
-        }
+        @if (payAlerts.shown().length > 1) { <button class="pay-clear" (click)="payAlerts.clear()">Cerrar los avisos de pago</button> }
       </div>
     }
 
-    @if (calls()[0]; as c) {
-      <!-- "🙋 Llamar al mozo": un comensal tocó el botón en su celular. -->
+    @if (question(); as c) {
+      <!-- Sólo lo que hay que CONTESTAR tapa la pantalla: alguien espera para entrar o para que salga su pedido. -->
       <div class="modal-scrim" (click)="dismissCall(c.sessionId)">
         <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
           @if (c.firstOrder) {
@@ -175,69 +186,7 @@ interface NavItem {
               <button class="primary" (click)="goToNewGuestTable(c.sessionId, c.branchId)">👉 Ver la mesa</button>
               <button (click)="dismissCall(c.sessionId)">Después</button>
             </div>
-          } @else {
-            <p class="modal-icon">🙋</p>
-            <h3>Mesa {{ c.tableCode }} te llama</h3>
-            @if (c.by) { <p class="muted">Llamó {{ c.by }}.</p> }
-            <div class="modal-actions">
-              <button class="primary" (click)="attendCall(c.sessionId)">Ya voy</button>
-              <button (click)="dismissCall(c.sessionId)">Después</button>
-            </div>
           }
-        </div>
-      </div>
-    } @else if (unknowns()[0]; as u) {
-      <!-- «No lo conozco»: un cliente avisa que alguien que se sumó a su mesa no es del grupo. -->
-      <div class="modal-scrim" (click)="dismissUnknown(u)">
-        <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
-          <p class="modal-icon">🚨</p>
-          <h3>Mesa {{ u.tableCode }}: no conocen a {{ u.name }}</h3>
-          @if (u.by) { <p class="muted">Avisó {{ u.by }}. Si no es del grupo, sacalo desde la mesa con «quitar de la mesa».</p> }
-          <div class="modal-actions">
-            <button class="primary" (click)="dismissUnknown(u)">Ya voy</button>
-          </div>
-        </div>
-      </div>
-    } @else if (readies()[0]; as r) {
-      <!-- Aviso de "listo" (R16): cocina o barra marcó listo algo de una mesa. -->
-      <div class="modal-scrim">
-        <div class="modal-card" role="alertdialog">
-          <p class="modal-icon">🍽️</p>
-          <h3>Mesa {{ r.tableCode }}: listo para llevar</h3>
-          @if (r.station) { <p class="muted">Lo preparó {{ r.station }}.</p> }
-          @if (readies().length > 1) { <p class="muted">Hay {{ readies().length - 1 }} más esperando.</p> }
-          @if (readyError()) { <p class="err" role="alert">{{ readyError() }}</p> }
-          <div class="modal-actions">
-            <button class="primary" (click)="carryReady(r.ticketId)">👍 Ya lo llevo</button>
-            <button (click)="postponeReady(r)">Después</button>
-            <button (click)="openDeliverList(r)">Ver lista</button>
-          </div>
-        </div>
-      </div>
-    } @else if (bills()[0]; as b) {
-      <!-- «🧾 Pedir la cuenta»: un comensal la pidió desde su celular. -->
-      <div class="modal-scrim" (click)="postponeBill(b)">
-        <div class="modal-card" role="alertdialog" (click)="$event.stopPropagation()">
-          <p class="modal-icon">🧾</p>
-          <h3>Mesa {{ b.tableCode }} pide la cuenta</h3>
-          @if (b.by) { <p class="muted">La pidió {{ b.by }}.</p> }
-          <div class="modal-actions">
-            @if (canCharge()) { <button class="primary" (click)="attendBill(b, true)">Voy a cobrar</button> }
-            @else if (canAttendBill()) { <button class="primary" (click)="attendBill(b, false)">Ya voy</button> }
-            <button (click)="postponeBill(b)">Después</button>
-          </div>
-        </div>
-      </div>
-    } @else if (alerts.pending(); as n) {
-      <div class="modal-scrim" (click)="dismissNewOrders()">
-        <div class="modal-card" (click)="$event.stopPropagation()">
-          <p class="modal-icon">🔔</p>
-          <h3>{{ n === 1 ? 'Hay un pedido nuevo' : n + ' pedidos nuevos' }}</h3>
-          <p class="muted">Ya está en Cocina y en el salón.</p>
-          <div class="modal-actions">
-            <button class="primary" (click)="goToOrders()">Ver pedidos</button>
-            <button (click)="dismissNewOrders()">Cerrar</button>
-          </div>
         </div>
       </div>
     }
@@ -310,6 +259,7 @@ interface NavItem {
 
       .layout.collapsed .side-head .brand,
       .layout.collapsed nav a,
+      .layout.collapsed .bell-row .nav-label, .layout.collapsed .bell-row .count,
       .layout.collapsed .user,
       .layout.collapsed .tenant-chip,
       .layout.collapsed .nav-section,
@@ -359,6 +309,7 @@ interface NavItem {
            panel siempre muestra las etiquetas completas. */
         .layout.collapsed .side-head .brand { display: block; }
         .layout.collapsed nav a { display: flex; }
+        .layout.collapsed .bell-row .nav-label, .layout.collapsed .bell-row .count { display: block; }
         .layout.collapsed .user { display: flex; }
         .layout.collapsed .tenant-chip { display: flex; }
         .layout.collapsed .nav-section, .layout.collapsed .alerts-btn { display: block; }
@@ -374,7 +325,12 @@ interface NavItem {
       .pay-toast { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--success); border-radius: var(--radius); box-shadow: var(--shadow-2); padding: 12px; }
       .pay-toast.warn-toast { border-left-color: var(--danger); }
       .pay-text { flex: 1; display: flex; flex-direction: column; font-size: 1.05rem; }
-      .pay-clear { align-self: flex-end; }
+      .pay-clear { align-self: flex-end; min-height: 44px; }
+      .strip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+      .strip-actions button { min-height: 44px; }
+      .bell { position: relative; margin-left: auto; font-size: 22px; }
+      .dot { position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--danger); }
+      .bell-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 6px; min-height: 44px; text-align: left; font-weight: 600; }
       /* En celular, debajo de la barra con ☰. Va después de la regla general: si no, no pisa. */
       @media (max-width: 880px) { .pay-toasts { top: calc(72px + env(safe-area-inset-top)); } }
       .held-list { text-align: left; margin: 6px 0 10px; padding-left: 20px; font-size: 1.05rem; }
@@ -431,15 +387,96 @@ export class Shell implements OnDestroy {
   readonly counts = inject(MenuCounts);
   readonly short = shortCount;
   readonly pendingLabel = computed(() => { const t = this.counts.total(); return t ? `, ${t} ${t === 1 ? 'pendiente' : 'pendientes'}${this.counts.late() ? ', hay demoras' : ''}` : ''; });
-  // En «Para entregar» ya están a la vista: ahí la tira sobra.
+  // En «Para entregar» ya están a la vista: ahí la tira sobra
   // (salvo que haya varias sucursales: puede ser de otra).
   readonly showCounterReady = computed(() => this.counterReady.count() > 0
-    && (this.counterReady.manyBranches() || !(this.url() || '').startsWith('/staff/entregar')));
+    && (this.counterReady.manyBranches() || !this.at('/staff/entregar')));
   openCounterReady() {
     const sucursal = this.counterReady.branchId();
     if (this.counterReady.count() === 1) this.counterReady.dismiss(); // con varios baja solo, al entregarlos
     this.router.navigate(['/staff/entregar'], { queryParams: { sucursal, aviso: Date.now() } }); // `aviso`: que «Ver» ande aunque ya esté ahí
   }
+  private at(path: string) { return (this.url() || '').split('?')[0] === path; }
+
+  // ---- 🔔 y tiras (5.61, paso 3)
+  readonly bellOpen = signal(false);
+  readonly hasBell = computed(() => !this.needsTenant() && !!this.profile() && ['tables:view', 'kitchen:view', 'orders:view', 'payments:view'].some((p) => this.currentUser.hasPermission(p)));
+  /** En Cocina, una sola tira: las tarjetas mandan. En el celular, dos: tres tapan media pantalla. */
+  readonly stripLimit = computed(() => (this.at('/staff/cocina') ? 1 : window.innerWidth < 800 ? 2 : 3));
+  private canConfirm() { return this.currentUser.hasPermission('tables:open_session'); }
+  private isQuestion(c: { firstOrder?: boolean; newGuest?: boolean; full?: boolean }) { return !!(c.firstOrder || c.newGuest || c.full); }
+  /** En Cocina lo que hay que contestar llega como tira; «Responder» lo abre. */
+  private readonly answering = signal<number | null>(null);
+  readonly question = computed(() => {
+    const q = this.calls().filter((c) => this.isQuestion(c));
+    return this.at('/staff/cocina') ? q.find((c) => c.sessionId === this.answering()) : q[0];
+  });
+  /** Las tiras, lo más urgente primero. */
+  readonly strips = computed<Strip[]>(() => {
+    const out: Strip[] = [];
+    if (this.at('/staff/cocina')) {
+      for (const c of this.calls()) {
+        if (!this.isQuestion(c) || c.sessionId === this.answering()) continue;
+        out.push({
+          key: `q${c.sessionId}`, icon: '🙋', title: `Mesa ${c.tableCode}: ${c.firstOrder ? 'pidieron por QR, falta confirmar' : c.full ? 'está completa y alguien quiere sumarse' : 'alguien quiere entrar'}`,
+          actions: [{ label: 'Responder', run: () => this.answering.set(c.sessionId) }], close: () => this.dismissCall(c.sessionId), closeLabel: 'Cerrar',
+        });
+      }
+    }
+    for (const u of this.unknown.all()) {
+      out.push({
+        key: `u${u.sessionId}${u.name}`, icon: '🚨', warn: true, title: `Mesa ${u.tableCode}: no conocen a ${u.name}`,
+        detail: `${u.by ? `Avisó ${u.by}. ` : ''}Si no es del grupo, sacalo con «quitar de la mesa».`,
+        actions: [{ label: 'Ver mesa', run: () => { this.unknown.dismiss(u); this.goToNewGuestTable(u.sessionId, u.branchId); } }], close: () => this.unknown.dismiss(u), closeLabel: 'Cerrar',
+      });
+    }
+    for (const c of this.calls()) {
+      if (this.isQuestion(c)) continue;
+      out.push({
+        key: `c${c.sessionId}`, icon: '🙋', title: `Mesa ${c.tableCode} te llama`, detail: c.by ? `Llamó ${c.by}.` : '',
+        actions: [{ label: 'Ya voy', run: () => this.attendCall(c.sessionId) }], close: () => this.dismissCall(c.sessionId), closeLabel: 'Cerrar',
+      });
+    }
+    // En «Para entregar» ya se ven los de esa sucursal; los de otra, no.
+    branchPicked();
+    const here = this.at('/staff/entregar') ? savedBranchId(this.currentUser) ?? this.profile()?.defaultBranchId ?? null : null;
+    const all = this.readies();
+    const err = this.readyError();
+    const failed = err && all.find((r) => r.ticketId === err.ticketId);
+    const ready = all.filter((r) => r !== failed && !(here && (r.branchId ?? here) === here));
+    if (failed) out.push(this.readyStrip(failed, err!.message));
+    if (ready.length === 1) out.push(this.readyStrip(ready[0]));
+    else if (ready.length > 1) {
+      const codes = [...new Set(ready.map((r) => r.tableCode))];
+      out.push({
+        key: 'readies', icon: '🍽️', title: `${ready.length} listos para llevar`, detail: `${codes.length === 1 ? 'Mesa' : 'Mesas'} ${codes.slice(0, 6).join(', ')}${codes.length > 6 ? ` y ${codes.length - 6} más` : ''}.`,
+        actions: [{ label: 'Ver lista', run: () => this.goToDeliver(ready[0].branchId) }], close: () => { for (const r of ready) this.postponeReady(r); }, closeLabel: 'Después',
+      });
+    }
+    for (const b of this.bills()) {
+      const actions = this.canCharge() ? [{ label: 'Voy a cobrar', run: () => this.attendBill(b, true) }] : this.canAttendBill() ? [{ label: 'Ya voy', run: () => this.attendBill(b, false) }] : [];
+      out.push({ key: `b${b.sessionId}`, icon: '🧾', title: `Mesa ${b.tableCode} pide la cuenta`, detail: b.by ? `La pidió ${b.by}.` : '', actions, close: () => this.postponeBill(b), closeLabel: 'Después' });
+    }
+    if (this.showCounterReady()) {
+      out.push({ key: 'counter', icon: '🍽️', title: this.counterReady.title(), detail: this.counterReady.detail(), actions: [{ label: 'Ver', run: () => this.openCounterReady() }], close: () => this.counterReady.dismiss(), closeLabel: 'Cerrar' });
+    }
+    for (const p of this.payAlerts.shown()) {
+      out.push({ key: `p${p.paymentId}`, icon: p.warn ? '⚠' : '💳', title: p.title, detail: p.detail, warn: p.warn, actions: [{ label: 'Ver', run: () => this.openPayment(p) }], close: () => this.payAlerts.dismiss(p.paymentId), closeLabel: 'Cerrar' });
+    }
+    // Los pedidos nuevos ya se ven en Cocina y en Pedidos.
+    const n = this.alerts.pending();
+    if (n && !this.at('/staff/cocina') && !this.at('/admin/pedidos')) {
+      out.push({ key: 'new', icon: '🔔', title: n === 1 ? 'Hay un pedido nuevo' : `${n} pedidos nuevos`, actions: [{ label: 'Ver pedidos', run: () => this.goToOrders() }], close: () => this.dismissNewOrders(), closeLabel: 'Cerrar' });
+    }
+    return out;
+  });
+  private readyStrip(r: ReadyTicket, error = ''): Strip {
+    const actions = [{ label: 'Ver lista', run: () => this.openDeliverList(r) }];
+    if (this.currentUser.hasPermission('orders:amend')) actions.unshift({ label: '👍 Ya lo llevo', run: () => this.carryReady(r.ticketId) });
+    return { key: `r${r.ticketId}`, icon: '🍽️', title: `Mesa ${r.tableCode}: listo para llevar`, warn: !!error,
+      detail: error || (r.station ? `Lo preparó ${r.station}.` : ''), actions, close: () => this.postponeReady(r), closeLabel: 'Después' };
+  }
+  readonly hiddenStrips = computed(() => Math.max(0, this.strips().length - this.stripLimit()) + this.payAlerts.more());
   readonly watching = signal(false);
   // "🙋 Llamar al mozo": llamados que llegaron en vivo, para quien atiende el
   // salón (tables:view). "Ya voy" lo apaga para todos (también en el celular
@@ -447,15 +484,14 @@ export class Shell implements OnDestroy {
   // en Mesas hasta que alguien toque "Ya voy".
   readonly calls = signal<{ sessionId: number; tableCode: string; by: string | null; newGuest?: boolean; firstOrder?: boolean; held?: { kind: string; people: { participant: string | null; name: string; items: { qty: number; name: string }[] }[] } | null; full?: boolean; max?: number | null; branchId?: number | null }[]>([]);
   // «No lo conozco» (2026-12-11).
-  readonly unknowns = signal<{ sessionId: number; tableCode: string; name: string; by: string | null }[]>([]);
-  dismissUnknown(u: { sessionId: number; name: string }) { this.unknowns.update((l) => l.filter((x) => !(x.sessionId === u.sessionId && x.name === u.name))); }
+  private readonly unknown = inject(UnknownGuests);
   // «🧾 Pedir la cuenta» (2026-12-10). "Después" la vuelve a mostrar en 90 s.
   readonly bills = signal<{ sessionId: number; tableCode: string; by: string | null }[]>([]);
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   // "Listo para llevar" (R16): tickets de mesa que la cocina marcó listos.
   // Le llega a quien atiende el salón; si la mesa tiene mozo asignado, sólo
   // a ese mozo. Se saca solo cuando el ticket se entrega o la mesa se cierra.
-  readonly readies = signal<{ ticketId: number; sessionId: number; tableCode: string; station: string | null }[]>([]);
+  readonly readies = signal<ReadyTicket[]>([]);
 
   private readonly surface = (this.route.snapshot.data['surface'] as 'staff' | 'admin') ?? 'admin';
 
@@ -506,7 +542,13 @@ export class Shell implements OnDestroy {
 
   constructor() {
     // Cerrar el panel mobile si el usuario navega por otro medio (atrás del navegador, etc.)
-    this.router.events.subscribe((e) => { if (e instanceof NavigationStart) this.drawerOpen.set(false); });
+    this.router.events.subscribe((e) => { if (e instanceof NavigationStart) {
+      this.drawerOpen.set(false); this.bellOpen.set(false);
+      // Los vio ahí: que no salgan como nuevos al irse.
+      if (this.at('/staff/cocina') || this.at('/admin/pedidos')) this.dismissNewOrders();
+    } });
+    // Lo resolvió otro: la próxima vez que esa mesa pregunte vuelve a ser una tira.
+    effect(() => { const id = this.answering(); if (id != null && !this.calls().some((c) => c.sessionId === id && this.isQuestion(c))) this.answering.set(null); });
     // Título de la pestaña: nombre de la empresa cuando hay una (la propia
     // del usuario, o la que eligió el superadmin), Restia Pedidos si no.
     effect(() => {
@@ -530,10 +572,11 @@ export class Shell implements OnDestroy {
     this.live.on((e) => {
       if (e.event === 'waiter_called' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
+        if ((d.newGuest || d.full) && !this.canConfirm()) return; // no puede resolverlo: lo ve en la 🔔
         const code = d.tableCode ?? '?';
         this.calls.update((l) => [...l.filter((x) => x.sessionId !== d.sessionId), { sessionId: d.sessionId, tableCode: code, by: d.by ?? null, newGuest: !!d.newGuest, full: !!d.full, max: d.max ?? null, branchId: d.branchId ?? null }]);
         this.alerts.ring(d.full ? `Mesa ${code} completa: alguien quiere sumarse` : d.newGuest ? `Mesa ${code}: alguien quiere entrar` : `Mesa ${code} te llama`);
-      } else if (e.event === 'qr_first_order' && this.currentUser.hasPermission('tables:view')) {
+      } else if (e.event === 'qr_first_order' && this.currentUser.hasPermission('tables:view') && this.canConfirm()) {
         // 5.31 #3: primer pedido de una mesa abierta por QR, espera al mozo.
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -547,12 +590,6 @@ export class Shell implements OnDestroy {
       } else if (e.event === 'session_updated' && e.data?.confirmed) {
         // Otro mozo ya confirmó el primer pedido por QR: se cierra el aviso.
         this.calls.update((l) => l.filter((x) => !(x.sessionId === e.data.sessionId && x.firstOrder)));
-      } else if (e.event === 'unknown_guest' && this.currentUser.hasPermission('tables:view')) {
-        const d = e.data ?? {};
-        const code = d.tableCode ?? '?';
-        const name = d.name ?? 'alguien';
-        this.unknowns.update((l) => [...l.filter((x) => !(x.sessionId === d.sessionId && x.name === name)), { sessionId: d.sessionId, tableCode: code, name, by: d.by ?? null }]);
-        this.alerts.ring(`Mesa ${code}: no conocen a ${d.name ?? 'alguien'}`);
       } else if (e.event === 'bill_requested' && this.currentUser.hasPermission('tables:view') && this.canAttendBill()) {
         const d = e.data ?? {};
         const code = d.tableCode ?? '?';
@@ -570,14 +607,13 @@ export class Shell implements OnDestroy {
           this.readies.update((l) => l.filter((x) => x.sessionId !== sid));
           this.forget(`b:${sid}`);
           this.bills.update((l) => l.filter((x) => x.sessionId !== sid));
-          this.unknowns.update((l) => l.filter((x) => x.sessionId !== sid));
         }
       } else if (e.event === 'ticket_ready' && this.currentUser.hasPermission('tables:view')) {
         const d = e.data ?? {};
         const me = this.profile()?.id;
         if (d.waiterUserId && d.waiterUserId !== me) return; // la mesa tiene otro mozo
         const code = d.tableCode ?? '?';
-        this.readies.update((l) => [...l.filter((x) => x.ticketId !== d.ticketId), { ticketId: d.ticketId, sessionId: d.sessionId, tableCode: code, station: d.station ?? null }]);
+        this.readies.update((l) => [...l.filter((x) => x.ticketId !== d.ticketId), { ticketId: d.ticketId, sessionId: d.sessionId, tableCode: code, station: d.station ?? null, branchId: d.branchId ?? null }]);
         this.alerts.ring(`Mesa ${code}: listo para llevar`);
       } else if (e.event === 'ticket_ready_cleared') {
         this.dismissReady(e.data?.ticketId);
@@ -594,8 +630,11 @@ export class Shell implements OnDestroy {
   private lateTimer: ReturnType<typeof setInterval> | null = null;
 
   dismissNewOrders() { this.alerts.dismiss(); }
-  readonly readyError = signal('');
-  dismissReady(ticketId: number) { this.forget(`r:${ticketId}`); this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId)); }
+  readonly readyError = signal<{ ticketId: number; message: string } | null>(null);
+  dismissReady(ticketId: number) {
+    if (this.readyError()?.ticketId === ticketId) this.readyError.set(null);
+    this.forget(`r:${ticketId}`); this.readies.update((l) => l.filter((x) => x.ticketId !== ticketId));
+  }
   // "Después": el aviso se esconde y vuelve en 90 s si nadie lo resolvió
   // (un plato listo no se puede olvidar: se enfría).
   private forget(k: string) { const t = this.later.get(k); if (t) { clearTimeout(t); this.later.delete(k); } }
@@ -603,7 +642,8 @@ export class Shell implements OnDestroy {
     this.forget(k);
     this.later.set(k, setTimeout(() => { this.later.delete(k); back(); }, 90_000));
   }
-  postponeReady(r: { ticketId: number; sessionId: number; tableCode: string; station: string | null }) {
+  postponeReady(r: ReadyTicket) {
+    if (this.readyError()?.ticketId === r.ticketId) this.readyError.set(null);
     this.readies.update((l) => l.filter((x) => x.ticketId !== r.ticketId));
     this.snooze(`r:${r.ticketId}`, () => this.readies.update((l) => (l.some((x) => x.ticketId === r.ticketId) ? l : [...l, r])));
   }
@@ -637,14 +677,13 @@ export class Shell implements OnDestroy {
   // "Listo" en Cocina, como antes.
   carryReady(ticketId: number) {
     const r = this.readies().find((x) => x.ticketId === ticketId);
-    this.readyError.set('');
     this.dismissReady(ticketId);
     if (!this.currentUser.hasPermission('orders:amend')) return;
     this.api.post(`/api/kitchen/tickets/${ticketId}/deliver`, {}).subscribe({
       // Si el servidor no lo acepta, el aviso vuelve con el motivo (no se pierde en silencio).
       error: (e) => {
         if (r) this.readies.update((l) => (l.some((x) => x.ticketId === ticketId) ? l : [r, ...l]));
-        this.readyError.set(e?.error?.error ?? 'No se pudo marcar como entregado. Sigue en «Para entregar».');
+        this.readyError.set({ ticketId, message: e?.error?.error ?? 'No se pudo marcar como entregado. Sigue en «Para entregar».' });
       },
     });
   }
@@ -654,7 +693,7 @@ export class Shell implements OnDestroy {
     this.dismissCall(sessionId);
     this.router.navigate(['/staff/mesas'], { queryParams: { sesion: sessionId, sucursal: branchId ?? null } });
   }
-  dismissCall(sessionId: number) { this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
+  dismissCall(sessionId: number) { if (this.answering() === sessionId) this.answering.set(null); this.calls.update((l) => l.filter((x) => x.sessionId !== sessionId)); }
   decideOpening(sessionId: number, code: string, decision: 'accept' | 'reject') {
     if (decision === 'reject' && !confirm(`¿Seguro que no hay nadie en la mesa ${code}? Se cancela el pedido y se cierra la mesa.`)) return;
     const c = this.calls().find((x) => x.sessionId === sessionId);
@@ -673,10 +712,11 @@ export class Shell implements OnDestroy {
     this.api.post(`/api/tables/sessions/${sessionId}/waiter-call/clear`, {}).subscribe({ error: () => { /* queda marcada en Mesas */ } });
   }
   // «Ver lista»: cierra el aviso (sigue en la lista «Para entregar») y la abre.
-  openDeliverList(r: { ticketId: number }) {
+  openDeliverList(r: ReadyTicket) {
     this.dismissReady(r.ticketId);
-    this.router.navigateByUrl('/staff/entregar');
+    this.goToDeliver(r.branchId);
   }
+  private goToDeliver(branchId: number | null) { this.router.navigate(['/staff/entregar'], { queryParams: { sucursal: branchId, aviso: Date.now() } }); } // aviso: anda aunque ya esté ahí con otra sucursal elegida
   // A los 3 min de listo, si nadie lo llevó, el aviso le suena a todos los del
   // salón (no sólo al mozo de la mesa). Se revisa cada minuto contra el servidor.
   private readonly escalated = new Set<number>();
@@ -694,7 +734,7 @@ export class Shell implements OnDestroy {
           if (mins < 3) continue;
           this.escalated.add(t.id);
           if (this.readies().some((x) => x.ticketId === t.id)) continue;
-          this.readies.update((l) => [...l, { ticketId: t.id, sessionId: t.session_id, tableCode: t.table_code, station: t.station_name ?? null }]);
+          this.readies.update((l) => [...l, { ticketId: t.id, sessionId: t.session_id, tableCode: t.table_code, station: t.station_name ?? null, branchId }]);
           this.alerts.ring(`Mesa ${t.table_code}: listo hace ${Math.floor(mins)} min`);
         }
       },

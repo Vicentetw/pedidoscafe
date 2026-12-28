@@ -6,7 +6,7 @@ import { CurrentUserService } from './current-user';
 import { LiveEvents } from './live-events';
 
 export interface MenuCount { count: number; late: boolean; }
-interface Summary {
+export interface Summary {
   branchId: number | null; total: number; late: boolean;
   salon: MenuCount | null; deliver: MenuCount | null; kitchen: MenuCount | null; orders: MenuCount | null;
   caja: (MenuCount & { bills: number; cases: number }) | null;
@@ -24,6 +24,8 @@ export class MenuCounts {
   private readonly api = inject(Api);
   private readonly cu = inject(CurrentUserService);
   private readonly data = signal<Summary | null>(null);
+  /** Lo último que contó el servidor (la campanita se relee cuando cambia). */
+  readonly summary = this.data.asReadonly();
   readonly total = computed(() => this.data()?.total ?? 0);
   readonly late = computed(() => !!this.data()?.late);
 

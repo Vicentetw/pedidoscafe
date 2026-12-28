@@ -5,6 +5,7 @@ const branchesRepo = require('../platform/branches.repository');
 const waiterCalls = require('../tables/waiterCalls');
 const billRequests = require('../tables/billRequests');
 const recon = require('../payments/reconciliation.service');
+const { isKnock, isFullKnock } = require('../tables/tables.service');
 const { todaySinceUtc } = require('../orders/today');
 
 // Cuánto TRABAJO SIN HACER hay en una sucursal, para los números del menú
@@ -83,7 +84,8 @@ function sharedCounts(tenantId, branchId, sinceUtc) {
   }
 }
 
-async function summary(tenantId, askedBranchId, appUser) {
+// Qué puede ver esta persona y de qué sucursal. `branch` null: empresa sin sucursales.
+async function scopeOf(tenantId, askedBranchId, appUser) {
   const can = (p) => appUser.isSuperadmin || appUser.permissions.has(p);
   const see = {
     salon: can('tables:view'), kitchen: can('kitchen:view'), caja: can('payments:view'), orders: can('orders:view'),
@@ -96,6 +98,11 @@ async function summary(tenantId, askedBranchId, appUser) {
   const branches = await branchesRepo.list(tenantId);
   const find = (id) => branches.find((b) => Number(b.id) === Number(id));
   const branch = find(askedBranchId) ?? find(appUser.defaultBranchId) ?? branches[0];
+  return { see, branch: branch ?? null };
+}
+
+async function summary(tenantId, askedBranchId, appUser) {
+  const { see, branch } = await scopeOf(tenantId, askedBranchId, appUser);
   if (!branch) return { branchId: null, salon: null, deliver: null, kitchen: null, caja: null, orders: null, total: 0, late: false };
 
   const r = await sharedCounts(tenantId, branch.id, todaySinceUtc(branch.timezone));
@@ -142,4 +149,83 @@ async function summary(tenantId, askedBranchId, appUser) {
   return out;
 }
 
-module.exports = { summary, LATE };
+// Campanita (5.61, paso 3): lo mismo que cuentan los números, un renglón por mesa
+// o pedido de mostrador. Se pide sólo con el panel abierto. Lo sin empezar de
+// Cocina y los casos de Conciliación van en un renglón cada uno, que arma la
+// página con `summary` (con 70 pedidos taparían lo urgente).
+// things[].kind: call | knock | full | held | bill | ready | delayed; min = minutos.
+async function list(tenantId, askedBranchId, appUser) {
+  const { see, branch } = await scopeOf(tenantId, askedBranchId, appUser);
+  if (!branch) return { branchId: null, data: [] };
+  const p = { tenantId, branchId: branch.id, sinceUtc: todaySinceUtc(branch.timezone) };
+  const [tables] = await pool.query(
+    `SELECT s.id, s.status, t.code, s.waiter_user_id,
+            COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS waiter_name,
+            (SELECT MAX(TIMESTAMPDIFF(MINUTE, oh.held_at, CURRENT_TIMESTAMP)) FROM orders oh
+              WHERE oh.tenant_id = s.tenant_id AND oh.session_id = s.id
+                AND oh.status IN ('DRAFT','REJECTED_STOCK') AND oh.held_at IS NOT NULL) AS held_min,
+            r.n AS ready_n, r.min AS ready_min, c.min AS cooking_min
+       FROM table_sessions s JOIN tables t ON t.id = s.table_id
+       LEFT JOIN app_users u ON u.id = s.waiter_user_id AND u.tenant_id = s.tenant_id
+       LEFT JOIN (SELECT o.session_id, COUNT(*) AS n, MAX(TIMESTAMPDIFF(MINUTE, COALESCE(k.ready_at, k.created_at), CURRENT_TIMESTAMP)) AS min
+                    FROM kitchen_tickets k JOIN orders o ON o.id = k.order_id AND o.tenant_id = k.tenant_id
+                   WHERE k.tenant_id = :tenantId AND k.branch_id = :branchId AND k.status = 'READY' AND o.status <> 'CANCELLED'
+                     AND o.session_id IS NOT NULL AND COALESCE(k.ready_at, k.created_at) > CURRENT_TIMESTAMP - INTERVAL 12 HOUR
+                   GROUP BY o.session_id) r ON r.session_id = s.id
+       LEFT JOIN (SELECT session_id, MAX(TIMESTAMPDIFF(MINUTE, COALESCE(ordered_at, created_at), CURRENT_TIMESTAMP)) AS min
+                    FROM orders
+                   WHERE tenant_id = :tenantId AND branch_id = :branchId AND created_at >= :sinceUtc AND session_id IS NOT NULL
+                     AND status NOT IN ('DRAFT','REJECTED_STOCK','CANCELLED','READY','DELIVERED','COMPLETED')
+                   GROUP BY session_id) c ON c.session_id = s.id
+      WHERE s.tenant_id = :tenantId AND s.branch_id = :branchId
+        AND s.status IN ('OPEN','ORDERING','SERVING','BILL_REQUESTED','PARTIALLY_PAID','PAID')`, p);
+  const [counter] = await pool.query(
+    `SELECT o.id, o.public_id,
+            SUM(k.status = 'READY' AND COALESCE(k.ready_at, k.created_at) > CURRENT_TIMESTAMP - INTERVAL 12 HOUR) AS ready_n,
+            MAX(IF(k.status = 'READY', TIMESTAMPDIFF(MINUTE, COALESCE(k.ready_at, k.created_at), CURRENT_TIMESTAMP), NULL)) AS ready_min,
+            IF(o.status <> 'READY' AND o.created_at >= :sinceUtc, TIMESTAMPDIFF(MINUTE, COALESCE(o.ordered_at, o.created_at), CURRENT_TIMESTAMP), NULL) AS cooking_min
+       FROM orders o JOIN kitchen_tickets k ON k.order_id = o.id AND k.tenant_id = o.tenant_id
+      WHERE o.tenant_id = :tenantId AND o.branch_id = :branchId AND o.session_id IS NULL
+        AND o.status NOT IN ('DRAFT','REJECTED_STOCK','CANCELLED','DELIVERED','COMPLETED')
+      GROUP BY o.id
+     HAVING ready_n > 0 OR cooking_min >= ${LATE.orderCooking}`, p);
+
+  const row = (base, things) => ({
+    ...base, things, minutes: Math.floor(Math.max(...things.map((x) => x.min))), late: things.some((x) => x.late),
+  });
+  const work = (r) => {
+    const out = [];
+    if (see.deliver && Number(r.ready_n) > 0) out.push({ kind: 'ready', n: Number(r.ready_n), min: Number(r.ready_min), late: Number(r.ready_min) >= LATE.deliver });
+    // Como «📋 Pedidos»: si hay algo listo, la demora que vale es la de llevarlo.
+    if (see.orders && !Number(r.ready_n) && r.cooking_min != null && Number(r.cooking_min) >= LATE.orderCooking) {
+      out.push({ kind: 'delayed', n: 1, min: Number(r.cooking_min), late: true });
+    }
+    return out;
+  };
+  const data = [];
+  for (const t of tables) {
+    const things = [];
+    const add = (kind, min, by = null) => things.push({ kind, n: 1, min: Math.max(0, Math.floor(min)), late: min >= LATE.salon, by });
+    const rawCall = waiterCalls.get(tenantId, t.id);
+    const bill = t.status === 'PAID' ? null : billRequests.view(billRequests.get(tenantId, t.id));
+    if (see.salon && rawCall) {
+      const kind = isKnock(rawCall) ? 'knock' : isFullKnock(rawCall) ? 'full' : 'call';
+      add(kind, age(rawCall.at), kind === 'call' ? rawCall.by : null);
+    }
+    if (see.salon && t.held_min != null) add('held', Number(t.held_min));
+    // Atendida («Ya voy»): para Salón está resuelta; para Caja sigue faltando cobrarla.
+    if (bill && ((see.salon && !bill.ackAt) || see.caja)) add('bill', age(bill.at), bill.by);
+    things.push(...work(t));
+    if (things.length) data.push(row({ key: `s${t.id}`, sessionId: Number(t.id), tableCode: t.code, waiterUserId: t.waiter_user_id, waiterName: t.waiter_name }, things));
+  }
+  for (const o of counter) {
+    const things = work(o);
+    if (things.length) data.push(row({ key: `o${o.id}`, sessionId: null, code: o.public_id.slice(-5), waiterUserId: null, waiterName: null }, things));
+  }
+  // Primero lo demorado, después lo de las mesas propias, después lo que más espera.
+  const mine = (x) => Number(x.waiterUserId != null && Number(x.waiterUserId) === Number(appUser.id));
+  data.sort((a, b) => Number(b.late) - Number(a.late) || mine(b) - mine(a) || b.minutes - a.minutes);
+  return { branchId: Number(branch.id), data };
+}
+
+module.exports = { summary, list, LATE };

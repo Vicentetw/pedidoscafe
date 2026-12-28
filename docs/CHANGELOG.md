@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Campanita 🔔 y avisos que no tapan la pantalla, paso 3 (publicado el mismo día; sin migración)
+- **🔔 en el celular (arriba) y en el menú de la PC:** todo lo que falta hacer, un renglón por mesa o pedido de mostrador, lo demorado primero, con un botón que lleva a resolverlo. Suma lo sin empezar de Cocina y los casos de Conciliación. Lee del servidor (`GET /api/notices/list`, sólo con el panel abierto): sirve aunque recién se entre o se haya cerrado el aviso.
+- **Tiras en vez de ventanas** para «te llama», «listo para llevar», «pide la cuenta», «no lo conozco» y «pedido nuevo». Varias listas se juntan en una. Hasta 3 (2 en el celular, 1 en Cocina).
+- **Ventana sólo para lo que hay que contestar** (alguien quiere entrar, mesa completa, primer pedido por QR), y sólo a quien tiene `tables:open_session`. En Cocina llega como tira con «Responder».
+- Caja entiende los enlaces de la campanita (`?abrir`): una mesa o Conciliación (`cash-entry.logic.ts`).
+- Auditoría (APROBADO CON CONDICIONES), corregido: «Conciliación → Ver» terminaba en Historial y «Cobrar» no hacía nada estando en Caja; «no conocen a Juan» se perdía al pasar de Administración a Salón (`core/unknown-guests.ts`) y ahora figura en la 🔔; en «Para entregar» se ven los avisos de otra sucursal (`ticket_ready` y `unknown_guest` traen `branchId`); foco y Escape en el panel; un error de un plato no aparece en otro; la lista se lee de a una vez.
+- Documentos: `GUIA_PARA_AGENTES.md` nueva; `AGENT_HANDOFF.md` corregido contra el código.
+- Prueba nueva: `campanita.test.js`. No cambia cobros, stock ni tablas.
+
 ## 2026-12-28 — Números de lo pendiente en el menú y en el ☰, paso 2 (publicado el mismo día; sin migración)
 - `GET /api/notices/summary?branchId=` (módulo nuevo `notices`, sólo lectura): Salón, Para entregar, Cocina, Caja y Pedidos, cada uno con el permiso y el criterio de su pantalla. Cuenta trabajo sin hacer, no avisos: baja solo al resolverlo. Rojo si algo está demorado.
 - El ☰ (celular, y PC con el menú plegado) muestra el total sin contar dos veces la misma mesa.

@@ -153,7 +153,7 @@ async function advanceTicket(tenantId, ticketId, req, actorId, { from, alreadyOk
       publish({ tenantId, branchId: out.branchId, topic: 'tables',
         event: out.ticketStatus === 'READY' ? 'ticket_ready' : 'ticket_ready_cleared',
         data: { ticketId, orderId: out.orderId, sessionId: out.sessionId, tableCode: t?.table_code ?? null,
-          station: t?.station ?? null, waiterUserId: t?.waiter_user_id ?? null } });
+          station: t?.station ?? null, waiterUserId: t?.waiter_user_id ?? null, branchId: out.branchId } });
     }
   } else if (out.ticketStatus === 'READY' || out.ticketStatus === 'DELIVERED') {
     // Mostrador listo (5.61): antes no se enteraba nadie. Va por el tema
