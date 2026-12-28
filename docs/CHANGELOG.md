@@ -2,6 +2,14 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Conciliación, etapa 3: «Usar para lo que falta» (publicado el mismo día; sin migración)
+- `POST /api/payments/reconciliation/use` (permiso `payments:refund`): si de un pago sobró plata y **la misma mesa, abierta, todavía debe**, se descuenta de lo que debe. No crea otro pago ni toca la caja: esa plata ya había entrado. Si sobra más de lo que falta, el resto sigue para devolver; si no alcanza, la mesa queda debiendo la diferencia.
+- La línea usada queda en `refunds` con estado nuevo `APPLIED` (no cuenta como devolución ni como pendiente) y en Resueltos como «Usado en la mesa». No se deshace.
+- La pantalla manda el monto que mostró: si cambió la mesa o el caso, no se hace nada. Antes de usarla le pregunta a Mercado Pago si entró otro pago, igual que el cobro en efectivo.
+- Caja avisa «⚠ Antes de cobrar» si a la mesa elegida le sobró plata utilizable.
+- Auditoría (APROBADO CON CONDICIONES), corregido: confirma con Mercado Pago que esa plata siga ahí; no se ofrece con el mismo link pagado dos veces (5.62); Caja relee los sobrantes al abrir la mesa; si cambia el monto hay que confirmar de nuevo.
+- Prueba nueva: `usar-lo-que-sobro.test.js`. Ayuda de Caja actualizada.
+
 ## 2026-12-28 — Campanita 🔔 y avisos que no tapan la pantalla, paso 3 (publicado el mismo día; sin migración)
 - **🔔 en el celular (arriba) y en el menú de la PC:** todo lo que falta hacer, un renglón por mesa o pedido de mostrador, lo demorado primero, con un botón que lleva a resolverlo. Suma lo sin empezar de Cocina y los casos de Conciliación. Lee del servidor (`GET /api/notices/list`, sólo con el panel abierto): sirve aunque recién se entre o se haya cerrado el aviso.
 - **Tiras en vez de ventanas** para «te llama», «listo para llevar», «pide la cuenta», «no lo conozco» y «pedido nuevo». Varias listas se juntan en una. Hasta 3 (2 en el celular, 1 en Cocina).

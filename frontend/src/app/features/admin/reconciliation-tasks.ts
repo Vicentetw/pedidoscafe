@@ -11,10 +11,10 @@ interface CashBox { id: number; register_name: string; }
 export interface ReconCase {
   type: CaseType; id: number; amount: string; at: string | null; label: string; reason: string | null;
   held: boolean; partial: boolean; tableOpen: boolean; canCheck: boolean; options: Resolution[];
-  canReturn: boolean; paidWith: string[]; returned: string | null; mpReturned: boolean; covered: boolean; leavesDebt: boolean;
+  canReturn: boolean; useAmount?: string | null; owes?: string | null; sessionId?: number | null; paidWith: string[]; returned: string | null; mpReturned: boolean; covered: boolean; leavesDebt: boolean;
 }
 export interface ReconData { cases: ReconCase[]; truncated: boolean; archiveReady: boolean; }
-interface Resolved { id: number; amount: string; resolution: Resolution | 'RETURNED'; detail: string | null; label: string; case_at: string | null; resolved_at: string; resolved_by_name: string | null; }
+interface Resolved { id: number; amount: string; resolution: Resolution | 'RETURNED' | 'USED'; detail: string | null; label: string; case_at: string | null; resolved_at: string; resolved_by_name: string | null; }
 
 const GROUP: Record<CaseType, 'dev' | 'cob' | 'rev'> = {
   EXCESS: 'dev', CANCELLED: 'dev', OVERPAID: 'dev', UNPAID_ORDER: 'cob', FORCED: 'cob', STALE_TABLE: 'cob', STALE: 'rev',
@@ -55,10 +55,10 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
     @if (filter() === 'res') {
       @for (r of resolved(); track r.id) {
         <article>
-          <div class="top"><strong>{{ r.label }} · {{ r.amount | pesos }}</strong><span class="badge badge-success">{{ r.resolution === 'RETURNED' ? 'Devuelto' : action[r.resolution].done }}</span></div>
+          <div class="top"><strong>{{ r.label }} · {{ r.amount | pesos }}</strong><span class="badge badge-success">{{ r.resolution === 'RETURNED' ? 'Devuelto' : r.resolution === 'USED' ? 'Usado en la mesa' : action[r.resolution].done }}</span></div>
           @if (r.detail) { <p>{{ r.detail }}</p> }
           <p class="muted">Lo anotó {{ r.resolved_by_name || 'el sistema' }}, {{ r.resolved_at | fecha }}@if (r.case_at) { · el caso era de {{ r.case_at | fecha }} }</p>
-          @if (canArchive() && r.resolution !== 'RETURNED') { <button class="quiet" [disabled]="busy()" (click)="reopen(r)">Volver a la lista</button> }
+          @if (canArchive() && r.resolution !== 'RETURNED' && r.resolution !== 'USED') { <button class="quiet" [disabled]="busy()" (click)="reopen(r)">Volver a la lista</button> }
         </article>
       } @empty { @if (!loadingResolved()) { <p class="empty">Todavía no se resolvió ningún caso.</p> } }
       @if (resolved().length < resolvedTotal()) { <button [disabled]="loadingResolved()" (click)="loadResolved(true)">Ver más</button> }
@@ -92,7 +92,25 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
             @if (c.mpReturned) {
               <p class="warn">⚠ Mercado Pago avisó que <strong>ya devolvió plata de este pago</strong>. No la des de nuevo: anotala con «Desde Mercado Pago».</p>
             }
-            @if (returning() === key(c)) {
+            @if (using() === key(c) && c.useAmount) {
+              <div class="ask">
+                <p class="big">¿Usar {{ c.useAmount | pesos }} de lo que sobró para lo que debe la {{ c.label }}?</p>
+                <div class="recap" role="status">
+                  <strong>Qué va a pasar:</strong>
+                  <ul>
+                    <li>La mesa debe {{ c.owes ?? '0' | pesos }} y {{ stillOwes(c) === '0.00' ? '' : 'pasa a deber ' }}<strong>{{ stillOwes(c) === '0.00' ? 'queda toda pagada' : (stillOwes(c) | pesos) }}</strong>.</li>
+                    <li>No se cobra nada más y la caja no cambia: esa plata ya había entrado.</li>
+                    @if (stillLeft(c) !== '0.00') { <li>Siguen sobrando <strong>{{ stillLeft(c) | pesos }}</strong>: queda en esta lista para devolver.</li> }
+                    <li>No se puede deshacer.</li>
+                  </ul>
+                </div>
+                <label class="opt"><input type="checkbox" [checked]="agreed()" (change)="agreed.set(!agreed())" /> Esta plata no se la devolvimos, y el cliente está de acuerdo en usarla así</label>
+                <div class="row">
+                  <button class="primary" [disabled]="busy() || !agreed()" (click)="saveUse(c)">{{ busy() ? 'Guardando…' : 'Sí, usar ' + usable(c) }}</button>
+                  <button [disabled]="busy()" (click)="using.set(null)">Volver</button>
+                </div>
+              </div>
+            } @else if (returning() === key(c)) {
               <div class="ask">
                 <p class="big">¿Ya le devolviste {{ c.amount | pesos }} al cliente?</p>
                 <p><strong>Este botón no devuelve la plata.</strong> Anotalo recién cuando ya se la diste.</p>
@@ -168,7 +186,8 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
                 @if (c.type === 'STALE' && c.canCheck && canCharge()) {
                   <button class="primary" [disabled]="busy()" (click)="check(c)">{{ busy() ? 'Verificando…' : 'Verificar ahora' }}</button>
                 }
-                @if (c.canReturn && canRefund() && data().archiveReady) { <button [class.primary]="!c.covered" (click)="startReturn(c)">Ya devolví la plata</button> }
+                @if (canUse(c)) { <button class="primary" (click)="startUse(c)">Usar para lo que falta</button> }
+                @if (c.canReturn && canRefund() && data().archiveReady) { <button [class.primary]="!c.covered && !canUse(c)" (click)="startReturn(c)">Ya devolví la plata</button> }
                 @if (c.tableOpen && (c.type === 'OVERPAID' || c.type === 'STALE_TABLE')) { <button [class.primary]="c.type === 'STALE_TABLE'" (click)="openTable.emit(c)">Ver la mesa</button> }
                 @if (canArchive()) {
                   @for (r of c.options; track r) {
@@ -256,6 +275,10 @@ export class ReconciliationTasks {
   // -------- «Ya devolví la plata»
   readonly methodLabel = METHOD;
   readonly returning = signal<string | null>(null);
+  // -------- «Usar para lo que falta»
+  readonly using = signal<string | null>(null);
+  private usingSeen = ''; // lo que decía al marcar la casilla
+  readonly agreed = signal(false);
   readonly method = signal<Method | null>(null);
   readonly cashBoxes = signal<CashBox[]>([]);
   readonly cashId = signal<number | null>(null);
@@ -313,6 +336,13 @@ export class ReconciliationTasks {
         const left = [...this.picked()].filter((k) => keys.has(k));
         if (left.length !== this.picked().size) this.picked.set(new Set(left));
         if (this.asking() && !keys.has(this.asking()!.key)) this.asking.set(null);
+        const now = this.data().cases.find((c) => this.key(c) === this.using());
+        const seen = now ? `${now.useAmount}|${now.owes}` : '';
+        if (this.using() && seen !== this.usingSeen) { this.usingSeen = seen; this.agreed.set(false); } // cambió el monto: se confirma de nuevo
+        if (this.using() && !this.busy() && !this.data().cases.some((c) => this.key(c) === this.using() && c.useAmount)) {
+          this.using.set(null);
+          this.error.set('Cambió lo que sobra o lo que debe la mesa. No se usó nada: mirá la lista de nuevo.');
+        }
         if (this.returning() && !this.busy() && !keys.has(this.returning()!)) {
           this.returning.set(null);
           this.error.set('Ese caso ya se resolvió o cambió el monto. No devuelvas nada sin mirar la lista de nuevo.');
@@ -323,6 +353,42 @@ export class ReconciliationTasks {
 
   canArchive() { return this.data().archiveReady && this.user.hasPermission('tables:force_close'); }
   canCharge() { return this.user.hasPermission('payments:charge'); }
+  canUse(c: ReconCase) { return !!c.useAmount && this.data().archiveReady && this.canRefund(); }
+  usable(c: ReconCase) { return pesos(c.useAmount ?? '0'); }
+  private minus(a: string | null | undefined, b: string | null | undefined) { return (Math.max(0, Math.round(Number(a ?? 0) * 100) - Math.round(Number(b ?? 0) * 100)) / 100).toFixed(2); }
+  /** Lo que la mesa seguiría debiendo, y lo que seguiría sobrando. */
+  stillOwes(c: ReconCase) { return this.minus(c.owes, c.useAmount); }
+  stillLeft(c: ReconCase) { return this.minus(c.amount, c.useAmount); }
+  startUse(c: ReconCase) {
+    this.message.set('');
+    this.error.set('');
+    this.asking.set(null);
+    this.returning.set(null);
+    this.agreed.set(false);
+    this.usingSeen = `${c.useAmount}|${c.owes}`;
+    this.using.set(this.key(c));
+  }
+  saveUse(c: ReconCase) {
+    if (this.busy() || !this.agreed() || !c.useAmount) return;
+    this.begin();
+    this.api.post<{ used: string; left: string; remaining: string }>('/api/payments/reconciliation/use', {
+      branchId: this.branchId(), type: c.type, id: c.id, amount: c.amount, use: c.useAmount,
+    }).subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.using.set(null);
+        this.message.set(`${c.label}: se usaron ${pesos(r.used)}. ` + (Number(r.remaining) > 0 ? `Todavía falta cobrar ${pesos(r.remaining)}.` : 'Quedó toda pagada.')
+          + (Number(r.left) > 0 ? ` Siguen sobrando ${pesos(r.left)} para devolver.` : ''));
+        this.changed.emit();
+      },
+      error: (e) => {
+        const unknown = !e?.status || e.status >= 500;
+        this.using.set(null);
+        this.fail(unknown ? null : e, 'No sabemos si quedó hecho. Antes de cobrar o devolver, mirá en Resueltos y fijate cuánto debe la mesa.');
+        this.changed.emit();
+      },
+    });
+  }
   canRefund() { return this.user.hasPermission('payments:refund'); }
   money(c: ReconCase) { return pesos(c.amount); }
   /** Mercado Pago sólo si esa plata entró por ahí. */
@@ -337,6 +403,7 @@ export class ReconciliationTasks {
     this.message.set('');
     this.error.set('');
     this.asking.set(null);
+    this.using.set(null);
     this.method.set(null);
     this.operation.set('');
     this.receiver.set('');
@@ -415,7 +482,8 @@ export class ReconciliationTasks {
     if (c.mpReturned) return 'No le des esa plata de nuevo al cliente. Sólo falta anotarla acá.';
     if (c.returned && !c.covered && GROUP[c.type] === 'dev') return 'Antes de dar plata, mirá el aviso de abajo.';
     switch (c.type) {
-      case 'EXCESS': return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago, anotalo acá y cobrá de nuevo.' : 'Devolvele esa plata al cliente y anotalo acá.';
+      case 'EXCESS': if (c.useAmount) return `La mesa todavía debe ${pesos(c.owes ?? '0')}: usá lo que sobró para eso, sin cobrar de nuevo. Si el cliente la quiere de vuelta, devolvésela y anotalo acá.`;
+        return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago, anotalo acá y cobrá de nuevo.' : 'Devolvele esa plata al cliente y anotalo acá.';
       case 'OVERPAID': return c.tableOpen ? 'Si piden algo más, se descuenta solo. Si no, devolvele la diferencia y anotalo acá.' : 'Devolvele la diferencia al cliente y anotalo acá, o anotá qué arreglaste.';
       case 'CANCELLED': return c.covered ? 'Revisá antes de dar plata: si se usó para otros pedidos, no se devuelve. Si cada uno pagó lo suyo, puede que le debas a quien pagó éste.' : c.partial ? (c.canReturn ? 'Devolvele lo que falta y anotalo acá.' : 'Mirá en Historial de pagos cuánto falta devolver.') : 'Devolvele la plata al cliente y anotalo acá, o anotá qué arreglaste.';
       case 'UNPAID_ORDER': return 'Cobralo desde Mostrador (los muy viejos pueden no figurar ahí) o anotá que no se pudo.';
@@ -431,12 +499,14 @@ export class ReconciliationTasks {
     this.stopPicking();
     this.asking.set(null);
     this.returning.set(null);
+    this.using.set(null);
     this.message.set('');
     this.error.set('');
     if (f === 'res') this.loadResolved();
   }
   ask(c: ReconCase, resolution: Resolution) {
     this.returning.set(null);
+    this.using.set(null);
     this.message.set('');
     this.error.set('');
     this.asking.set({ key: this.key(c), resolution });
@@ -447,6 +517,7 @@ export class ReconciliationTasks {
     this.stopPicking();
     this.asking.set(null);
     this.returning.set(null);
+    this.using.set(null);
     this.picking.set(on);
   }
   togglePick(c: ReconCase) {

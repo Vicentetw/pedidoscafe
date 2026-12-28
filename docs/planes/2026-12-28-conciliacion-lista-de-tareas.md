@@ -40,7 +40,7 @@ Tabla `reconciliation_resolutions`: `tenant_id`, `branch_id`, `case_type`, `enti
 ## Etapas (cada una: autorización, prueba que falle, cambio, suite, auditor)
 1. **Lista y archivo.** Migración 0022, rutas de listado y archivo, pantalla nueva. No toca plata.
 2. **Ya lo devolví.** Toca caja y devoluciones (congeladas): requiere permiso expreso. Corrige la falla del excedente.
-3. **Usar para lo que falta.** Toca el saldo de la mesa.
+3. **Usar para lo que falta.** Toca el saldo de la mesa. Publicada el 2026-12-28.
 4. **Quién pagó.** Nombre en la mesa (ya guardado en «mi parte»), guardar quién tocó «toda la mesa» y ver qué manda MP del pagador.
 
 Afecta: `payments.service/repository/routes/schema.js`, `payments-page.ts`, `tutorials.ts`; tablas `refunds`, `payments`, `table_sessions`, `cash_movements`. La respuesta actual de `/api/payments/reconciliation` se conserva: seis archivos de prueba usan sus nombres.

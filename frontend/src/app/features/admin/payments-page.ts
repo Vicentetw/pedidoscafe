@@ -87,6 +87,13 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
             }
 
             @if (+bal.remaining > 0) {
+              @if (unusedMoney(); as extra) {
+                <div class="notice" role="status">
+                  <strong>⚠ Antes de cobrar: a esta mesa le sobraron {{ extra | pesos }} de otro pago.</strong>
+                  {{ canUseExtra() ? 'Se pueden usar para lo que falta, sin cobrar de nuevo.' : 'Antes de cobrar de nuevo, avisale al encargado.' }}
+                  <button class="link-inline" (click)="showTasks()">Verlo en Conciliación</button>
+                </div>
+              }
               @if (cashSessions(); as cs) {
                 @if (cs.length === 0) {
                   <div class="notice">
@@ -321,6 +328,14 @@ export class PaymentsPage implements OnInit, OnDestroy {
     this.mode.set('resolver');
     this.loadReconciliation(this.branchId()!, !!this.reconciliation());
   }
+  /** Plata que sobró en la mesa elegida y se puede usar para lo que debe. */
+  readonly unusedMoney = computed(() => {
+    const id = this.selected()?.id;
+    const cents = (this.reconciliation()?.cases ?? []).filter((c) => !!id && c.sessionId === id && c.useAmount)
+      .reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0);
+    return cents > 0 ? (cents / 100).toFixed(2) : null;
+  });
+  canUseExtra() { return !!this.reconciliation()?.archiveReady && this.currentUser.hasPermission('payments:refund'); }
   /** «Ver la mesa» desde un caso: la abre en Mesas abiertas. */
   openCaseTable(c: ReconCase) {
     const s = this.sessions().find((x) => `Mesa ${x.table_code}` === c.label);
@@ -412,6 +427,8 @@ export class PaymentsPage implements OnInit, OnDestroy {
   private offParams?: { unsubscribe(): void };
   private readonly refreshSoon = debounced(() => this.refreshLive(), 600);
   private readonly offLive = this.live.on((e) => {
+    // Piden más en la mesa que se está por cobrar: puede haber plata que sobró.
+    if (this.selected() && ['order_confirmed', 'order_cancelled'].includes(e.event)) this.reconciliationAt = 0;
     if (['payment_approved', 'payment_review', 'session_closed', 'recon_changed'].includes(e.event)) this.reconciliationAt = 0;
     if (LIVE_REFRESH.has(e.event)) this.refreshSoon();
   });
@@ -508,6 +525,7 @@ export class PaymentsPage implements OnInit, OnDestroy {
     this.cashPrompt.set(null);
     this.changedNotice.set('');
     this.reload();
+    this.loadReconciliation(this.branchId()!, true); // para avisar si a esta mesa le sobró plata
   }
   private reload(silent = false) {
     const id = this.selected()!.id;

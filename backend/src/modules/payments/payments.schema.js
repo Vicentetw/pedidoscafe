@@ -65,4 +65,13 @@ const returnCase = z.object({
   confirmCovered: z.literal(true).optional(),
 }).refine((v) => v.method !== 'CASH' || v.cashSessionId, { message: 'Elegí de qué caja salió la plata.', path: ['cashSessionId'] });
 
-module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund, reconciliationQuery, resolveCases, returnCase };
+// «Usar para lo que falta»: `use` es el monto que la pantalla mostró.
+const useCase = z.object({
+  branchId: z.coerce.number().int().positive(),
+  type: z.literal('EXCESS'),
+  id: z.coerce.number().int().positive(),
+  amount: z.string().regex(/^\d{1,10}\.\d{2}$/),
+  use: z.string().regex(/^\d{1,10}\.\d{2}$/),
+});
+
+module.exports = { chargeSessionStaff, chargeSessionGuest, splitEqual, chargeOrder, refund, reconciliationQuery, resolveCases, returnCase, useCase };

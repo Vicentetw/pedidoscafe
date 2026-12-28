@@ -9,12 +9,15 @@ const cashRepo = require('../cash/cash.repository');
 const { SETTLED_LIKE } = require('./payment.stateMachine');
 const { retryOnDeadlock } = require('../../withTransaction');
 const { publish } = require('../../http/sse');
+const mpProvider = require('./providers/mercadopago.provider');
 
 // Conciliación como lista de tareas (KNOWN_ISSUES 5.58). Lee los mismos casos
 // que `getReconciliation` y permite:
 //  - ARCHIVARLOS con quién y cuándo (no mueve plata);
-//  - anotar que YA SE DEVOLVIÓ la plata (`returnCase`): única función de acá que
-//    toca devoluciones y caja. Nunca llama a Mercado Pago.
+//  - anotar que YA SE DEVOLVIÓ la plata (`returnCase`): toca devoluciones y caja.
+//    Nunca le manda nada a Mercado Pago;
+//  - USAR lo que sobró para lo que la misma mesa todavía debe (`useCase`): toca
+//    el saldo de la mesa. La caja no cambia, esa plata ya había entrado.
 //
 // entity_id: EXCESS → refunds.id · UNPAID_ORDER y CANCELLED → orders.id ·
 // FORCED y OVERPAID → table_sessions.id.
@@ -64,6 +67,8 @@ const queries = (has) => ({
        ${pending('FORCED', 's.id', '(s.total_amount - s.paid_amount)', has)}
      ORDER BY s.id DESC LIMIT :max`,
   EXCESS: `SELECT r.id, r.amount, r.created_at AS at, r.reason, t.code AS table_code, o.public_id AS order_public_id,
+           s.id AS session_id, s.total_amount - s.paid_amount AS owes, p.status AS payment_status,
+           (SELECT COUNT(*) FROM payment_transactions tc WHERE tc.payment_id = p.id AND tc.type = 'CAPTURE') > 1 AS repeated_link,
            s.status AS session_status, p.provider AS paid_with, r.amount AS credit, ${returnedSql('p4.id = p.id')} AS returned, ${mpBackSql('p5.id = p.id')} AS mp_returned,
            (p.status = 'CANCELLED' AND COALESCE(p.status_detail, '') LIKE '${HELD}%') AS held
       FROM refunds r JOIN payments p ON p.id = r.payment_id
@@ -121,6 +126,15 @@ function canReturn(type, c) {
   if (type === 'CANCELLED' && c.session_id && Number(c.partial)) return false;
   return toCents(c.credit ?? 0) >= toCents(c.amount);
 }
+// Cuánto de lo que sobró se puede usar en la misma mesa: abierta y debiendo, con
+// plata que entró de verdad y no volvió al cliente. null = no se ofrece.
+// El mismo link pagado dos veces queda afuera: son dos operaciones en un solo
+// pago, y después `refundPayment` sin monto devolvería las dos juntas (5.62).
+function useAmount(type, c) {
+  if (type !== 'EXCESS' || !isOpen(c) || Number(c.held) || Number(c.mp_returned) || Number(c.repeated_link) || !SETTLED_LIKE.has(c.payment_status)) return null;
+  const cents = Math.min(toCents(c.amount), toCents(c.owes ?? 0));
+  return cents > 0 ? fromCents(cents) : null;
+}
 function labelOf(c) {
   if (c.table_code) return `Mesa ${c.table_code}`.slice(0, 60);
   return c.order_public_id ? `Pedido #${c.order_public_id.slice(-5)}` : 'Sin mesa';
@@ -139,6 +153,9 @@ async function readCases(tenantId, branchId, has, conn) {
         held: !!Number(c.held ?? 0), partial: !!Number(c.partial ?? 0), tableOpen: isOpen(c), canCheck: type === 'STALE' && c.provider === 'MERCADOPAGO',
         options: archiveOptions(type, c),
         canReturn: canReturn(type, c),
+        useAmount: useAmount(type, c), // lo que se usaría; `owes`, lo que debe la mesa
+        owes: type === 'EXCESS' && isOpen(c) ? fromCents(Math.max(0, toCents(c.owes ?? 0))) : null,
+        sessionId: type === 'EXCESS' ? c.session_id ?? null : null,
         paidWith: c.paid_with ? String(c.paid_with).split(',') : [],
         returned: Number(c.returned ?? 0) > 0 ? Number(c.returned).toFixed(2) : null,
         mpReturned: !!Number(c.mp_returned ?? 0),
@@ -169,7 +186,7 @@ async function listCases(tenantId, branchId) {
   for (const s of stale) {
     r.cases.push({
       type: 'STALE_TABLE', id: s.id, amount: (Number(s.total_amount) - Number(s.paid_amount)).toFixed(2),
-      at: s.opened_at ?? null, label: `Mesa ${s.table_code}`, reason: null, held: false, partial: false, tableOpen: true, canCheck: false, options: [], canReturn: false, paidWith: [], returned: null, mpReturned: false, covered: false, leavesDebt: false,
+      at: s.opened_at ?? null, label: `Mesa ${s.table_code}`, reason: null, held: false, partial: false, tableOpen: true, canCheck: false, options: [], canReturn: false, useAmount: null, owes: null, sessionId: s.id, paidWith: [], returned: null, mpReturned: false, covered: false, leavesDebt: false,
     });
   }
   r.cases.sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
@@ -386,6 +403,110 @@ async function recordReturn(tenantId, c, input, actor, conn) {
   return { refundIds, detail, cashSessionId: cash?.id ?? null, sessionId: session && !CLOSED.has(session.status) ? sessionId : null };
 }
 
+// «Usar para lo que falta»: lo que sobró de un pago cubre lo que la misma mesa
+// todavía debe. `use` es el monto que la persona vio y confirmó: si la mesa o el
+// caso cambiaron, no se hace nada. Si sobra más de lo que falta, el resto sigue
+// pendiente de devolver.
+async function useCase(tenantId, input, actor) {
+  const paymentsSvc = require('./payments.service');
+  // Como al cobrar en efectivo: si el cliente ya pagó online y no llegó el aviso,
+  // se acredita eso primero. Va antes del turno: habla con Mercado Pago.
+  const [[where]] = await pool.query(
+    `SELECT p.session_id FROM refunds r JOIN payments p ON p.id = r.payment_id
+      WHERE p.tenant_id = :tenantId AND p.branch_id = :branchId AND r.id = :id AND r.status = 'PENDING'`,
+    { tenantId, branchId: input.branchId, id: input.id }
+  );
+  if (where?.session_id) {
+    await assertStillInMp(tenantId, input.id);
+    const links = await repo.listSessionMpLinks(tenantId, where.session_id);
+    try {
+      await paymentsSvc.creditMpBeforeCash(tenantId, links, () => true, actor);
+    } catch (e) {
+      if (e.code === 'PAID_ONLINE') throw new ConflictError('Recién se confirmó otro pago de Mercado Pago de esta mesa. No se usó lo que sobró: mirá cuánto falta ahora.', { code: 'PAID_ONLINE' });
+      if (e.code === 'PAYMENT_REVIEW') throw new ConflictError('Entró otro pago de Mercado Pago por un monto distinto y quedó en esta lista. No se usó lo que sobró: miralo antes de seguir.', { code: 'PAYMENT_REVIEW' });
+      throw e;
+    }
+  }
+  const done = await retryOnDeadlock(() => withReconLock(tenantId, async (conn) => {
+    const { cases, archiveReady } = await loadCases(tenantId, input.branchId, conn);
+    if (!archiveReady) throw notReady();
+    const c = cases.find((x) => keyOf(x) === keyOf(input));
+    if (!c) throw useChanged();
+    if (!c.useAmount) throw new ConflictError('Esa plata no se puede usar en la mesa: ya está cerrada, no debe nada, o el pago hay que revisarlo.', { code: 'USE_NOT_ALLOWED' });
+    if (c.useAmount !== input.use) throw useChanged();
+    try {
+      const r = await recordUse(tenantId, c, actor, conn);
+      await conn.commit();
+      return r;
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      throw err;
+    }
+  }));
+  await writeAudit({
+    req: actor.req, tenantId, branchId: input.branchId, entityType: 'reconciliation', entityId: input.branchId, action: 'use_excess',
+    after: { case: keyOf(input), used: done.used, left: done.left, refundId: done.refundId, paymentId: done.paymentId, sessionId: done.sessionId },
+  });
+  await paymentsSvc.notifySession(tenantId, done.sessionId, input.branchId);
+  return { ok: true, used: done.used, left: done.left, remaining: done.remaining };
+}
+// Si el dueño ya devolvió ese pago desde Mercado Pago y el aviso no llegó, esa
+// plata no está. Sin respuesta no se usa: se puede probar de nuevo en un rato.
+async function assertStillInMp(tenantId, refundId) {
+  const [[op]] = await pool.query(
+    `SELECT tx.provider_txn_id AS id FROM refunds r JOIN payments p ON p.id = r.payment_id AND p.provider = 'MERCADOPAGO'
+       JOIN payment_transactions tx ON tx.payment_id = p.id AND tx.type = 'CAPTURE' AND tx.provider_txn_id IS NOT NULL
+      WHERE p.tenant_id = :tenantId AND r.id = :refundId ORDER BY tx.id DESC LIMIT 1`,
+    { tenantId, refundId }
+  );
+  if (!op) return;
+  let real;
+  try { real = await mpProvider.fetchPaymentStatus(op.id); } catch {
+    throw new ConflictError('No pudimos confirmar con Mercado Pago que esa plata siga en tu cuenta. No se usó nada: probá de nuevo en un minuto.', { code: 'PAYMENT_UNVERIFIED' });
+  }
+  if (real.status !== 'approved') {
+    throw new ConflictError('Mercado Pago dice que ese pago ya no está aprobado: puede estar devuelto. No se usó nada. Miralo en tu cuenta de Mercado Pago antes de seguir.', { code: 'USE_NOT_ALLOWED' });
+  }
+}
+const useChanged = () => new ConflictError('Cambió lo que sobra o lo que debe la mesa. No se usó nada: mirá la lista de nuevo.', { code: 'CASE_CHANGED' });
+
+// Orden de bloqueo: pago → mesa → pedidos (el mismo de los cobros). La línea
+// usada queda APPLIED: deja de restar en `creditOf` y no cuenta como devolución.
+async function recordUse(tenantId, c, actor, conn) {
+  const cents = toCents(c.useAmount);
+  const rest = toCents(c.amount) - cents;
+  const p = { tenantId, id: c.id, amount: c.amount };
+  const [[line]] = await conn.query('SELECT payment_id FROM refunds WHERE tenant_id = :tenantId AND id = :id', p);
+  await conn.beginTransaction();
+  const payment = await repo.lockPayment(tenantId, line.payment_id, conn);
+  const session = payment.session_id ? await tablesRepo.lockSession(tenantId, payment.session_id, conn) : null;
+  if (!session || CLOSED.has(session.status) || !SETTLED_LIKE.has(payment.status)) throw useChanged();
+  // Un aviso de devolución de Mercado Pago pudo entrar mientras se esperaba el turno.
+  const [[mp]] = await conn.query(`SELECT ${mpBackSql('p5.id = :paymentId')} AS back`, { tenantId, paymentId: payment.id });
+  if (Number(mp.back)) throw useChanged();
+  const owes = toCents(session.total_amount) - toCents(session.paid_amount);
+  if (Math.min(toCents(c.amount), owes) !== cents) throw useChanged();
+
+  const reason = `Se usó para lo que faltaba pagar. ${c.reason ?? ''}`.trim().slice(0, 300);
+  const [u] = await conn.query(
+    rest > 0
+      ? "UPDATE refunds SET amount = :rest WHERE tenant_id = :tenantId AND id = :id AND status = 'PENDING' AND amount = :amount"
+      : "UPDATE refunds SET status = 'APPLIED', reason = :reason, created_by = :by WHERE tenant_id = :tenantId AND id = :id AND status = 'PENDING' AND amount = :amount",
+    { ...p, rest: fromCents(rest), reason, by: actor.actorId ?? null }
+  );
+  if (u.affectedRows !== 1) throw useChanged();
+  const refundId = rest > 0
+    ? await repo.createRefund(tenantId, payment.id, { amount: c.useAmount, status: 'APPLIED', reason, createdBy: actor.actorId ?? null }, conn)
+    : c.id;
+  await require('./payments.service').applyExcessToSession(tenantId, payment, cents, conn);
+  await conn.query(
+    `INSERT INTO reconciliation_resolutions (tenant_id, branch_id, case_type, entity_id, amount, resolution, label, case_at, resolved_by)
+     VALUES (:tenantId, :branchId, 'USED', :refundId, :used, 'USED', :label, :at, :by)`,
+    { tenantId, branchId: payment.branch_id, refundId, used: c.useAmount, label: c.label, at: c.at, by: actor.actorId ?? null }
+  );
+  return { used: c.useAmount, left: fromCents(rest), remaining: fromCents(owes - cents), refundId, paymentId: payment.id, sessionId: session.id };
+}
+
 // Archiva los casos elegidos. Se vuelven a leer: si otro ya lo resolvió o
 // cambió el monto, ese caso se saltea y se avisa cuántos fueron.
 function resolveCases(tenantId, input, actor) {
@@ -425,7 +546,7 @@ async function listResolved(tenantId, branchId, { limit = 50, offset = 0 } = {})
       `SELECT rr.id, rr.case_type AS type, rr.amount, rr.resolution, rr.label, rr.case_at, rr.resolved_at, rf.reason AS detail,
               COALESCE(NULLIF(u.display_name, ''), SUBSTRING_INDEX(u.email, '@', 1)) AS resolved_by_name
          FROM reconciliation_resolutions rr LEFT JOIN app_users u ON u.id = rr.resolved_by
-              LEFT JOIN refunds rf ON rr.case_type = 'RETURNED' AND rf.id = rr.entity_id AND rf.tenant_id = rr.tenant_id
+              LEFT JOIN refunds rf ON rr.case_type IN ('RETURNED','USED') AND rf.id = rr.entity_id AND rf.tenant_id = rr.tenant_id
         WHERE rr.tenant_id = :tenantId AND rr.branch_id = :branchId
         ORDER BY rr.id DESC LIMIT :limit OFFSET :offset`,
       { tenantId, branchId, limit, offset }
@@ -450,7 +571,7 @@ async function reopenLocked(tenantId, id, actor, conn) {
   let deleted = 0;
   try {
     [[row]] = await conn.query('SELECT * FROM reconciliation_resolutions WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
-    if (row && row.case_type !== 'RETURNED') {
+    if (row && !['RETURNED', 'USED'].includes(row.case_type)) {
       const [r] = await conn.query('DELETE FROM reconciliation_resolutions WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
       deleted = r.affectedRows;
     }
@@ -459,6 +580,9 @@ async function reopenLocked(tenantId, id, actor, conn) {
   }
   if (row?.case_type === 'RETURNED') {
     throw new ConflictError('Esa devolución ya quedó anotada en los pagos y en la caja: no se puede deshacer desde acá.', { code: 'RETURN_FINAL' });
+  }
+  if (row?.case_type === 'USED') {
+    throw new ConflictError('Esa plata ya se descontó de la cuenta de la mesa: no se puede deshacer desde acá.', { code: 'USE_FINAL' });
   }
   if (!deleted) throw new NotFoundError('Ese caso ya no está archivado.');
   await writeAudit({
@@ -471,4 +595,4 @@ async function reopenLocked(tenantId, id, actor, conn) {
   return { ok: true };
 }
 
-module.exports = { listCases, resolveCases, returnCase, listResolved, reopenCase, countCases, _resetCountCache, MAX_PER_TYPE };
+module.exports = { listCases, resolveCases, returnCase, useCase, listResolved, reopenCase, countCases, _resetCountCache, MAX_PER_TYPE };

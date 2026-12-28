@@ -23,7 +23,7 @@
 
 ## 2. Próximo paso (cada punto espera autorización del dueño)
 1. Probar con el dueño, en un celular real, lo publicado el 28.
-2. Conciliación, etapas 3 y 4 (dinero): «Usar para lo que falta» y quién pagó (5.54, 5.57). `planes/2026-12-28-conciliacion-lista-de-tareas.md`.
+2. Conciliación, etapa 4: quién pagó (5.54, 5.57; dinero). `planes/2026-12-28-conciliacion-lista-de-tareas.md`.
 3. 📋 Pedidos como tablero con botones que llevan a resolver (paso 4 de `planes/2026-12-28-avisos-menu-y-pantallas-iguales.md`).
 4. Cocina en columnas y Mesas más simple (5.32-4, 5.40, `planes/2026-12-22-ux-admin-mesas.md`).
 5. Pagar antes o al final, a elección de cada empresa (5.33, 5.50; `planes/README.md`). Prendido de fábrica sólo en empresas nuevas.

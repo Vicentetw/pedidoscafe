@@ -72,7 +72,7 @@ Límites aceptados: llamados y cuentas pedidas están en la memoria del servidor
 - Producción tiene **3 conexiones**. Dentro de una transacción usá siempre `conn`; pedir otra conexión colgó el servidor entero (5.41).
 - De Mercado Pago no se cree el aviso: se consulta. Se acredita sólo si coinciden monto y moneda; si no, queda para revisar.
 - Antes de cobrar una mesa se verifica si había un cobro de MP en curso (`settleInflightMp`). Mostrador en efectivo todavía no (5.56).
-- Lo que sobra es una devolución `PENDING` y **no** está sumado en lo pagado. «Ya devolví la plata» sólo anota.
+- Lo que sobra es una devolución `PENDING` y **no** está sumado en lo pagado. «Ya devolví la plata» sólo anota. «Usar para lo que falta» lo suma a la cuenta de la misma mesa y deja la línea `APPLIED` (ni devolución ni pendiente).
 - Devolver por MP desde el sistema está apagado de fábrica (`payments.mp_refunds_enabled`).
 - MP usa **una sola cuenta para toda la plataforma**: por eso sólo cobra online la empresa que habilita el superadmin.
 

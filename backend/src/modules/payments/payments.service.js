@@ -137,6 +137,28 @@ async function markOrdersCoveredByMp(tenantId, payment, sessionStatus, conn) {
   }
 }
 
+// «Usar para lo que falta»: suma a la cuenta plata que ya había entrado y
+// sobraba. Corre en la transacción del llamador, con el pago ya bloqueado. Si no
+// alcanza para todo, se marcan los pedidos hasta donde llega, primero los de quien pagó.
+async function applyExcessToSession(tenantId, payment, cents, conn) {
+  const applied = await applyApprovedAmount(tenantId, payment.session_id, cents, conn);
+  if (applied.sessionStatus === 'PAID') {
+    await markSessionOrdersPaid(tenantId, payment.session_id, null, conn);
+    return applied;
+  }
+  const unpaid = await ordersRepo.listUnpaidUntil(tenantId, payment.session_id, null, '2037-01-01 00:00:00', conn);
+  const own = payment.participant_id
+    ? await ordersRepo.listUnpaidUntil(tenantId, payment.session_id, payment.participant_id, '2037-01-01 00:00:00', conn) : [];
+  const ownIds = new Set(own.map((o) => o.id));
+  let left = cents;
+  for (const o of [...own, ...unpaid.filter((x) => !ownIds.has(x.id))]) {
+    left -= toCents(o.total);
+    if (left < 0) break;
+    await ordersRepo.setOrderPaymentStatus(tenantId, o.id, 'PAID', conn);
+  }
+  return applied;
+}
+
 function computeGroupAmountCents(session) {
   return toCents(session.total_amount) - toCents(session.paid_amount);
 }
@@ -1189,7 +1211,7 @@ async function getReconciliation(tenantId, branchId, { staleMinutes = 30 } = {})
 }
 
 module.exports = {
-  mpRefundsEnabled, markCancelledOrdersRefunded, notifySession,
+  mpRefundsEnabled, markCancelledOrdersRefunded, notifySession, applyExcessToSession, creditMpBeforeCash,
   getSessionBalance, chargeSession, splitEqual, chargeOrder,
   processMpWebhookNotification, checkPendingMpPayment, refundPayment, expireStaleMpPayments, checkRecentMpPayments,
   getPayment, listPayments, getReconciliation,

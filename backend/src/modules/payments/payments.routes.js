@@ -44,6 +44,10 @@ router.post('/reconciliation/resolve', view, archive, asyncHandler(async (req, r
 // Anota una devolución ya hecha (toca la caja si fue en efectivo).
 router.post('/reconciliation/return', view, requirePermission('payments:refund'), asyncHandler(async (req, res) =>
   res.json(await recon.returnCase(req.tenantId, s.returnCase.parse(req.body), staffActor(req)))));
+// Lo que sobró cubre lo que la misma mesa debe: cambia el saldo. Mismo permiso
+// que devolver: las dos deciden qué se hace con plata del cliente.
+router.post('/reconciliation/use', view, requirePermission('payments:refund'), asyncHandler(async (req, res) =>
+  res.json(await recon.useCase(req.tenantId, s.useCase.parse(req.body), staffActor(req)))));
 router.post('/reconciliation/resolved/:id/reopen', view, archive, asyncHandler(async (req, res) =>
   res.json(await recon.reopenCase(req.tenantId, Number(req.params.id) || 0, staffActor(req)))));
 // Si la empresa/sucursal habilitó devolver por MercadoPago desde el sistema

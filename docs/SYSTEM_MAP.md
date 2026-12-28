@@ -224,6 +224,7 @@ Formato: `MÉTODO ruta [permiso]`. Sin permiso indicado significa:
   - GET `/reconciliation` [payments:view]: conciliación (cada caso con mesa o pedido) y mesas colgadas;
   - GET `/reconciliation/cases` y `/reconciliation/resolved` [payments:view]; POST `/reconciliation/resolve` y `/reconciliation/resolved/:id/reopen` [+ tables:force_close]: Conciliación como lista de tareas (`reconciliation.service.js`; archiva, no mueve plata);
   - POST `/reconciliation/return` [+ payments:refund]: anota una devolución ya hecha (efectivo de una caja, Mercado Pago o transferencia). Todo o nada, de a uno por empresa (`GET_LOCK`); no llama a MP;
+  - POST `/reconciliation/use` [+ payments:refund]: «Usar para lo que falta»: lo que sobró (refund `PENDING`) cubre lo que debe la misma mesa abierta; la línea pasa a `APPLIED`. No toca la caja;
   - GET `/sessions/:sid/balance`;
   - POST `/sessions/:sid/charges` (modos GROUP, INDIVIDUAL y SPLIT; proveedor CASH o MERCADOPAGO);
   - POST `/sessions/:sid/split-equal`;
@@ -598,7 +599,7 @@ Las lee `backend/src/config.js` desde el `.env` de la **raíz** en local, o desd
 
 ## 13. Tests y entorno local
 
-- Framework: `node:test`. Son 113 archivos y 834 tests, todos verdes al 2026-12-28. Las convenciones están en `TESTING_STRATEGY.md`.
+- Framework: `node:test`. Son 114 archivos y 850 tests, todos verdes al 2026-12-28. Las convenciones están en `TESTING_STRATEGY.md`.
 - **Única forma segura de correrlos:** `bash backend/scripts/test-local.sh [archivos…]`. Levanta un MySQL descartable en Docker (127.0.0.1:33179, base `pc_fix`), simula Firebase, bloquea la red externa y **aborta si la base no es la descartable**.
 - **Nunca correr con el `.env` real:**
   - apunta a `127.0.0.1:3307`, que es el MySQL de **otro proyecto**;
