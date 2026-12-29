@@ -2,10 +2,12 @@
 
 | Archivo | Estado |
 |---|---|
+| `2026-12-28-plan-v8-pagar-antes-o-al-final.md` | ⏳ **Diseño vigente**; reemplaza al v7. Etapas 1 a 4 aprobadas con condiciones **sin incorporar todavía**; etapa 5 (Mercado Pago) rechazada. Falta el «sí» del dueño: no programar |
+| `2026-12-28-auditoria-plan-v8.md` | Dictamen del v8: 21 hallazgos y pruebas que faltan |
 | `2026-12-28-avisos-menu-y-pantallas-iguales.md` | Pasos 1 a 3 publicados; 4 y 5 sin autorizar |
-| `2026-12-28-conciliacion-lista-de-tareas.md` | Etapas 1 y 2 publicadas; 3 y 4 sin autorizar |
+| `2026-12-28-conciliacion-lista-de-tareas.md` | Etapas 1 a 3 publicadas; 4 sin autorizar |
 | `2026-12-22-f0pre-devoluciones-mp-apagadas.md` | ✅ Publicado el 2026-12-23 (`f37858c`) |
-| `2026-12-22-plan-v7-pagar-antes-por-etapas.md` | ⏳ Etapa A aprobada con 12 condiciones **sin incorporar todavía**; B rechazada como conjunto. No programar |
+| `2026-12-22-plan-v7-pagar-antes-por-etapas.md` | Superado por el v8. No programar |
 | `2026-12-22-auditoria-plan-v7.md` | Dictamen del v7: qué hay que incorporar |
 | `2026-12-22-ux-admin-mesas.md` | Propuesta del diseñador para Mesas. Falta el «sí» del dueño |
 | `2026-12-21-plan-v6-mp-por-empresa-y-pago-anticipado.md` | ⛔ **RECHAZADO** (acotado). No programar. Base para la v7 |
