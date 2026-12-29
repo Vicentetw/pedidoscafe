@@ -103,7 +103,7 @@ async function sources(tenantId, order, payments, conn) {
   const paidIt = !!first && isOwn(first, order);
   return payments.filter(usable).sort(byOwner(order)).map((p) => {
     const own = isOwn(p, order);
-    if (own || (!others(p) && !paidIt)) return { p, own, max: Infinity };
+    if (own || (!others(p) && !paidIt)) return { p, own, max: Infinity, first: paidIt && p === first };
     return { p, own, max: used.get(p.id) ?? 0 };
   }).filter((x) => x.max > 0);
 }
@@ -119,11 +119,15 @@ async function release(tenantId, order, payments, before, info, conn) {
   const ownFreed = Math.max(0, now.own - before.own);
   const freed = Math.min(paid, Math.max(now.table - before.table, ownFreed));
   if (freed <= 0) return 0;
-  // De sus propios pagos, sólo lo que quedó suelto: el resto cubre otros pedidos suyos.
+  // De sus propios pagos, sólo lo que quedó suelto: el resto cubre otros pedidos
+  // suyos. Pero si ese pedido lo pagó él, ese pago lo cubrió seguro, aunque otro
+  // pedido suyo se haya cobrado después con «toda la mesa» o en partes.
+  const from = await sources(tenantId, order, payments, conn);
+  const paidBy = from.find((x) => x.first);
   const takes = [];
   let left = freed;
-  let ownLeft = ownFreed;
-  for (const { p, own, max } of await sources(tenantId, order, payments, conn)) {
+  let ownLeft = Math.max(ownFreed, paidBy ? Math.min(freed, await freeCents(tenantId, paidBy.p, conn)) : 0);
+  for (const { p, own, max } of from) {
     const take = Math.min(left, own ? ownLeft : max, await freeCents(tenantId, p, conn));
     if (take <= 0) continue;
     takes.push({ id: p.id, own, take });

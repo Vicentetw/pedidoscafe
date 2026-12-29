@@ -366,6 +366,26 @@ test('lo de Ana se pagó en partes y después ella pagó otra cosa: igual se apa
   assert.equal((await deQuien(m)).reduce((s, r) => s + Number(r[1]), 0), 3000);
 });
 
+for (const [como, cobrar] of [['toda la mesa', pagaTodo], ['partes iguales', (m) => pay.splitEqual(T, m.id, 2, { actorId: null, req: {} })]]) {
+  for (const otro of [3, 1]) {
+    test(`Ana pagó lo suyo y su segundo pedido ($${otro}.000) se cobró con ${como}: al cancelar el primero se apartan sus $3.000`, async () => {
+      const m = await mesa();
+      const a = await pide(m, m.ana, 3);
+      await paga(m, m.ana);
+      await pasaElTiempo(m);
+      await pide(m, m.beto, 1);
+      await pide(m, m.ana, otro);
+      await cobrar(m);
+      await pasaElTiempo(m);
+      await pide(m, m.beto, 3);
+      await cancela(a);
+      assert.deepEqual(await saldo(m), [4 * 1000 + otro * 1000, 1000 + otro * 1000]);
+      assert.deepEqual(await deQuien(m), [[m.ana, '3000.00']]);
+      assert.deepEqual(await resumen(m), [['EXCESS', '3000.00']]);
+    });
+  }
+}
+
 test('de lo de Carla se usó una parte en la mesa: nunca se aparta más que esa parte', async () => {
   const m = await mesa();
   const carla = await persona(m, 'Carla');

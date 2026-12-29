@@ -8,9 +8,9 @@
 
 | | Estado |
 |---|---|
-| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28**; lo último, Conciliación etapa 3, «Usar para lo que falta», `22e7975` (antes: `7dcab40`). Desde acá no se ve qué commit corre Render: lo mira el dueño en Render → Events |
+| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-29**; lo último, arreglo 5.63 (cancelar un pedido ya pagado en mesa compartida; antes: `22e7975`). Desde acá no se ve qué commit corre Render: lo mira el dueño en Render → Events |
 | Migraciones en Clever | 0001 a 0022 corridas (la 0022, informado por el dueño el 2026-12-28) |
-| En la rama, sin publicar | Arreglo 5.63 (cancelar un pedido ya pagado en mesa compartida; sin migración) y plan v8 (comprobar con `git log origin/main..feat/ola1-ux`) |
+| En la rama, sin publicar | Nada (comprobar con `git log origin/main..feat/ola1-ux`) |
 | Uso real | Todavía sin clientes reales |
 
 **Publicado el 2026-12-28**, en orden: «Imprimir QR» seguro; Mercado Pago sólo para empresas habilitadas (**el superadmin tiene que tocar Empresas → Cobro online → Habilitar**); topes y límite por persona; control de monto, moneda y esperas de MP; verificación de MP antes del efectivo en mesas; verificación automática de pagos; Conciliación como lista de tareas y «Ya devolví la plata» (0022); aviso de mostrador listo y plata de 📋 Pedidos; números de lo pendiente en el menú; campanita 🔔 y tiras en vez de ventanas.
