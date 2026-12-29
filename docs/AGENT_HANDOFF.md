@@ -8,7 +8,7 @@
 
 | | Estado |
 |---|---|
-| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28**; lo último, la campanita 🔔 (antes: `dcf2ab2`). Desde acá no se ve qué commit corre Render: lo mira el dueño en Render → Events |
+| Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28**; lo último, Conciliación etapa 3, «Usar para lo que falta», `22e7975` (antes: `7dcab40`). Desde acá no se ve qué commit corre Render: lo mira el dueño en Render → Events |
 | Migraciones en Clever | 0001 a 0022 corridas (la 0022, informado por el dueño el 2026-12-28) |
 | En la rama, sin publicar | Nada (comprobar con `git log origin/main..feat/ola1-ux`) |
 | Uso real | Todavía sin clientes reales |

@@ -28,5 +28,6 @@ Contrastá la documentación con el código y `git status`/`git log` antes de co
 
 ## Agentes (.claude/agents/)
 - arquitecto (antes de cambiar), auditor y seguridad (después de cambiar), qa (pruebas).
+- Solo cuando el dueño los pide: arquitecto-negocio (diseña lógica de negocio y transacciones) y auditor-pagos (audita cobros, caja y devoluciones). Si pide los dos: primero el arquitecto, después el auditor.
 - Auditor y seguridad son independientes de quien programa: se les pasa solo el cambio, no las conclusiones.
 - Ningún agente auditor modifica archivos.
