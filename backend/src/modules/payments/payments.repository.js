@@ -160,10 +160,14 @@ async function listAllocations(tenantId, paymentId, conn = pool) {
   );
   return rows;
 }
-// Suma pagada por participante (sólo pagos APPROVED/SETTLED/PARTIALLY_REFUNDED).
+// Suma pagada por participante (sólo pagos APPROVED/SETTLED/PARTIALLY_REFUNDED),
+// sin lo que de ese pago ya se devolvió o espera devolución: esa plata no está en
+// la cuenta y, si se contara, no se le podría cobrar lo que pida después (5.63).
 async function paidByParticipant(tenantId, sessionId, conn = pool) {
   const [rows] = await conn.query(
-    `SELECT pa.participant_id, SUM(pa.amount) AS paid
+    `SELECT pa.participant_id, SUM(LEAST(pa.amount, GREATEST(0,
+              GREATEST(p.amount, COALESCE((SELECT SUM(tx.amount) FROM payment_transactions tx WHERE tx.payment_id = p.id AND tx.type = 'CAPTURE'), 0))
+              - COALESCE((SELECT SUM(r.amount) FROM refunds r WHERE r.payment_id = p.id AND r.status IN ('APPROVED','PENDING')), 0)))) AS paid
        FROM payment_allocations pa
        JOIN payments p ON p.id = pa.payment_id
       WHERE p.tenant_id = :tenantId AND p.session_id = :sessionId

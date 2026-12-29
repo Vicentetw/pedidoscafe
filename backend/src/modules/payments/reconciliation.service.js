@@ -10,6 +10,7 @@ const { SETTLED_LIKE } = require('./payment.stateMachine');
 const { retryOnDeadlock } = require('../../withTransaction');
 const { publish } = require('../../http/sse');
 const mpProvider = require('./providers/mercadopago.provider');
+const { isFromOrder } = require('./paidOrderMoney');
 
 // Conciliación como lista de tareas (KNOWN_ISSUES 5.58). Lee los mismos casos
 // que `getReconciliation` y permite:
@@ -150,6 +151,7 @@ async function readCases(tenantId, branchId, has, conn) {
     for (const c of rows) {
       cases.push({
         type, id: c.id, amount: c.amount, at: c.at, label: labelOf(c), reason: c.reason ?? null,
+        fromOrder: type === 'EXCESS' && isFromOrder(c.reason), // es de quien pagó un pedido cancelado o achicado (5.63)
         held: !!Number(c.held ?? 0), partial: !!Number(c.partial ?? 0), tableOpen: isOpen(c), canCheck: type === 'STALE' && c.provider === 'MERCADOPAGO',
         options: archiveOptions(type, c),
         canReturn: canReturn(type, c),
@@ -595,4 +597,4 @@ async function reopenLocked(tenantId, id, actor, conn) {
   return { ok: true };
 }
 
-module.exports = { listCases, resolveCases, returnCase, useCase, listResolved, reopenCase, countCases, _resetCountCache, MAX_PER_TYPE };
+module.exports = { changedCases, listCases, resolveCases, returnCase, useCase, listResolved, reopenCase, countCases, _resetCountCache, MAX_PER_TYPE };

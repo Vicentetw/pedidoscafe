@@ -2,6 +2,15 @@
 
 Historial anterior: `git log` y `FASE*.md`.
 
+## 2026-12-28 — Cancelar un pedido ya pagado no le paga la cuenta a otro (en la rama, sin publicar; sin migración)
+- Falla (5.63): Ana pagó $3.000 y Beto debía $2.000; al cancelar lo de Ana, la mesa quedaba pagada y sobraban sólo $1.000. Igual al quitar o bajar un producto.
+- Ahora, si otra persona debe, lo que pagó Ana sale de `paid_amount` y queda como devolución `PENDING` sobre su pago (`payments/paidOrderMoney.js`). No se devuelve nada solo ni cambia la caja. El pedido cancelado pasa a `UNPAID` para no figurar dos veces.
+- Si nadie más debe (o debe sólo la misma persona), no cambia nada. Mostrador, salvo el 409 de abajo, tampoco.
+- «Lo que pagó cada uno» (`paidByParticipant`) descuenta lo devuelto o por devolver de ese pago: así se le puede cobrar lo que pida después. **Vale para todas las mesas:** si a alguien se le devolvió una parte, esa parte vuelve a figurar como que le falta (antes decía «Ya pagaste tu parte» y no se podía cobrar).
+- Si el pago del pedido cambia mientras se lo cancela o corrige: `409 ORDER_CHANGED`.
+- Conciliación y Caja dicen de quién es esa plata (`fromOrder`) y proponen devolverla antes que usarla.
+- Prueba nueva: `cancelar-pagado-mesa-compartida.test.js` (31). Tres auditorías, APROBADO CON CONDICIONES: corregido todo salvo los límites anotados en 5.63. Lo que otra persona pagó por su cuenta no se aparta, salvo la parte ya usada con «Usar para lo que falta». Ayuda de Caja actualizada.
+
 ## 2026-12-28 — Conciliación, etapa 3: «Usar para lo que falta» (publicado el mismo día; sin migración)
 - `POST /api/payments/reconciliation/use` (permiso `payments:refund`): si de un pago sobró plata y **la misma mesa, abierta, todavía debe**, se descuenta de lo que debe. No crea otro pago ni toca la caja: esa plata ya había entrado. Si sobra más de lo que falta, el resto sigue para devolver; si no alcanza, la mesa queda debiendo la diferencia.
 - La línea usada queda en `refunds` con estado nuevo `APPLIED` (no cuenta como devolución ni como pendiente) y en Resueltos como «Usado en la mesa». No se deshace.

@@ -109,6 +109,14 @@ async function lockEditableOrder(tenantId, order, actor, staffAmend, conn) {
   return fresh;
 }
 
+// Pedido ya pagado que se achica o se cancela: si otra persona debe, esa plata
+// no le paga lo suyo; queda para devolver (5.63, ver payments/paidOrderMoney.js).
+const paidMoney = require('../payments/paidOrderMoney');
+function toReturnAudit(cents) { return cents > 0 ? { toReturn: fromCents(cents) } : {}; }
+function notifyToReturn(tenantId, cents) {
+  if (cents > 0) require('../payments/reconciliation.service').changedCases(tenantId);
+}
+
 async function resolvePricedItem(tenantId, branchId, input, conn = pool) {
   const [[product]] = await conn.query(
     `SELECT id, category_id, name, base_price, currency, requires_age_verification
@@ -376,8 +384,12 @@ async function updateItem(tenantId, orderId, itemId, { qty }, actor) {
   const q = Math.max(1, Math.trunc(qty));
   let item = before;
   let delta = q - before.qty;
+  const payIds = await paidMoney.findPayments(tenantId, order);
+  let toReturn = 0;
   await retryOnDeadlock(() => withTransaction(async (conn) => {
-    await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
+    const payments = await paidMoney.lockPayments(tenantId, payIds, conn);
+    paidMoney.assertSamePayment(order, await lockEditableOrder(tenantId, order, actor, staffAmend, conn));
+    const loose = payIds ? await paidMoney.loose(tenantId, order, payments, conn) : null;
     // Con el pedido bloqueado: la cantidad de ahora (otro pudo cambiarla recién).
     item = await repo.findItem(tenantId, orderId, itemId, conn);
     if (!item) throw new NotFoundError('Ese ítem no existe en el pedido.');
@@ -405,11 +417,13 @@ async function updateItem(tenantId, orderId, itemId, { qty }, actor) {
     await promotionsService.recomputeDiscountForOrder(tenantId, orderId, items, conn);
     if (staffAmend && order.session_id) {
       await repo.recomputeSessionTotal(tenantId, order.session_id, conn);
+      if (payIds) toReturn = await paidMoney.release(tenantId, order, payments, loose, { cancelled: false, actorId: actor.actorId }, conn);
       await resyncSessionStatus(tenantId, order.session_id, conn);
     }
   }));
   if (staffAmend && delta !== 0) {
-    await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_qty', before: { itemId, qty: item.qty }, after: { itemId, qty: q } });
+    await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_qty', before: { itemId, qty: item.qty }, after: { itemId, qty: q, ...toReturnAudit(toReturn) } });
+    notifyToReturn(tenantId, toReturn);
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_new', data: { orderId } });
     await publishGuestOrderChange(order, 'order_updated');
   }
@@ -422,8 +436,12 @@ async function removeItem(tenantId, orderId, itemId, actor) {
   assertEditable(order, actor);
   const staffAmend = !['DRAFT', 'REJECTED_STOCK'].includes(order.status);
   let removedItem = null;
+  const payIds = await paidMoney.findPayments(tenantId, order);
+  let toReturn = 0;
   await retryOnDeadlock(() => withTransaction(async (conn) => {
-    await lockEditableOrder(tenantId, order, actor, staffAmend, conn);
+    const payments = await paidMoney.lockPayments(tenantId, payIds, conn);
+    paidMoney.assertSamePayment(order, await lockEditableOrder(tenantId, order, actor, staffAmend, conn));
+    const loose = payIds ? await paidMoney.loose(tenantId, order, payments, conn) : null;
     removedItem = staffAmend ? await repo.findItem(tenantId, orderId, itemId, conn) : null;
     // ON DELETE CASCADE se lleva puesto el kitchen_ticket_item si ya
     // había uno (sólo pasa en staffAmend) — seguro porque assertEditable
@@ -441,6 +459,7 @@ async function removeItem(tenantId, orderId, itemId, actor) {
     await promotionsService.recomputeDiscountForOrder(tenantId, orderId, items, conn);
     if (staffAmend && order.session_id) {
       await repo.recomputeSessionTotal(tenantId, order.session_id, conn);
+      if (payIds) toReturn = await paidMoney.release(tenantId, order, payments, loose, { cancelled: false, actorId: actor.actorId }, conn);
       await resyncSessionStatus(tenantId, order.session_id, conn);
     }
     // Nota honesta: esto NO libera la reserva de stock de ingredientes de
@@ -452,7 +471,8 @@ async function removeItem(tenantId, orderId, itemId, actor) {
     }
   }));
   if (staffAmend && removedItem) {
-    await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_remove', before: { itemId, productId: removedItem.product_id, qty: removedItem.qty } });
+    await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: 'amend_remove', before: { itemId, productId: removedItem.product_id, qty: removedItem.qty }, ...(toReturn > 0 ? { after: toReturnAudit(toReturn) } : {}) });
+    notifyToReturn(tenantId, toReturn);
     publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_updated', data: { orderId } });
     await publishGuestOrderChange(order, 'order_updated');
   }
@@ -721,13 +741,18 @@ async function cancelOrderOnce(tenantId, orderId, { reason } = {}, actor) {
     throw new ValidationError('Este pedido ya está cobrado: escribí el motivo de la cancelación. El dinero no se devuelve solo; queda anotado para revisar.');
   }
 
+  const payIds = await paidMoney.findPayments(tenantId, order);
+  let toReturn = 0;
   await withTransaction(async (conn) => {
+    const payments = await paidMoney.lockPayments(tenantId, payIds, conn);
     // 5.13: mesa antes que pedido, como el envío y el cobro (antes era al
     // revés y podía trabarse con ellos). lockSession no exige mesa abierta:
     // cancelar en una mesa cerrada sigue funcionando.
     if (order.session_id) await tablesRepo.lockSession(tenantId, order.session_id, conn);
     const fresh = await repo.lockOrder(tenantId, orderId, conn);
     if (TERMINAL.has(fresh.status)) return;
+    paidMoney.assertSamePayment(order, fresh);
+    const loose = payIds ? await paidMoney.loose(tenantId, order, payments, conn) : null;
     // Re-chequeo con el pedido bloqueado: cocina pudo avanzar un ticket recién.
     assertNotPartlyServed(await furthestTicketRank(tenantId, orderId, conn));
     const wasConfirmed = ['CONFIRMED', 'QUEUED', 'PREPARING'].includes(fresh.status);
@@ -745,11 +770,13 @@ async function cancelOrderOnce(tenantId, orderId, { reason } = {}, actor) {
     if (wasConfirmed) await restoreSimpleStockFor(tenantId, orderId, conn);
     if (fresh.session_id) {
       await repo.recomputeSessionTotal(tenantId, fresh.session_id, conn);
+      if (payIds) toReturn = await paidMoney.release(tenantId, order, payments, loose, { cancelled: true, reason, actorId: actor.actorId }, conn);
       await resyncSessionStatus(tenantId, fresh.session_id, conn);
     }
     await enqueue(conn, { tenantId, branchId: fresh.branch_id, type: 'OrderCancelled', payload: { orderId, reason } });
   });
-  await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: wasPaid ? 'cancel_paid' : 'cancel', before: { status: order.status, paymentStatus: order.payment_status }, reason });
+  await writeAudit({ req: actor.req, tenantId, branchId: order.branch_id, entityType: 'order', entityId: orderId, action: wasPaid ? 'cancel_paid' : 'cancel', before: { status: order.status, paymentStatus: order.payment_status }, ...(toReturn > 0 ? { after: toReturnAudit(toReturn) } : {}), reason });
+  notifyToReturn(tenantId, toReturn);
   publish({ tenantId, branchId: order.branch_id, topic: 'orders', event: 'order_cancelled', data: { orderId } });
   publish({ tenantId, branchId: order.branch_id, topic: 'kitchen', event: 'ticket_removed', data: { orderId } });
   await publishGuestOrderChange(order, 'order_cancelled');

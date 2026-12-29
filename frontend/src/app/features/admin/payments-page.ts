@@ -89,8 +89,13 @@ const LIVE_REFRESH = new Set(['payment_approved', 'payment_review', 'balance_upd
             @if (+bal.remaining > 0) {
               @if (unusedMoney(); as extra) {
                 <div class="notice" role="status">
+                  @if (extraFromOrder(); as owned) {
+                    <strong>⚠ En esta mesa hay {{ owned | pesos }} para devolver, de un pedido ya pago que se canceló o cambió.</strong>
+                    Es plata de quien pagó ese pedido, no de los demás.
+                  } @else {
                   <strong>⚠ Antes de cobrar: a esta mesa le sobraron {{ extra | pesos }} de otro pago.</strong>
                   {{ canUseExtra() ? 'Se pueden usar para lo que falta, sin cobrar de nuevo.' : 'Antes de cobrar de nuevo, avisale al encargado.' }}
+                  }
                   <button class="link-inline" (click)="showTasks()">Verlo en Conciliación</button>
                 </div>
               }
@@ -332,6 +337,13 @@ export class PaymentsPage implements OnInit, OnDestroy {
   readonly unusedMoney = computed(() => {
     const id = this.selected()?.id;
     const cents = (this.reconciliation()?.cases ?? []).filter((c) => !!id && c.sessionId === id && c.useAmount)
+      .reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0);
+    return cents > 0 ? (cents / 100).toFixed(2) : null;
+  });
+  /** De eso, lo que es de pedidos cancelados o achicados: tiene dueño (5.63). */
+  readonly extraFromOrder = computed(() => {
+    const id = this.selected()?.id;
+    const cents = (this.reconciliation()?.cases ?? []).filter((c) => !!id && c.sessionId === id && c.useAmount && c.fromOrder)
       .reduce((s, c) => s + Math.round(Number(c.amount) * 100), 0);
     return cents > 0 ? (cents / 100).toFixed(2) : null;
   });

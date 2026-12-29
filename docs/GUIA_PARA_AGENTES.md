@@ -30,6 +30,7 @@ Un cliente escanea el QR de la mesa (`/t/:token`) y pide. El primer pedido esper
 | Cobrar una mesa | `modules/payments/payments.service.js` `chargeSession` | `features/admin/payments-page.ts`, `features/client/pay-sheet.ts` |
 | Mercado Pago | `payments.service.js` (`settleInflightMp`, `applyMpPaymentUpdate`, `checkMpPayments`), `providers/mercadopago.provider.js`, `onlinePayments.js` | `features/platform/tenants-page.ts` (Habilitar) |
 | Conciliación | `modules/payments/reconciliation.service.js` | `features/admin/reconciliation-tasks.ts` |
+| Pedido pagado que se cancela o achica | `modules/payments/paidOrderMoney.js` (lo llama `orders.service.js`) | Conciliación, caso «Para devolver» |
 | Caja diaria (abrir, cerrar) | `modules/cash/` | `features/admin/cash-page.ts` |
 | Números del menú y 🔔 | `modules/notices/notices.service.js` | `core/menu-counts.ts`, `core/notices.logic.ts`, `core/shell/notices-panel.ts` |
 | Tiras y ventanas de aviso | los eventos los publica cada módulo | `core/shell/shell.ts` (`strips`, `question`) |

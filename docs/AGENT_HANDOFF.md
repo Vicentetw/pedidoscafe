@@ -10,7 +10,7 @@
 |---|---|
 | Producción (backend Render + frontend Firebase) | `main` = `feat/ola1-ux`, publicado el **2026-12-28**; lo último, Conciliación etapa 3, «Usar para lo que falta», `22e7975` (antes: `7dcab40`). Desde acá no se ve qué commit corre Render: lo mira el dueño en Render → Events |
 | Migraciones en Clever | 0001 a 0022 corridas (la 0022, informado por el dueño el 2026-12-28) |
-| En la rama, sin publicar | Nada (comprobar con `git log origin/main..feat/ola1-ux`) |
+| En la rama, sin publicar | Arreglo 5.63 (cancelar un pedido ya pagado en mesa compartida; sin migración) y plan v8 (comprobar con `git log origin/main..feat/ola1-ux`) |
 | Uso real | Todavía sin clientes reales |
 
 **Publicado el 2026-12-28**, en orden: «Imprimir QR» seguro; Mercado Pago sólo para empresas habilitadas (**el superadmin tiene que tocar Empresas → Cobro online → Habilitar**); topes y límite por persona; control de monto, moneda y esperas de MP; verificación de MP antes del efectivo en mesas; verificación automática de pagos; Conciliación como lista de tareas y «Ya devolví la plata» (0022); aviso de mostrador listo y plata de 📋 Pedidos; números de lo pendiente en el menú; campanita 🔔 y tiras en vez de ventanas.
@@ -26,7 +26,7 @@
 2. Conciliación, etapa 4: quién pagó (5.54, 5.57; dinero). `planes/2026-12-28-conciliacion-lista-de-tareas.md`.
 3. 📋 Pedidos como tablero con botones que llevan a resolver (paso 4 de `planes/2026-12-28-avisos-menu-y-pantallas-iguales.md`).
 4. Cocina en columnas y Mesas más simple (5.32-4, 5.40, `planes/2026-12-22-ux-admin-mesas.md`).
-5. Pagar antes o al final, a elección de cada empresa (5.33, 5.50; `planes/README.md`). Prendido de fábrica sólo en empresas nuevas.
+5. Pagar antes o al final, a elección de cada empresa (5.33, 5.50). Diseño vigente: `planes/2026-12-28-plan-v8-pagar-antes-o-al-final.md` con su auditoría; etapas 1 a 4 con condiciones, la 5 (Mercado Pago) rechazada. Prendido de fábrica sólo en empresas nuevas.
 6. Sucursales (S5), empresa suspendida (S7) e invitaciones (S2).
 7. Mercado Pago con la cuenta de cada empresa: **bloquea cobrar online para un segundo cliente.**
 8. Librerías con avisos de seguridad y CI.

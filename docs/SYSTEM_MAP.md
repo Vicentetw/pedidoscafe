@@ -329,6 +329,7 @@ Pasos:
 
 Reglas:
 - Una mesa sólo se cierra si no falta cobrar (`paid >= total`, con la fila bloqueada; desde 2026-12-09 lo cobrado de más no traba y aparece en Conciliación); si falta, hay que cobrar o forzar el cierre.
+- Cancelar o achicar un pedido de mesa ya pagado no paga lo que debe otra persona (5.63, con las excepciones anotadas ahí): si otro debe, esa plata sale de `paid_amount` y queda en `refunds` `PENDING` (`payments/paidOrderMoney.js`). Bloquea pagos → mesa → pedido.
 - Una mesa terminal rechaza escrituras de pedidos.
 
 ### 7.2 Pedido (orders)

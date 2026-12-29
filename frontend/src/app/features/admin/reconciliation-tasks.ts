@@ -10,6 +10,8 @@ type Method = 'CASH' | 'MERCADOPAGO' | 'TRANSFER';
 interface CashBox { id: number; register_name: string; }
 export interface ReconCase {
   type: CaseType; id: number; amount: string; at: string | null; label: string; reason: string | null;
+  /** Sobró porque se canceló o achicó un pedido ya pago: es de quien lo pagó. */
+  fromOrder?: boolean;
   held: boolean; partial: boolean; tableOpen: boolean; canCheck: boolean; options: Resolution[];
   canReturn: boolean; useAmount?: string | null; owes?: string | null; sessionId?: number | null; paidWith: string[]; returned: string | null; mpReturned: boolean; covered: boolean; leavesDebt: boolean;
 }
@@ -104,7 +106,7 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
                     <li>No se puede deshacer.</li>
                   </ul>
                 </div>
-                <label class="opt"><input type="checkbox" [checked]="agreed()" (change)="agreed.set(!agreed())" /> Esta plata no se la devolvimos, y el cliente está de acuerdo en usarla así</label>
+                <label class="opt"><input type="checkbox" [checked]="agreed()" (change)="agreed.set(!agreed())" /> Esta plata no se la devolvimos, y {{ c.fromOrder ? 'quien la pagó' : 'el cliente' }} está de acuerdo en usarla así</label>
                 <div class="row">
                   <button class="primary" [disabled]="busy() || !agreed()" (click)="saveUse(c)">{{ busy() ? 'Guardando…' : 'Sí, usar ' + usable(c) }}</button>
                   <button [disabled]="busy()" (click)="using.set(null)">Volver</button>
@@ -186,8 +188,8 @@ const PAGE = 30; // con cientos de casos no se dibujan todos de una
                 @if (c.type === 'STALE' && c.canCheck && canCharge()) {
                   <button class="primary" [disabled]="busy()" (click)="check(c)">{{ busy() ? 'Verificando…' : 'Verificar ahora' }}</button>
                 }
-                @if (canUse(c)) { <button class="primary" (click)="startUse(c)">Usar para lo que falta</button> }
-                @if (c.canReturn && canRefund() && data().archiveReady) { <button [class.primary]="!c.covered && !canUse(c)" (click)="startReturn(c)">Ya devolví la plata</button> }
+                @if (canUse(c)) { <button [class.primary]="!c.fromOrder" (click)="startUse(c)">Usar para lo que falta</button> }
+                @if (c.canReturn && canRefund() && data().archiveReady) { <button [class.primary]="!c.covered && (c.fromOrder || !canUse(c))" (click)="startReturn(c)">Ya devolví la plata</button> }
                 @if (c.tableOpen && (c.type === 'OVERPAID' || c.type === 'STALE_TABLE')) { <button [class.primary]="c.type === 'STALE_TABLE'" (click)="openTable.emit(c)">Ver la mesa</button> }
                 @if (canArchive()) {
                   @for (r of c.options; track r) {
@@ -468,7 +470,7 @@ export class ReconciliationTasks {
   }
   why(c: ReconCase) {
     switch (c.type) {
-      case 'EXCESS': return c.held ? 'Mercado Pago recibió un monto distinto del pedido y no se sumó a la cuenta.' : 'Pagaron dos veces, o el pago llegó cuando ya estaba saldado.';
+      case 'EXCESS': return c.fromOrder ? (c.reason ?? '') : c.held ? 'Mercado Pago recibió un monto distinto del pedido y no se sumó a la cuenta.' : 'Pagaron dos veces, o el pago llegó cuando ya estaba saldado.';
       case 'OVERPAID': return c.reason ? 'Se canceló un pedido que ya estaba pago.' : 'Se sacó algo de la cuenta después de cobrarla.';
       case 'CANCELLED': return c.covered ? 'Se canceló un pedido que ya estaba pago, pero en la mesa no sobra plata.' : c.partial ? 'Se canceló un pedido que ya estaba pago, y ya se devolvió una parte.' : 'Se canceló un pedido que ya estaba pago.';
       case 'UNPAID_ORDER': return 'Se entregó un pedido de mostrador y nadie registró el cobro.';
@@ -482,7 +484,8 @@ export class ReconciliationTasks {
     if (c.mpReturned) return 'No le des esa plata de nuevo al cliente. Sólo falta anotarla acá.';
     if (c.returned && !c.covered && GROUP[c.type] === 'dev') return 'Antes de dar plata, mirá el aviso de abajo.';
     switch (c.type) {
-      case 'EXCESS': if (c.useAmount) return `La mesa todavía debe ${pesos(c.owes ?? '0')}: usá lo que sobró para eso, sin cobrar de nuevo. Si el cliente la quiere de vuelta, devolvésela y anotalo acá.`;
+      case 'EXCESS': if (c.fromOrder) return `Devolvésela a quien pagó ese pedido y anotalo acá.${c.useAmount ? ' Usala para lo que debe la mesa sólo si esa persona está de acuerdo.' : ''}`;
+        if (c.useAmount) return `La mesa todavía debe ${pesos(c.owes ?? '0')}: usá lo que sobró para eso, sin cobrar de nuevo. Si el cliente la quiere de vuelta, devolvésela y anotalo acá.`;
         return c.held ? 'Devolvelo desde tu cuenta de Mercado Pago, anotalo acá y cobrá de nuevo.' : 'Devolvele esa plata al cliente y anotalo acá.';
       case 'OVERPAID': return c.tableOpen ? 'Si piden algo más, se descuenta solo. Si no, devolvele la diferencia y anotalo acá.' : 'Devolvele la diferencia al cliente y anotalo acá, o anotá qué arreglaste.';
       case 'CANCELLED': return c.covered ? 'Revisá antes de dar plata: si se usó para otros pedidos, no se devuelve. Si cada uno pagó lo suyo, puede que le debas a quien pagó éste.' : c.partial ? (c.canReturn ? 'Devolvele lo que falta y anotalo acá.' : 'Mirá en Historial de pagos cuánto falta devolver.') : 'Devolvele la plata al cliente y anotalo acá, o anotá qué arreglaste.';
